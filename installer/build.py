@@ -19,7 +19,7 @@ BUILD, DIST = HERE / "build", HERE / "dist"
 PYTHON = "https://www.python.org/ftp/python/3.15.3/python-3.15.3-amd64.zip"
 SHA256 = "dbc2e800084e725942726e67cc8d9e65574b3c8287f3f09bb89429a8ac284307"  # da windows-3.15.3.json, nella stessa cartella di python.org
 UNUSED = ("Doc/", "include/", "libs/", "Tools/", "Scripts/", "Lib/site-packages/", "Lib/test/", "Lib/idlelib/", "Lib/turtledemo/", "Lib/ensurepip/", "Lib/venv/", "Lib/pydoc_data/")
-APP = re.compile(r"[a-z_]+\.(py|json|ps1)|web/[^/]+")  # tutto cio' che il launcher legge
+APP = re.compile(r"LICENSE|[a-z_]+\.(py|json|ps1)|web/[^/]+")  # la licenza e tutto cio' che il launcher legge
 
 
 def python_zip():

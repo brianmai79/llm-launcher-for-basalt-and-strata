@@ -31,10 +31,10 @@ Quando esce una versione nuova si aggiorna dalla pagina, e impostazioni e storic
 
 ### Dal repository
 
-Servono Git e Python 3.15. Scarica la versione 1.10:
+Servono Git e Python 3.15. Scarica la versione 1.11:
 
 ```powershell
-git clone --branch v1.10 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.11 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 Entra nella cartella creata:
@@ -142,3 +142,9 @@ Questo crea l'installer in `installer/dist`, con la versione scritta in `release
 ```powershell
 py -3.15 installer/build.py
 ```
+
+## Licenza
+
+Il launcher è distribuito con licenza [MIT](LICENSE). Basalt, Strata, Codex e i modelli non sono inclusi e hanno licenze proprie: controlla quella di un modello prima di usarlo, soprattutto per lavoro. L'installer contiene Python, con la sua licenza.
+
+Questo progetto è indipendente: non è affiliato agli autori di Basalt e Strata né a OpenAI, e non è approvato da loro.
