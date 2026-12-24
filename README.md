@@ -73,10 +73,10 @@ The window opens in Edge, or in your default browser if Edge is missing.
 
 ## Getting started
 
-Download version 1.7.1:
+Download version 1.8:
 
 ```powershell
-git clone --branch v1.7.1 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.8 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 From the repository folder, start the launcher:
