@@ -520,8 +520,12 @@ document.addEventListener('submit', ev => {
 document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.id === 'version') return go({ id: t.value });
-  if (t.id === 'days') return api('settings', { check_days: +t.value }).then(r => { S.settings = r.settings; }, e => { warning = `Non salvato: ${e.message}`; paintLive(); });
-  if (t.id === 'hf-user') return api('settings', { hf_user: t.value }).then(async r => { t.defaultValue = t.value; S.settings = r.settings; live = await api('live'); paintLive(); }, e => { warning = `Non salvato: ${e.message}`; paintLive(); });
+  if (t.id === 'days' || t.id === 'hf-user') {
+    warning = '';
+    return api('settings', t.id === 'days' ? { check_days: +t.value } : { hf_user: t.value })
+      .then(async r => { t.defaultValue = t.value; S.settings = r.settings; live = await api('live'); }, e => { warning = `Non salvato: ${e.message}`; })
+      .then(paintLive);
+  }
   if (t.id === 'home') { t.defaultValue = t.value; return moveHome(t.value); }
   if (!t.dataset.param || shown !== sel.id) return;
   t.defaultValue = t.value; // confermato: non è più in modifica
