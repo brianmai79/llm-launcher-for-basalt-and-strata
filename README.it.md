@@ -67,10 +67,10 @@ La finestra si apre in Edge. Se Edge manca, si apre il browser predefinito.
 
 ## Avvio
 
-Scarica la versione 1.7:
+Scarica la versione 1.7.1:
 
 ```powershell
-git clone --branch v1.7 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.7.1 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 Dalla cartella del repository, accendi il launcher:
