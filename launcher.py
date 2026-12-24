@@ -249,6 +249,19 @@ def write_json(path, value):
     tmp.replace(path)
 
 
+def keep_aside(path):
+    """Prima di riscrivere un file: se il contenuto non si capisce ne tiene una copia. False se adesso non si legge: allora non va riscritto."""
+    try:
+        json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        pass
+    except ValueError:
+        path.replace(path.with_name(path.stem + "-rovinato.json"))
+    except OSError:
+        return False
+    return True
+
+
 def last_lang(data=HERE / "data"):
     """La lingua scelta l'ultima volta. Si legge dal file: la pagina si apre prima che l'elenco sia pronto."""
     got = read_json(Path(data) / "settings.json", {}).get("lang")
@@ -283,9 +296,15 @@ class App:
             self.settings[k] = v if isinstance(v, list) and all(isinstance(x, str) for x in v) else []
         if not isinstance(self.settings.get("seen"), str) or not release.TAG.fullmatch("v" + self.settings["seen"]):
             # fino alla 1.9 la versione letta non si segnava: chi ha gia' usato il launcher vede le novita', una copia appena installata no
-            self._save(lambda _: {"seen": "1.9" if (self.data / "hf.json").exists() else release.NUMBER})
+            self.settings["seen"] = "1.9" if (self.data / "hf.json").exists() else release.NUMBER
+            if keep_aside(self.data / "settings.json"):
+                self._save(lambda _: {})
         release.tidy(self.data / "aggiornamento")
-        self.releases, self.asked = read_json(self.data / "releases.json", []), False
+        self.releases, self.asked, self.port = read_json(self.data / "releases.json", []), False, PORTS[0]
+        try:
+            self._release(), [r["file"] for r in self.releases], [release.order(r["version"]) for r in self.releases]
+        except Exception:  # scritto da un'altra versione o a mano: lo riscrive il prossimo controllo
+            self.releases = []
         self.handing = False  # l'aggiornamento e' pronto e chi lo installa puo' chiudere questo launcher
         self.rescan = False  # utente cambiato mentre c'era un altro lavoro
         self.updates = read_json(self.data / "updates.json", {})
@@ -387,7 +406,7 @@ class App:
             self.asked = True  # le note di questa versione, se non le ha lette quella di prima
             try:
                 self._ask_release()
-            except (OSError, ValueError):
+            except Exception:  # riprova la prossima ricerca
                 pass
         if self.rescan:
             self.rescan = not self.start_scan({})["started"]
@@ -1192,8 +1211,10 @@ class App:
                         errors.append(f"{what} {name}: risposta incompleta o inattesa")
             try:
                 self._ask_release()
-            except (OSError, ValueError) as e:
+            except OSError as e:
                 errors.append(f"versioni del launcher: {e}")
+            except Exception:
+                errors.append("versioni del launcher: risposta incompleta o inattesa")
             if where := self._repos():
                 job.update(None, "Leggo le segnalazioni aperte su motori e modelli")
                 rows = [*hf.load(self.data / "hf.json")["rows"], *(m for f in self.found.values() for m in f["models"])]
@@ -1237,11 +1258,16 @@ class App:
             raise ValueError("chiudi prima la finestra di scelta della cartella")
 
         def work(job):
+            job.update(None, "Ricontrollo la versione pubblicata")
+            self._ask_release()  # l'elenco puo' avere una settimana
+            new, way = self._next(), self._way()
+            if not new or not way:
+                raise ValueError("nessuna versione nuova da installare qui")
             if way == "git":
                 job.update(None, f"Passo alla versione {new['version']} con Git")
                 release.from_git(new["version"])
-                argv = [sys.executable, str(release.HERE / "launcher.py"), "--no-window"]
-            elif not (argv := release.download(job, new, self.data / "aggiornamento")):
+                argv = [sys.executable, str(release.HERE / "launcher.py"), "--no-window", f"--port={self.port}"]
+            elif not (argv := release.download(job, new, self.data / "aggiornamento", self.port)):
                 return
             job.update(None, f"Installo la versione {new['version']}. Il launcher si riapre da solo")
             self.handing = True
@@ -1269,16 +1295,23 @@ def _listening(port):
         return False
 
 
+def wanted_ports(argv):
+    """Dopo un aggiornamento la pagina aspetta sulla porta di prima, anche se nel frattempo se n'e' liberata un'altra."""
+    asked = next((a.removeprefix("--port=") for a in argv if a.startswith("--port=")), "")
+    return [*(p for p in PORTS if str(p) == asked), *PORTS]
+
+
 def main():
     if "--close" in sys.argv:
         raise SystemExit(close())
-    srv, running = start()
+    srv, running = start(wanted_ports(sys.argv))
     port = running or srv.server_address[1]
     if "--no-window" not in sys.argv:
         open_window(port)
     if running:
         return
     app = App()
+    app.port = port
     srv.api, srv.busy = app.api(), app.busy
     srv.ready.set()
     previous = time.monotonic()

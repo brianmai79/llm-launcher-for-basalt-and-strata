@@ -980,5 +980,5 @@ const EN = {
   "l'installer si è fermato (codice {}). Il launcher è rimasto alla versione di prima": "the installer stopped (code {}). The launcher is still the previous version",
   "Git non è riuscito: {}": "Git failed: {}",
   "hai modificato dei file del launcher e l'aggiornamento li cambierebbe: {}": "you have edited launcher files that the update would change: {}",
-  "il ramo di questa cartella ha commit che la versione nuova non ha: aggiornalo tu con Git": "the branch in this folder has commits that the new version lacks: update it yourself with Git",
+  "questa cartella ha commit che la versione nuova non ha: aggiornala tu con Git": "this folder has commits that the new version lacks: update it yourself with Git",
 };

@@ -1,4 +1,5 @@
 import hashlib
+import http.client
 import json
 import re
 import subprocess
@@ -127,6 +128,14 @@ class GitTest(unittest.TestCase):
             release.from_git("9.1")
         self.assertEqual(self.now(), "9.0")
 
+    def test_own_commits_on_a_tag_stop_it_too(self):
+        self.git(self.here, "checkout", "-q", "v9.0")
+        (self.here / "a.txt").write_text("mio")
+        self.git(self.here, "commit", "-qam", "mio")
+        with self.assertRaisesRegex(ValueError, "commit"):
+            release.from_git("9.1")
+        self.assertEqual(self.now(), "mio")
+
 
 class AppReleaseTest(unittest.TestCase):
     def setUp(self):
@@ -198,6 +207,43 @@ class AppReleaseTest(unittest.TestCase):
         (self.data / "hf.json").write_text("{}")
         self.assertEqual(self.app().state({})["release"]["seen"], "1.9")
 
+    def test_an_unreadable_settings_file_is_kept_aside(self):
+        self.data.mkdir()
+        (self.data / "settings.json").write_text('{"follow": ["x"],}')
+        self.app()
+        self.assertEqual((self.data / "settings-rovinato.json").read_text(), '{"follow": ["x"],}')
+
+    def test_settings_that_cannot_be_read_now_are_not_rewritten(self):
+        self.data.mkdir()
+        (self.data / "settings.json").write_text('{"follow": ["x"]}')
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError):
+            self.app()
+        self.assertEqual((self.data / "settings.json").read_text(), '{"follow": ["x"]}')
+
+    def test_a_cut_reply_does_not_stop_the_search(self):
+        app = self.app()
+        before = app.revision
+        with mock.patch.object(release, "check", side_effect=http.client.IncompleteRead(b"x")):
+            app.start_scan({})
+            self.assertIsNone(self.finish(app)["error"])
+            app.checked_at, app.hidden = datetime.now(timezone.utc).isoformat(), []
+            app.watch()
+        self.assertGreater(app.revision, before)
+        self.assertIn("versioni del launcher", " ".join(app.errors))
+
+    def test_a_strange_list_is_forgotten(self):
+        self.data.mkdir()
+        for bad in ([1], [{"version": "9.1"}], {"a": 1}, [{**self.rows[0], "version": None}], [{k: v for k, v in self.rows[0].items() if k != "file"}]):
+            (self.data / "releases.json").write_text(json.dumps(bad))
+            self.assertEqual(self.app().state({})["release"]["list"], [], bad)
+
+    def test_a_withdrawn_version_is_not_installed(self):
+        app = self.ready("git")
+        with mock.patch.object(release, "check", return_value=[]), mock.patch.object(release, "from_git") as moved:
+            app.upgrade({})
+            self.assertIn("nessuna versione nuova", self.finish(app)["error"])
+        moved.assert_not_called()
+
     def test_the_used_installer_does_not_stay(self):
         (self.data / "aggiornamento").mkdir(parents=True)
         (self.data / "aggiornamento/x.exe").touch()
@@ -206,7 +252,7 @@ class AppReleaseTest(unittest.TestCase):
 
     def ready(self, way="installer"):
         app = self.app()
-        app.releases = self.rows
+        app.releases, app.port = self.rows, 47905
         p = mock.patch.object(release, "way", lambda: way)
         p.start()
         self.addCleanup(p.stop)
@@ -230,7 +276,7 @@ class AppReleaseTest(unittest.TestCase):
         f = app.releases[0]["file"]
         self.assertEqual(seen[0], (f["url"], 5, f["sha256"], True))
         self.assertEqual((seen[1][0], seen[1][2]), (b"setup", False))
-        self.assertIn("/riapri=1", seen[1][1])
+        self.assertIn("/riapri=47905", seen[1][1])
         self.assertIn(f"/DIR={release.HERE.parent}", seen[1][1])
         self.assertIn("7", s["error"])  # se si torna qui l'installer non ce l'ha fatta
         self.assertFalse(app.busy())
@@ -252,7 +298,7 @@ class AppReleaseTest(unittest.TestCase):
             app.upgrade({})
             self.finish(app)
         moved.assert_called_once_with("9.1")
-        self.assertEqual(run.call_args[0][0][1:], [str(release.HERE / "launcher.py"), "--no-window"])
+        self.assertEqual(run.call_args[0][0][1:], [str(release.HERE / "launcher.py"), "--no-window", "--port=47905"])
 
     def test_refused_when_there_is_nothing_or_no_way(self):
         with self.assertRaises(ValueError):
@@ -271,6 +317,14 @@ class AppReleaseTest(unittest.TestCase):
             app.upgrade({})
 
 
+class PortTest(unittest.TestCase):
+    def test_reopens_on_the_port_of_the_open_page(self):
+        ports = launcher.PORTS
+        for argv, first in ((["--port=47905"], 47905), (["--port=80"], ports[0]), (["--port=x"], ports[0]), ([], ports[0])):
+            self.assertEqual(launcher.wanted_ports(argv)[0], first)
+            self.assertLessEqual(set(ports), set(launcher.wanted_ports(argv)))
+
+
 class NumberTest(unittest.TestCase):
     def test_the_readmes_name_this_version(self):
         for name in ("README.md", "README.it.md"):
@@ -282,6 +336,6 @@ class NumberTest(unittest.TestCase):
     def test_the_installer_reopens_only_when_the_launcher_asks(self):
         text = (ROOT / "installer/installer.iss").read_text(encoding="utf-8")
         line = next(x for x in text.splitlines() if "Check: Reopen" in x)
-        self.assertIn("--no-window", line)
+        self.assertIn("--no-window --port={param:riapri|0}", line)
         self.assertNotIn("postinstall", line)
         self.assertTrue(re.search(r"\{param:riapri\|0\}", text))

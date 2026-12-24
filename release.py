@@ -79,12 +79,12 @@ def from_git(version):
         raise ValueError(f"hai modificato dei file del launcher e l'aggiornamento li cambierebbe: {names}")
     tag = f"refs/tags/v{version}"
     git("fetch", "--quiet", "--no-tags", SOURCE, f"{tag}:{tag}")
-    if not git("branch", "--show-current"):  # copia presa da un tag
-        git("checkout", "--quiet", "--detach", tag)
-    elif _git("merge-base", "--is-ancestor", "HEAD", tag)[0]:
-        raise ValueError("il ramo di questa cartella ha commit che la versione nuova non ha: aggiornalo tu con Git")
-    else:
+    if _git("merge-base", "--is-ancestor", "HEAD", tag)[0]:
+        raise ValueError("questa cartella ha commit che la versione nuova non ha: aggiornala tu con Git")
+    if git("branch", "--show-current"):
         git("merge", "--quiet", "--ff-only", tag)
+    else:  # copia presa da un tag
+        git("checkout", "--quiet", "--detach", tag)
 
 
 def tidy(folder):
@@ -92,7 +92,7 @@ def tidy(folder):
     shutil.rmtree(folder, ignore_errors=True)
 
 
-def download(job, rel, folder):
+def download(job, rel, folder, port):
     """Il comando che installa la versione, dopo averne controllato l'impronta; None se annullato."""
     f = rel["file"]
     setup = Path(folder) / f["url"].rsplit("/", 1)[1]
@@ -101,7 +101,7 @@ def download(job, rel, folder):
     if not files.fetch(job, f["url"], f["size"], f["sha256"], part, f"la versione {rel['version']}"):
         return None
     os.replace(part, setup)
-    return [str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={HERE.parent}", "/riapri=1"]
+    return [str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={HERE.parent}", f"/riapri={port}"]
 
 
 def run(argv):
