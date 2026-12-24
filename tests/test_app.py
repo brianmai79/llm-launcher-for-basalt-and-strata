@@ -441,6 +441,40 @@ class AppTest(unittest.TestCase):
         self.finish(app)
         self.assertEqual([c["text"] for c in app.state({})["changes"] if "Hugging" in c["text"]], [])
 
+    def test_from_one_repository_to_the_whole_profile_and_back_nothing_is_news(self):
+        def rows(*names):
+            return [{"repo": f"due/{n}", "author": "due", "version": "v", "engine": "basalt", "base": "", "files": [{"path": "q", "bytes": 1, "sha256": "a"}]} for n in names]
+
+        def scan(user, cache, follow):
+            whole = "due" in follow
+            got = {"rows": rows("A", "B", *new) if whole else rows("A"), "checked_at": "2026-12-22T13:00:00+00:00", "authors": ["jesdga", *(["due"] if whole else [])], "seen": {}, "hidden": []}
+            launcher.write_json(cache, got)
+            return {**got, "errors": []}
+        new, app = [], self.app(scan=scan, basalt=FakeEngine([]), strata=FakeEngine([]))
+        said = lambda: [c["text"] for c in app.state({})["changes"] if "Hugging" in c["text"]]
+        for name, on in (("due/A", True), ("due", True), ("due", False), ("due/A", True), ("due", True)):
+            app.follow({"name": name, "on": on})
+            self.finish(app)
+            self.assertEqual(said(), [], (name, on))
+        new.append("C")
+        app.start_scan({}), self.finish(app)
+        self.assertEqual(said(), ["Hugging Face due, C/v: nuovo"])
+
+    def test_two_ticks_close_together_are_both_kept(self):
+        app, _ = self.followed()
+        with app.lock:  # la pagina sta leggendo lo stato mentre arrivano le due spunte
+            ticks = [threading.Thread(target=app.choose, args=({"id": f"{a}/Q-GGUF/Q-IQ3", "on": True},)) for a in ("uno", "due")]
+            [t.start() for t in ticks]
+            time.sleep(0.1)
+        [t.join() for t in ticks]
+        self.assertEqual(sorted(app.settings["chosen"]), ["due/Q-GGUF/Q-IQ3", "uno/Q-GGUF/Q-IQ3"])
+
+    def test_the_page_knows_when_a_check_is_waiting(self):
+        app, _ = self.followed()
+        self.assertFalse(app.live({})["waiting"])
+        app.rescan = True
+        self.assertTrue(app.live({})["waiting"])
+
     def test_chosen_versions_are_remembered(self):
         app, _ = self.followed()
         app.choose({"id": "uno/Q-GGUF/Q-IQ3", "on": True})

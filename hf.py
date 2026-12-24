@@ -98,6 +98,16 @@ def load(cache):
     return {"rows": [], "checked_at": None, "authors": [], "seen": {}}
 
 
+def _proper(name, fetch):
+    """Il nome di un profilo come lo scrive Hugging Face; quello dato se non risponde."""
+    for kind, key in (("users", "user"), ("organizations", "name")):
+        try:
+            return str(fetch(API + f"{kind}/{quote(name)}/overview")[key])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return name
+
+
 def scan(user, cache, follow=(), fetch=_fetch, now=None):
     """Elenco aggiornato e salvato; senza utente legge gli autori dei motori e `follow`, i profili e i repository aggiunti nel launcher.
     Cio' che non risponde resta com'era nell'ultimo controllo riuscito."""
@@ -117,15 +127,16 @@ def scan(user, cache, follow=(), fetch=_fetch, now=None):
     following = get(f"users/{quote(user)}/following", "profili seguiti", lambda j: [f["user"] for f in j]) if user else []
     if following is None:  # utente sbagliato o senza risposta: si rileggono gli autori gia' noti
         following = old["authors"]
-    # un nome scritto con altre maiuscole e' lo stesso profilo
-    known = {a.lower(): a for a in [*(f for f in follow if "/" not in f), *(r["author"] for r in old["rows"]), *following]}
-    authors = list(dict.fromkeys(known.get(a.lower(), a) for a in [*OFFICIAL, *following, *(f for f in follow if "/" not in f)]))
+    # l'elenco per autore distingue le maiuscole: di un profilo scritto a mano si chiede il nome giusto
+    known = {a.lower(): a for a in [*(r["author"] for r in [*old["rows"], *old.get("hidden", [])]), *following, *OFFICIAL]}
+    authors = list(dict.fromkeys(known.get(a.lower()) or _proper(a, fetch) for a in [*OFFICIAL, *following, *(f for f in follow if "/" not in f)]))
     likes = get(f"users/{quote(user)}/likes", "mi piace", lambda j: [x["repo"]["name"] for x in j if x["repo"].get("type") == "model"]) if user else []
     asked = {f for f in follow if "/" in f}
     repos.update(likes or [], asked)
     bases, listed = {}, []
     with ThreadPoolExecutor(8) as pool:
-        for a, found in zip(authors, pool.map(lambda a: get(f"models?author={quote(a)}&full=true&limit=200", a, lambda j: [_brief(m) for m in j]), authors)):
+        # shortcut: di un profilo si leggono al massimo 1000 repository, seguire l'intestazione Link se non bastano
+        for a, found in zip(authors, pool.map(lambda a: get(f"models?author={quote(a)}&full=true&limit=1000", a, lambda j: [_brief(m) for m in j]), authors)):
             if found is None:
                 failed.add(a)
             else:
@@ -144,8 +155,10 @@ def scan(user, cache, follow=(), fetch=_fetch, now=None):
         for repo, got in zip(repos, pool.map(lambda r: get(f"models/{quote(r)}?blobs=true", r, read), repos)):
             if got is None:
                 failed.add(repo)
-            else:
+            elif got[0]["repo"] in fresh:  # lo stesso repository con un nome vecchio o con altre maiuscole
                 fresh.add(repo)
+            else:
+                fresh.update((repo, got[0]["repo"]))
                 rows += got[1]
                 if not got[1] and repo in asked:
                     listed.append(got[0])

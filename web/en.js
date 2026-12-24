@@ -943,6 +943,8 @@ const EN = {
   "Nascondi": "Hide",
   "Smetti di seguire": "Stop following",
   "Leggo i repository…": "Reading the repositories…",
+  "I repository si leggono appena finisce il lavoro in corso.": "The repositories will be read as soon as the current job finishes.",
+  "Ancora nessun elenco da Hugging Face. Premi «Cerca novità».": "Nothing read from Hugging Face yet. Press “Check for updates”.",
   "Nessun repository trovato. Controlla il nome, poi premi «Cerca novità».": "No repositories found. Check the name, then press “Check for updates”.",
   "Sul PC e scelti · {}": "On PC and chosen · {}",
   "Valori in GiB. Con Basalt circa 3 GiB della scheda restano al contesto; nei conti di Strata entrano anche contesto e tabella n-gram. Le barre oltre {} GiB sono tagliate.": "Values in GiB. With Basalt, about 3 GiB of the card stay free for the context; Strata's figures already include the context and the n-gram table. Bars over {} GiB are cut off.",

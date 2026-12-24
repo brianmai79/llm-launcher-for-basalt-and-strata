@@ -47,6 +47,18 @@ class SeguitiTest(unittest.TestCase):
                       state(ms, settings={"chosen": ["u/B/B-2", "u/A/A-1", "tolta/x/y"]}))
         self.assertEqual(got, [["u/A/A-1"], ["u/B/B-2"], ["u/C/C-1"]])  # una scelta gia' sul PC sta solo tra quelle sul PC
 
+    def test_senza_ancora_un_profilo_il_riquadro_si_apre_lo_stesso(self):
+        s = state([], authors=[], hidden=None)
+        html = self.js("(live = null, $ = () => box, editing = () => false, put = (el, h) => { el.html = h; }, esc = String, box = {}, sel.view = 'cruscotto', followOpen = true, followPanel(), box.html)", s)
+        self.assertIn('id="follow-form"', html)
+        self.assertIn("Ancora nessun elenco", html)
+
+    def test_una_versione_nuova_si_vede_anche_se_in_elenco_ce_ne_un_altra(self):
+        ms = [model("basalt", "u/A", "A-1", path="x"), model("basalt", "u/A", "A-2", is_new=True), model("basalt", "u/B", "B-1", path="x")]
+        got = self.js("(doubtful = () => false, S.engines.basalt.models.map(m => marks(m).includes('Nuovo')))", state(ms))
+        self.assertEqual(got, [True, True, False])
+        self.assertIn("Nuovo", self.js("(RING = {}, esc = String, icon = () => '', num = String, repoRow(byRepo(S.engines.basalt.models)[0]))", state(ms)))
+
     def test_i_file_della_pagina_non_si_pestano_i_nomi(self):
         web = Path(__file__).parent.parent / "web"  # nel browser i file condividono i nomi: uno dichiarato due volte ferma il secondo file
         page = "\n".join((web / n).read_text(encoding="utf-8") for n in re.findall(r'<script src="(.+?)">', (web / "index.html").read_text(encoding="utf-8")))

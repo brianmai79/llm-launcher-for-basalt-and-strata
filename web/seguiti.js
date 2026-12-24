@@ -39,7 +39,8 @@ function profiles() {
 const pill = k => `<span class="eng" style="--h:${RING[k]}">${ENGINES[k]}</span>`;
 const star = '<svg class="star" viewBox="0 0 16 16" role="img" aria-label="scelto"><path d="M8 1.8l1.9 4 4.3.5-3.2 3 .9 4.3L8 11.5l-3.9 2.1.9-4.3-3.2-3 4.3-.5z"/></svg>';
 const hub = (path, text) => `<a href="https://huggingface.co/${esc(encodeURI(path))}" target="_blank" rel="noreferrer">${text}</a>`;
-const marks = m => (doubtful(m) ? '<span class="tag warn">Segnalato</span>' : '') + (m.is_new ? '<span class="tag new">Nuovo</span>' : '');
+const NEW = '<span class="tag new">Nuovo</span>';
+const marks = m => (doubtful(m) ? '<span class="tag warn">Segnalato</span>' : '') + (everyModel().some(x => x.is_new && x.engine === m.engine && x.group === m.group) ? NEW : '');
 const about = m => `${m.repo && m.version ? `${esc(shortName(m))} · ` : ''}${esc(m.author)}`;
 // la riga accesa: il modello scelto, o quella del suo stesso repository se la versione non è in elenco
 const lit = rows => (rows.find(m => m.id === sel.id && m.engine === sel.engine) || rows.find(m => m.engine === sel.engine && m.group === current()?.group))?.id;
@@ -64,14 +65,14 @@ function fitLine(list) {
   return n ? n === 1 ? `1 di ${list.length} entra` : `${n} di ${list.length} entrano` : has('lento') ? "Lento: legge dall'SSD" : has('?') ? 'Da misurare' : 'Nessuna entra';
 }
 function versionBox(m) {
-  const text = `${icon(m.fit.v)}<span class="t"><b>${esc(shortName(m))}</b><span class="small muted">${VERDICT[m.fit.v][0]} · ${num(m.gib)} GiB</span></span>`;
+  const text = `${icon(m.fit.v)}<span class="t"><b>${esc(shortName(m))} ${m.is_new ? NEW : ''}</b><span class="small muted">${VERDICT[m.fit.v][0]} · ${num(m.gib)} GiB</span></span>`;
   return m.path ? `<div class="ver">${text}<span class="tag">sul PC</span></div>`
     : `<label class="ver"><input type="checkbox" data-choose="${esc(m.id)}" data-k="choose:${esc(m.id)}" ${isChosen(m) ? 'checked' : ''}>${text}</label>`;
 }
 function repoRow(list) {
   const repo = list[0].repo, on = unfolded.has(repo), full = unfolded.has(`+${repo}`), best = bestOf(list), name = familyName(repo), n = list.filter(isChosen).length;
   const rows = [...list].sort((a, b) => !!b.path - !!a.path || isChosen(b) - isChosen(a) || VERDICT[b.fit.v][2] - VERDICT[a.fit.v][2] || b.gib - a.gib), more = rows.length - SHOWN;
-  return `<div class="repo">${fold(repo, on, `Versioni di ${name}`)}<div class="who"><b>${esc(name)}</b><span class="small">${hub(repo, `${esc(repo.split('/')[1])} ↗`)}</span></div>${pill(list[0].engine)}
+  return `<div class="repo">${fold(repo, on, `Versioni di ${name}`)}<div class="who"><b>${esc(name)} ${list.some(m => m.is_new) ? NEW : ''}</b><span class="small">${hub(repo, `${esc(repo.split('/')[1])} ↗`)}</span></div>${pill(list[0].engine)}
       <div class="sum">${icon(best.fit.v)}<span>${fitLine(list)}</span></div><div class="cnt">${n ? `${star}<span>${n === 1 ? '1 scelta' : `${n} scelte`}</span>` : `<span class="muted">${list.length === 1 ? '1 versione' : `${list.length} versioni`}</span>`}</div>
       ${on ? `<div class="vers">${(full ? rows : rows.slice(0, SHOWN)).map(versionBox).join('')}${more > 0 ? `<button class="link" data-fold="${esc(`+${repo}`)}" data-k="more:${esc(repo)}">${full ? 'Mostra meno versioni' : more === 1 ? "Un'altra versione" : `Altre ${more} versioni`}</button>` : ''}</div>` : ''}</div>`;
 }
@@ -95,38 +96,48 @@ function followPanel() {
       <form id="follow-form" class="add"><label for="follow-name">Segui un profilo o un repository</label><span><input id="follow-name" data-k="follow-name" placeholder="per esempio ukisai" maxlength="200" autocomplete="off" spellcheck="false" translate="no"><button class="btn" data-k="follow:add">Segui</button></span></form>
       <p class="small muted">Vale solo nel launcher: sul tuo profilo Hugging Face non cambia niente.</p>
       ${S.settings.mute.length ? `<div class="gone"><span class="small muted">Non segui più:</span>${S.settings.mute.map(n => `<button class="link" data-follow="on" data-name="${esc(n)}" data-k="back:${esc(n)}">Segui di nuovo ${esc(n)}</button>`).join('')}</div>` : ''}</div>
-    <div class="fcol"><div class="line"><h3 translate="no">${esc(p.name)}</h3>${hub(p.name, 'Apri il profilo ↗')}${p.fixed ? '<span class="small muted">Il launcher lo legge sempre.</span>' : `<button class="link" data-follow="off" data-name="${esc(p.name)}" data-k="off:${esc(p.name)}">Smetti di seguire</button>`}</div>
+    <div class="fcol">${!p ? '<p class="muted">Ancora nessun elenco da Hugging Face. Premi «Cerca novità».</p>' : `<div class="line"><h3 translate="no">${esc(p.name)}</h3>${hub(p.name, 'Apri il profilo ↗')}${p.fixed ? '<span class="small muted">Il launcher lo legge sempre.</span>' : `<button class="link" data-follow="off" data-name="${esc(p.name)}" data-k="off:${esc(p.name)}">Smetti di seguire</button>`}</div>
       ${p.runs.sort((a, b) => some(b) - some(a) || rank(b) - rank(a) || familyName(a[0].repo).localeCompare(familyName(b[0].repo))).map(repoRow).join('')}
-      ${p.total ? '' : `<p class="muted">${busy ? 'Leggo i repository…' : 'Nessun repository trovato. Controlla il nome, poi premi «Cerca novità».'}</p>`}${cannotRun(p)}</div></div>`);
+      ${p.total ? '' : `<p class="muted">${busy ? 'Leggo i repository…' : live?.waiting ? 'I repository si leggono appena finisce il lavoro in corso.' : 'Nessun repository trovato. Controlla il nome, poi premi «Cerca novità».'}</p>`}${cannotRun(p)}`}</div></div>`);
   if (typed && $('follow-name')) $('follow-name').value = typed;
 }
 async function followSave(path, body) {
+  let saved = true;
   warning = '';
   try {
     S.settings = (await api(path, body)).settings;
     if (path === 'follow') { followPanel(); await reload(); live = await api('live'); }
-  } catch (e) { warning = `Non salvato: ${e.message}`; }
+  } catch (e) { warning = `Non salvato: ${e.message}`; saved = false; $('follow').shown = null; } // la spunta torna com'era
   render();
+  return saved;
 }
-document.addEventListener('click', ev => {
+document.addEventListener('click', async ev => {
   const d = ev.target.closest('button')?.dataset;
   if (!d) return;
   if (d.follow === 'panel') { followOpen = !followOpen; followPanel(); }
-  else if (d.follow) { profile = d.follow === 'on' ? d.name : ''; followSave('follow', { name: d.name, on: d.follow === 'on' }); }
+  else if (d.follow) {
+    const on = d.follow === 'on', { name } = d;
+    profile = on ? name : '';
+    if (await followSave('follow', { name, on }) && document.activeElement === document.body) // il pulsante premuto non c'è più: il fuoco va al suo contrario
+      [...$('follow').querySelectorAll('[data-follow]')].find(b => b.dataset.name === name)?.focus({ preventScroll: true });
+  }
   else if (d.profile) { profile = d.profile; followPanel(); }
   else if (d.fold) { unfolded.delete(d.fold) || unfolded.add(d.fold); followPanel(); }
   else if (d.rest) { restOpen = !restOpen; render(); }
   else if (d.picked != null) { onlyPicked = !!d.picked; render(); }
 });
 document.addEventListener('change', ev => { const id = ev.target.dataset.choose; if (id) followSave('choose', { id, on: ev.target.checked }); });
-document.addEventListener('submit', ev => {
+document.addEventListener('submit', async ev => {
   if (ev.target.id !== 'follow-form') return;
   ev.preventDefault();
-  const name = $('follow-name').value.trim();
+  const name = $('follow-name').value.trim(), before = profile;
   if (!name) return;
   profile = name.replace(/^(https?:\/\/)?(www\.)?huggingface\.co\//, '').split('/')[0];
   $('follow-name').value = '';
-  followSave('follow', { name, on: true });
+  if (await followSave('follow', { name, on: true })) return;
+  profile = before;
+  followPanel();
+  $('follow-name').value = name;
 });
 
 // ---------- Mappa: i due motori in un elenco solo ----------

@@ -294,7 +294,7 @@ class App:
                 found[name] = {"models": [], "error": str(e) or type(e).__name__}
         for n, f in found.items():  # di un profilo non piu' seguito resta quello che e' sul PC
             f["models"] = [m for m in f["models"] if m["path"] or not self._muted(m.get("repo")) or self._rest(n, m)]
-        events = changes.record(self.data / "changes.json", self._snapshot(found, versions, now, [r for r in cached["rows"] if not self._muted(r.get("repo"))]), datetime.now(timezone.utc).isoformat())
+        events = changes.record(self.data / "changes.json", self._snapshot(found, versions, now, [r for r in cached["rows"] if not self._muted(r.get("repo"))], {a for a in cached["authors"] if not self._muted(a)}), datetime.now(timezone.utc).isoformat())
         reports = bugs.load(self.data / "bugs.json")
         mine = {n: {"versions": [versions[n], *getattr(e, "engine_versions", list)()], "gpu": now.get("gpu")} for n, e in self.engines.items()}
         with self.lock:
@@ -313,11 +313,14 @@ class App:
 
     # ---------- adattamento: cio' che cambia su questo PC si vede subito, cio' che sta in rete a intervalli ----------
 
-    def _snapshot(self, found, versions, now, rows):
-        out = {"PC": {"scheda video": now.get("gpu"), "driver": now.get("driver"), "RAM": now.get("ram_gib") and f"{basalt.num(now['ram_gib'])} GiB"},
-               # un'area per profilo: seguirne uno o lasciarlo non e' un cambiamento dei suoi modelli
-               **{f"Hugging Face {a}": {f"{r['repo'].split('/')[1]}/{r['version']}": "".join(f["sha256"] or "" for f in r["files"]) for r in rows if r.get("files") and r["repo"].split("/")[0] == a}
-                  for a in {r["repo"].split("/")[0] for r in rows if r.get("files")}}}
+    def _snapshot(self, found, versions, now, rows, whole):
+        nets = {}
+        for r in rows:
+            if r.get("files"):  # un'area per profilo, o per repository se il profilo non si segue: aggiungere o lasciare non e' un cambiamento dei modelli
+                author, name = r["repo"].split("/")
+                area, key = (author, f"{name}/{r['version']}") if author in whole else (r["repo"], r["version"])
+                nets.setdefault(f"Hugging Face {area}", {})[key] = "".join(f["sha256"] or "" for f in r["files"])
+        out = {"PC": {"scheda video": now.get("gpu"), "driver": now.get("driver"), "RAM": now.get("ram_gib") and f"{basalt.num(now['ram_gib'])} GiB"}, **nets}
         for n, e in self.engines.items():
             areas = e.snapshot(found[n]["models"], self.data) if hasattr(e, "snapshot") else {"": {"versione": versions[n]}}
             out.update({TITLES.get(n, n) + area: values for area, values in areas.items()})
@@ -376,9 +379,10 @@ class App:
         mute, follow = ([x.lower() for x in self.settings[k]] for k in ("mute", "follow"))
         return name.split("/")[0] in mute and name not in follow
 
-    def _save(self, **more):
+    def _save(self, change):
+        """`change` riceve le impostazioni di adesso, con il blocco preso: due salvataggi vicini si sommano."""
         with self.lock:
-            settings = {**self.settings, **more}
+            settings = {**self.settings, **change(self.settings)}
             write_json(self.data / "settings.json", settings)
             self.settings = settings
         return {"settings": settings}
@@ -393,13 +397,14 @@ class App:
         low = name.lower()
         if low in hf.OFFICIAL and not a.get("on"):
             raise ValueError("i cataloghi dei motori si leggono sempre")
-        # il profilo porta con se' i suoi repository
-        follow, mute = ([x for x in self.settings[k] if x.lower() != low and x.lower().split("/")[0] != low] for k in ("follow", "mute"))
+
+        def change(s):  # il profilo porta con se' i suoi repository
+            both = {k: [x for x in s[k] if x.lower() != low and x.lower().split("/")[0] != low] for k in ("follow", "mute")}
+            both["follow" if a.get("on") else "mute"].append(name)
+            return both
+        got = self._save(change)
         if a.get("on"):
-            got = self._save(follow=[*follow, name], mute=mute)
             self.rescan = not self.start_scan({})["started"]
-        else:
-            got = self._save(follow=follow, mute=[*mute, name])
         self.refresh()
         return got
 
@@ -408,7 +413,7 @@ class App:
         i = a.get("id")
         if a.get("on") and not any(m["id"] == i for f in self.found.values() for m in f["models"]):
             raise ValueError("modello non in elenco")
-        return self._save(chosen=[x for x in self.settings["chosen"] if x != i] + ([i] if a.get("on") else []))
+        return self._save(lambda s: {"chosen": [x for x in s["chosen"] if x != i] + ([i] if a.get("on") else [])})
 
     def _repos(self):
         return {n: e.REPO for n, e in self.engines.items() if hasattr(e, "REPO")}
@@ -468,7 +473,7 @@ class App:
                     "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
 
     def live(self, _):
-        return {"revision": self.revision, "hw": self.read_hw(), "job": self.job.state(), "on": {n: self._on(n) for n in self.engines}, "codex": self._codex(), "harness": {h: self.harness.installed(h) for h in self.harness.NAMES}}
+        return {"revision": self.revision, "waiting": self.rescan, "hw": self.read_hw(), "job": self.job.state(), "on": {n: self._on(n) for n in self.engines}, "codex": self._codex(), "harness": {h: self.harness.installed(h) for h in self.harness.NAMES}}
 
     # ---------- motori ----------
 

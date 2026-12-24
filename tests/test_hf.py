@@ -132,6 +132,30 @@ class ScanTest(unittest.TestCase):
         self.assertEqual({r["repo"] for r in got["rows"] if r["author"] == "ukisai"}, {"ukisai/Swift-Qwen4-35B-A3B-Basalt"})
         self.assertIn({"repo": "ukisai/solo-pesi", "author": "ukisai", "base": "a/b", "kind": "safetensors"}, got["hidden"])
 
+    def test_a_profile_typed_in_another_case_is_found(self):
+        asked = []
+
+        def fetch(url):  # come Hugging Face: l'elenco per autore distingue le maiuscole, la pagina del profilo no
+            asked.append(url)
+            if url.endswith("users/UKISAI/overview"):
+                raise OSError("404")
+            if url.endswith("organizations/UKISAI/overview"):
+                return {"name": "ukisai"}
+            return [] if "author=UKISAI" in url else fake(url)
+        got = hf.scan("", self.cache, ["UKISAI"], fetch=fetch, now=NOW)
+        self.assertEqual(got["authors"], [*hf.OFFICIAL, "ukisai"])
+        self.assertTrue([r for r in got["rows"] if r["author"] == "ukisai"])
+        asked.clear()
+        hf.scan("", self.cache, ["UKISAI"], fetch=fetch, now=NOW)
+        self.assertFalse([u for u in asked if "overview" in u])  # il nome giusto ormai si sa
+        self.assertTrue(all("limit=1000" in u for u in asked if "author=" in u))
+
+    def test_a_repository_reached_by_two_names_appears_once(self):
+        def fetch(url):  # Hugging Face manda al nome vero chi usa altre maiuscole o un nome vecchio
+            return fake(url.replace("UKISAI/swift-qwen4-35b-a3b-basalt", "ukisai/Swift-Qwen4-35B-A3B-Basalt"))
+        rows = hf.scan("", self.cache, ["UKISAI/swift-qwen4-35b-a3b-basalt", "ukisai/Swift-Qwen4-35B-A3B-Basalt"], fetch=fetch, now=NOW)["rows"]
+        self.assertEqual(len([r for r in rows if r["repo"] == "ukisai/Swift-Qwen4-35B-A3B-Basalt"]), 2)
+
     def test_liked_and_followed_repo_appears_once(self):
         def fetch(url):
             if url.endswith("/likes"):
