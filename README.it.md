@@ -9,6 +9,56 @@ Launcher locale per Windows che sceglie, scarica, avvia e misura i modelli dei m
 - [Guida per l'uso](docs/guida.md)
 - [Apri il Cruscotto](http://127.0.0.1:47900/) (funziona solo sul PC dove il launcher è acceso)
 
+## Cosa serve
+
+- Windows 11 a 64 bit e una scheda NVIDIA con i suoi driver: il launcher legge la memoria video con `nvidia-smi`.
+- Almeno un motore. [Strata](https://github.com/niko1221/strata/releases/latest) si installa con il suo programma. [Basalt](https://github.com/jesdga95/basalt/blob/main/docs/install.md) richiede una scheda RTX 50, il driver 580 o successivo, cuBLAS di CUDA 13 e `uv`, che serve a prepararlo e ad aggiornarlo dal launcher.
+- Codex Desktop o Codex nel terminale, se vuoi usare il modello da lì. Senza Codex il launcher accende comunque il motore.
+- Python 3.15 e Git, solo se avvii il launcher dal repository. L'installer ha già la sua copia di Python.
+
+## Installazione
+
+### Con l'installer
+
+1. Installa Strata o Basalt. La [guida](docs/guida.md#installare) spiega come preparare i due motori. Puoi farlo anche dopo il launcher.
+2. Scarica `LLM-Launcher-…-windows-x64-setup.exe` dall'[ultima versione](https://github.com/brianmai79/llm-launcher-for-basalt-and-strata/releases/latest) e aprilo.
+3. L'installer non è firmato e Windows può avvisare che l'autore è sconosciuto. Per continuare scegli «Ulteriori informazioni» e poi «Esegui comunque».
+4. Scegli lingua e cartella, poi premi «Installa». L'installazione vale solo per il tuo utente, quindi Windows non chiede i permessi di amministratore.
+5. L'ultima pagina elenca cosa c'è sul PC e cosa manca, con un tasto per scaricare quasi tutto quello che manca o per leggere le istruzioni.
+6. Apri «LLM Launcher for Basalt and Strata» dal menu Start.
+
+Quando esce una versione nuova si aggiorna dalla pagina, e impostazioni e storico delle prove restano. Dalla 1.9, che non ha ancora il tasto, apri l'installer della versione nuova.
+
+### Dal repository
+
+Servono Git e Python 3.15. Scarica la versione 1.10:
+
+```powershell
+git clone --branch v1.10 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+```
+
+Entra nella cartella creata:
+
+```powershell
+cd llm-launcher-for-basalt-and-strata
+```
+
+Accendi il launcher:
+
+```powershell
+py -3.15 launcher.py
+```
+
+L'aggiornamento dalla pagina funziona anche qui e usa Git. Se hai modificato dei file del launcher o hai commit tuoi, si ferma e li lascia come sono.
+
+### Quando è aperto
+
+La finestra si apre in Edge. Se Edge manca, si apre il browser predefinito. Il launcher usa la porta 47900 o, se è occupata, la prima libera fino a 47910. Chiusa la finestra, si spegne da solo dopo circa 3 minuti. I motori accesi restano accesi.
+
+Strata si trova da solo. Basalt si cerca in `D:\Basalt`, e la cartella si cambia in fondo alla pagina.
+
+I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face dei loro autori. Per aggiungerne altri, scrivi un profilo o un repository in «Repository che segui». Se in fondo alla pagina scrivi il tuo nome utente di Hugging Face, il launcher legge anche i profili che segui lì e i tuoi «mi piace».
+
 ## Cosa fa
 
 I numeri nelle schermate sono inventati: servono a mostrare la pagina e non sono misure.
@@ -64,48 +114,6 @@ Una volta alla settimana, o con la frequenza che scegli, il launcher cerca model
 La versione del launcher è scritta accanto al titolo, e un clic apre le novità. Quando ne esce una nuova compare un avviso con «Aggiorna il launcher»: si aggiorna, si riapre e mostra cosa è cambiato.
 
 La pagina è in italiano e in inglese.
-
-## Cosa serve
-
-- Windows 11 e una scheda NVIDIA con i suoi driver: il launcher legge la memoria video con `nvidia-smi`.
-- Python 3.15, solo se avvii il launcher dal repository. L'installer ne ha già una copia.
-- Basalt, Strata o entrambi. Basalt si cerca in `D:\Basalt`, dove puoi estrarre il suo archivio per Windows e [prepararlo](https://github.com/jesdga95/basalt/blob/main/docs/install.md), e la cartella si cambia dalla pagina. Strata si trova da solo nella cartella della sua installazione.
-- `uv`, per preparare Basalt e aggiornarlo dal launcher.
-- Codex Desktop o Codex nel terminale, se vuoi usare il modello da lì. Senza Codex il launcher accende comunque il motore.
-
-La finestra si apre in Edge. Se Edge manca, si apre il browser predefinito.
-
-## Avvio
-
-### Con l'installer
-
-Scarica `LLM-Launcher-…-windows-x64-setup.exe` dall'[ultima versione](https://github.com/brianmai79/llm-launcher-for-basalt-and-strata/releases/latest) e aprilo. Si installa solo per il tuo utente, quindi Windows non chiede i permessi di amministratore. L'ultima pagina elenca cosa c'è sul PC e cosa manca, con un tasto per ogni voce mancante.
-
-L'installer non è firmato e Windows può avvisare che l'autore è sconosciuto. Per continuare scegli «Ulteriori informazioni» e poi «Esegui comunque».
-
-Da lì in poi il launcher si apre dal menu Start. Quando esce una versione nuova si aggiorna dalla pagina, e impostazioni e storico delle prove restano. Dalla 1.9, che non ha ancora il tasto, apri l'installer della versione nuova.
-
-### Dal repository
-
-Servono Git e Python 3.15. Scarica la versione 1.10:
-
-```powershell
-git clone --branch v1.10 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
-```
-
-Dalla cartella del repository, accendi il launcher:
-
-```powershell
-py -3.15 launcher.py
-```
-
-L'aggiornamento dalla pagina funziona anche qui e usa Git. Se hai modificato dei file del launcher o hai commit tuoi, si ferma e li lascia come sono.
-
-### Quando è aperto
-
-Il launcher usa la porta 47900 o, se è occupata, la prima libera fino a 47910. Chiusa la finestra, si spegne da solo dopo circa 3 minuti. I motori accesi restano accesi.
-
-I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face dei loro autori. Per aggiungerne altri, scrivi un profilo o un repository in «Repository che segui». Se in fondo alla pagina scrivi il tuo nome utente di Hugging Face, il launcher legge anche i profili che segui lì e i tuoi «mi piace».
 
 ## Dati e sicurezza
 

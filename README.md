@@ -9,6 +9,56 @@ A local Windows launcher that picks, downloads, starts and measures models for t
 - [User guide](docs/guide.md)
 - [Open the Dashboard](http://127.0.0.1:47900/) (only works on the PC where the launcher is running)
 
+## Requirements
+
+- 64-bit Windows 11 and an NVIDIA card with its drivers: the launcher reads video memory with `nvidia-smi`.
+- At least one engine. [Strata](https://github.com/niko1221/strata/releases/latest) comes with its own installer. [Basalt](https://github.com/jesdga95/basalt/blob/main/docs/install.md) needs an RTX 50 card, driver 580 or later, CUDA 13 cuBLAS and `uv`, which sets it up and updates it from the launcher.
+- Codex Desktop or Codex in the terminal, if you want to use the model from there. The launcher can start the engine without Codex.
+- Python 3.15 and Git, only if you run the launcher from the repository. The installer brings its own copy of Python.
+
+## Installation
+
+### With the installer
+
+1. Install Strata or Basalt. The [guide](docs/guide.md#installation) explains how to set up both engines. You can also do this after the launcher.
+2. Download `LLM-Launcher-…-windows-x64-setup.exe` from the [latest release](https://github.com/brianmai79/llm-launcher-for-basalt-and-strata/releases/latest) and open it.
+3. The installer is not signed, so Windows may say the publisher is unknown. To go ahead, choose "More info" and then "Run anyway".
+4. Choose the language and the folder, then press "Install". It installs for your user only, so Windows doesn't ask for administrator rights.
+5. The last page lists what the PC has and what is missing. Most missing items have a button that downloads them or opens the instructions.
+6. Open "LLM Launcher for Basalt and Strata" from the Start menu.
+
+When a new version is out you update from the page, and your settings and test history stay. Version 1.9 doesn't have that button yet, so from there run the installer of the new version.
+
+### From the repository
+
+You need Git and Python 3.15. Download version 1.10:
+
+```powershell
+git clone --branch v1.10 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+```
+
+Go into the folder it created:
+
+```powershell
+cd llm-launcher-for-basalt-and-strata
+```
+
+Start the launcher:
+
+```powershell
+py -3.15 launcher.py
+```
+
+Updating from the page works here too and uses Git. If you have edited launcher files or have commits of your own, it stops and leaves them as they are.
+
+### Once it is open
+
+The window opens in Edge, or in your default browser if Edge is missing. The launcher uses port 47900 or, if that is taken, the first free one up to 47910. About 3 minutes after you close the window, it shuts itself down. Running engines stay on.
+
+The launcher finds Strata by itself. It looks for Basalt in `D:\Basalt`, and you can change that folder at the bottom of the page.
+
+The models listed come from the engines' catalogues and their authors' Hugging Face profiles. To add others, type a profile or a repository in "Repositories you follow". If you write your Hugging Face user name at the bottom of the page, the launcher also reads the profiles you follow there and your likes.
+
 ## What it does
 
 The numbers in the screenshots are made up: they show the page and are not benchmarks.
@@ -64,48 +114,6 @@ Once a week, or as often as you choose, the launcher looks for new models, new v
 The launcher's version is next to the title, and clicking it opens the release notes. When a new one is out, a notice appears with "Update the launcher": it updates, reopens and shows what changed.
 
 The page is in English and Italian.
-
-## Requirements
-
-- Windows 11 and an NVIDIA card with its drivers: the launcher reads video memory with `nvidia-smi`.
-- Python 3.15, only if you run the launcher from the repository. The installer brings its own copy.
-- Basalt, Strata or both. The launcher looks for Basalt in `D:\Basalt`, where you can extract its Windows archive and [set it up](https://github.com/jesdga95/basalt/blob/main/docs/install.md), and you can change the folder from the page. It finds Strata in its installation folder.
-- `uv`, to set up Basalt and to update it from the launcher.
-- Codex Desktop or Codex in the terminal, if you want to use the model from there. The launcher can start the engine without Codex.
-
-The window opens in Edge, or in your default browser if Edge is missing.
-
-## Getting started
-
-### With the installer
-
-Download `LLM-Launcher-…-windows-x64-setup.exe` from the [latest release](https://github.com/brianmai79/llm-launcher-for-basalt-and-strata/releases/latest) and open it. It installs for your user only, so Windows doesn't ask for administrator rights. The last page lists what the PC has and what is missing, with a button for each missing item.
-
-The installer is not signed, so Windows may say the publisher is unknown. To go ahead, choose "More info" and then "Run anyway".
-
-Later you open the launcher from the Start menu. When a new version is out you update from the page, and your settings and test history stay. Version 1.9 doesn't have that button yet, so from there run the installer of the new version.
-
-### From the repository
-
-You need Git and Python 3.15. Download version 1.10:
-
-```powershell
-git clone --branch v1.10 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
-```
-
-From the repository folder, start the launcher:
-
-```powershell
-py -3.15 launcher.py
-```
-
-Updating from the page works here too and uses Git. If you have edited launcher files or have commits of your own, it stops and leaves them as they are.
-
-### Once it is open
-
-The launcher uses port 47900 or, if that is taken, the first free one up to 47910. About 3 minutes after you close the window, it shuts itself down. Running engines stay on.
-
-The models listed come from the engines' catalogues and their authors' Hugging Face profiles. To add others, type a profile or a repository in "Repositories you follow". If you write your Hugging Face user name at the bottom of the page, the launcher also reads the profiles you follow there and your likes.
 
 ## Data and security
 

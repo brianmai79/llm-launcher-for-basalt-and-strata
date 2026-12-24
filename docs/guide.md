@@ -10,9 +10,77 @@ The page links work on the PC where the launcher is running, if it is using port
 | Map | See how much memory each model takes | [open](http://127.0.0.1:47900/#basalt//mappa) | [open](http://127.0.0.1:47900/#strata//mappa) |
 | Test bench | Measure speed and correct answers | [open](http://127.0.0.1:47900/#basalt//banco) | [open](http://127.0.0.1:47900/#strata//banco) |
 
-The [plain Dashboard link](http://127.0.0.1:47900/) opens on the running model. To install the launcher, start from the [README](../README.md).
+The [plain Dashboard link](http://127.0.0.1:47900/) opens on the running model. If you don't have the launcher yet, start from [Installation](#installation).
 
 At the top you can see how much graphics card memory and RAM is used and free. "Refresh" rereads the files on the PC without using the Internet, and Ita / Eng switches the language. The number next to the title is the launcher's version: click it to read what's new.
+
+## Installation
+
+You need 64-bit Windows 11, an NVIDIA card and at least one engine. With an RTX 50 card you can use Basalt, Strata or both; with other NVIDIA cards, use Strata. If you are starting from scratch, Strata takes fewer steps.
+
+### 1. Graphics card drivers
+
+Download the current drivers from the [NVIDIA site](https://www.nvidia.com/drivers/). Basalt needs version 580 or later. This command shows the one you have:
+
+```powershell
+nvidia-smi
+```
+
+### 2. The engine
+
+For Strata:
+
+1. From the [releases page](https://github.com/niko1221/strata/releases/latest) download the file that ends in `windows-x64-setup.exe` and open it.
+2. Open Strata once: on its first start it downloads the engine for your card.
+
+For Basalt:
+
+1. Install `uv`, then close PowerShell and open it again:
+
+   ```powershell
+   winget install --id astral-sh.uv --exact
+   ```
+
+2. From the [releases page](https://github.com/jesdga95/basalt/releases/latest) download the `windows-x64` archive and extract it into `D:\Basalt`. Windows suggests a folder named after the archive: replace it with `D:\Basalt`, so that you find `basalt-v…-windows-x64` inside.
+3. Copy `cublas64_13.dll` and `cublasLt64_13.dll` into Basalt's `bin` folder, next to `basalt.exe`. The [Basalt requirements](https://github.com/jesdga95/basalt/blob/main/docs/platforms.md) say where to download them. Skip this step if CUDA 13 is already on your `PATH`.
+4. Open PowerShell in the `basalt-v…-windows-x64` folder and set up the engine:
+
+   ```powershell
+   uv sync
+   ```
+
+5. Check that nothing is missing:
+
+   ```powershell
+   .\bin\basalt.exe doctor
+   ```
+
+If you have no D: drive, extract Basalt wherever you like, then write that folder in "Basalt folder" at the bottom of the launcher's page. You don't need any models yet: you download them from the launcher.
+
+### 3. The launcher
+
+1. Download `LLM-Launcher-…-windows-x64-setup.exe` from the [latest release](https://github.com/brianmai79/llm-launcher-for-basalt-and-strata/releases/latest) and open it.
+2. If Windows says the publisher is unknown, choose "More info" and then "Run anyway". This happens because the installer is not signed.
+3. Choose the language and the folder, then press "Install". You don't need administrator rights. If you change the folder, pick an empty one.
+4. Read the "What this PC has" page. "Missing" marks what you need to fix, "Optional" what you can do without. The buttons download the item or open its instructions.
+
+From then on you open the launcher from the Start menu. To use the model in Codex, install [Codex](https://openai.com/codex/) too.
+
+If you would rather run it from the repository with Python, follow the [README](../README.md#from-the-repository).
+
+### 4. Your first model
+
+1. Open the launcher and wait until it has read the models.
+2. Choose the engine and a model marked "Fits", then press "Download". The files are tens of GiB: the window shows how much space is left on each drive.
+3. When the download is done, press "Start".
+
+### Move from the repository to the installer
+
+The installed copy starts with its own settings. To bring yours over, close the launcher and wait about 3 minutes for it to shut down. Then copy the repository's `data` folder into `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app`, replacing the one there.
+
+### Uninstall
+
+Open Windows Settings, then Apps and Installed apps, and uninstall "LLM Launcher for Basalt and Strata". It asks whether to delete the settings, the test history and the Strata API key as well; if you answer No, they stay for a new installation. Models, engines and Codex settings stay on the PC either way.
 
 ## Start a model
 
