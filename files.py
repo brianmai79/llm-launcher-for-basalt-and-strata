@@ -38,7 +38,7 @@ def part_of(folder, file):
 
 def folder(text, disks):
     """La cartella scelta nella pagina, se e' su un disco di questo PC."""
-    text = text.strip().replace("/", "\\") if isinstance(text, str) else ""
+    text = text.strip().strip('"').replace("/", "\\") if isinstance(text, str) else ""
     drive, rest = text[:2].upper(), text[2:]
     if not re.fullmatch(r"[A-Z]:", drive) or not rest.startswith("\\"):
         raise ValueError("scrivi il percorso completo, per esempio D:\\Modelli")

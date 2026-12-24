@@ -30,10 +30,14 @@ def card():
         return None
 
 
-def basalt_folder(data):
-    """La cartella scelta nella pagina, o quella solita."""
+def find(data, disks):
+    """Ogni motore dove dice la pagina o, se li' non c'e', dove si trova."""
     homes = launcher.read_json(data / "settings.json", {}).get("homes")
-    return Path(homes["basalt"]) if isinstance(homes, dict) and isinstance(homes.get("basalt"), str) else basalt.ROOT
+    for name, engine in (("basalt", basalt), ("strata", strata)):
+        if isinstance(homes, dict) and isinstance(homes.get(name), str):
+            engine.move(homes[name])
+        if engine.home()["problem"] and (found := engine.search(disks)):
+            engine.move(found)
 
 
 def engine_dir():
@@ -65,7 +69,7 @@ def rows(lang, card, basalt, strata, cublas, uv, codex, venv):
     if not blackwell:
         add("no" if basalt else "forse", "Basalt", say("Richiede una scheda RTX 50 (Blackwell). Con questa usa Strata.", "Needs an RTX 50 (Blackwell) card. Use Strata with this one."))
     elif not basalt:
-        add("no" if none else "forse", "Basalt", one if none else say("Non installato. Strata basta.", "Not installed. Strata is enough."), say("Istruzioni", "Instructions"), BASALT)
+        add("no" if none else "forse", "Basalt", one if none else say("Non trovato. Strata basta.", "Not found. Strata is enough."), say("Istruzioni", "Instructions"), BASALT)
     elif card and int(card[1].split(".")[0]) < DRIVER:
         add("no", "Basalt", say(f"Trovato, ma richiede il driver NVIDIA {DRIVER} o successivo.", f"Found, but it needs NVIDIA driver {DRIVER} or later."), say("Driver", "Drivers"), DRIVERS)
     elif not cublas:
@@ -83,7 +87,7 @@ def rows(lang, card, basalt, strata, cublas, uv, codex, venv):
     if strata:
         add("ok", "Strata", say("Trovato.", "Found."))
     else:
-        add("no" if none else "forse", "Strata", one if none else say("Non installato. Basalt basta.", "Not installed. Basalt is enough."), get, STRATA)
+        add("no" if none else "forse", "Strata", one if none else say("Non trovato. Basalt basta.", "Not found. Basalt is enough."), get, STRATA)
     if codex:
         add("ok", "Codex", say("Trovato.", "Found."))
     else:
@@ -92,7 +96,7 @@ def rows(lang, card, basalt, strata, cublas, uv, codex, venv):
 
 
 def main(lang, file):
-    basalt.move(basalt_folder(launcher.HERE / "data"))
+    find(launcher.HERE / "data", hw.read()["disks"])
     got = rows(lang, card(), not basalt.lacks(basalt.ROOT), not strata.home()["problem"], has_cublas(), bool(shutil.which("uv")), any(map(harness.installed, harness.NAMES)), engine_dir().joinpath(".venv").is_dir())
     Path(file).write_text("".join("\t".join(r) + "\n" for r in got), encoding="utf-8-sig")
 

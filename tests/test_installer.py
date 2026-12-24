@@ -9,6 +9,7 @@ from unittest import mock
 import basalt
 import launcher
 import prerequisites
+import strata
 from tests.test_server import ReplaceTest
 
 
@@ -159,11 +160,21 @@ class PrerequisitesTest(unittest.TestCase):
             for line in lines:
                 self.assertEqual(line.count("\t"), 4, line)
 
-    def test_the_basalt_folder_chosen_in_the_page(self):
+    def test_engines_are_looked_for_where_the_page_says_then_everywhere(self):
+        self.addCleanup(basalt.move, basalt.ROOT)
+        self.addCleanup(strata.move, strata.HOME)
         with tempfile.TemporaryDirectory() as t:
-            (Path(t) / "settings.json").write_text(json.dumps({"homes": {"basalt": "E:/Motori/Basalt"}}))
-            self.assertEqual(prerequisites.basalt_folder(Path(t)), Path("E:/Motori/Basalt"))
-            self.assertEqual(prerequisites.basalt_folder(Path(t) / "vuota"), basalt.ROOT)
+            chosen, found = Path(t) / "scelta", Path(t) / "trovata"
+            for d in (chosen, found):
+                (d / "basalt-v0.11.0-windows-x64/bin").mkdir(parents=True)
+                (d / "basalt-v0.11.0-windows-x64/bin/basalt.exe").touch()
+            (Path(t) / "settings.json").write_text(json.dumps({"homes": {"basalt": str(chosen)}}))
+            with mock.patch.object(basalt, "search", return_value=found), mock.patch.object(strata, "search", return_value=None):
+                prerequisites.find(Path(t), {})
+                self.assertEqual(basalt.ROOT, chosen)
+                (Path(t) / "settings.json").write_text(json.dumps({"homes": {"basalt": str(Path(t) / "sparita")}}))
+                prerequisites.find(Path(t), {})
+                self.assertEqual(basalt.ROOT, found)
 
 
 if __name__ == "__main__":

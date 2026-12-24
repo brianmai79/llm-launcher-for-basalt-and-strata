@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import basalt
 
@@ -260,7 +261,7 @@ class CartellaTest(unittest.TestCase):
         basalt.move(self.root)
         self.assertEqual(basalt.version(), "0.10.0")
         self.assertIn(self.root / "models/a.basalt", basalt.watched())
-        self.assertEqual(basalt.home(), {"path": str(self.root), "problem": None, "fixed": False})
+        self.assertEqual(basalt.home(), {"path": str(self.root), "problem": None})
 
     def test_dice_cosa_manca(self):
         self.assertIn("basalt-v", basalt.lacks(self.root))
@@ -268,6 +269,64 @@ class CartellaTest(unittest.TestCase):
         self.assertIn("basalt.exe", basalt.lacks(self.root))
         (self.root / "version.txt").write_text("../../altro", encoding="utf-8")
         self.assertIn("version.txt", basalt.lacks(self.root))
+
+    def test_va_bene_anche_la_cartella_della_versione_o_il_programma(self):
+        self.install()
+        version = self.root / "basalt-v0.10.0-windows-x64"
+        for given in (self.root, version, version / "bin", version / "bin/basalt.exe"):
+            self.assertEqual(basalt.settle(given), self.root, given)
+        self.assertEqual(basalt.settle(self.root.parent / "altro"), self.root.parent / "altro")  # non e' Basalt: lo dice lacks
+
+    def test_una_cartella_rinominata_lo_dice(self):
+        self.install()
+        (self.root / "basalt-v0.10.0-windows-x64").rename(self.root / "motore")
+        self.assertIn("rinominata", basalt.lacks(basalt.settle(self.root / "motore")))
+
+
+class RicercaTest(unittest.TestCase):
+    """Basalt si trova da solo, ovunque sia stato estratto."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.disk = Path(tmp.name)
+        for p in (mock.patch.object(basalt, "USUAL", self.disk / "manca"), mock.patch.object(basalt.Path, "home", return_value=self.disk / "utente")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def engine(self, where, v="0.10.0", ready=False):
+        folder = self.disk / where / f"basalt-v{v}-windows-x64"
+        (folder / "bin").mkdir(parents=True)
+        (folder / "bin/basalt.exe").touch()
+        if ready:
+            (folder / ".venv").mkdir()
+        return self.disk / where
+
+    def search(self, **disk):
+        return basalt.search({str(self.disk): {"removable": False, **disk}})
+
+    def test_niente(self):
+        self.assertIsNone(self.search())
+
+    def test_nelle_cartelle_del_disco_e_in_quelle_dell_utente(self):
+        where = self.engine("Programmi/IA/Motore")
+        self.assertEqual(self.search(), where)
+        self.assertIsNone(self.search(removable=True))  # una chiavetta puo' sparire
+        self.assertEqual(basalt.search({}), None)
+        home = self.engine("utente/Downloads/basalt-v0.10.0-windows-x64")  # «Estrai tutto» di Windows
+        self.assertEqual(basalt.search({}), home)
+
+    def test_tra_piu_copie_vince_quella_pronta_poi_la_piu_nuova(self):
+        self.engine("a", "0.9.0")
+        new = self.engine("b", "0.11.0")
+        self.assertEqual(self.search(), new)
+        ready = self.engine("c", "0.10.0", ready=True)
+        self.assertEqual(self.search(), ready)
+
+    def test_la_cartella_solita_viene_prima(self):
+        self.engine("a", "0.11.0", ready=True)
+        usual = self.engine("solita", "0.9.0")
+        with mock.patch.object(basalt, "USUAL", usual):
+            self.assertEqual(self.search(), usual)
 
 
 if __name__ == "__main__":

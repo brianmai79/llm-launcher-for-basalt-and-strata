@@ -745,11 +745,15 @@ const EN = {
 
   // cartella del motore
   "Cartella di {}": "{} folder",
-  "Trovata da sola: è quella dell'installazione.": "Found automatically: it is the installation folder.",
+  "Trovata da sola.": "Found automatically.",
+  "Motore non trovato": "Engine not found",
+  "Cerca in questo PC": "Search this PC",
+  "Non ce l'hai? Come installarlo ↗": "Don't have it? How to install it ↗",
+  "la cartella {} è stata rinominata: ridalle il nome dell'archivio, basalt-v…-windows-x64": "folder {} was renamed: give it back the archive's name, basalt-v…-windows-x64",
+  "non l'ho trovato in questo PC: scrivi o scegli la sua cartella": "not found on this PC: type or choose its folder",
   "Cartella non cambiata: {}": "Folder not changed: {}",
   "in {} non c'è Basalt: manca {}": "{} doesn't contain Basalt, missing: {}",
-  "in {} non c'è Strata": "{} doesn't contain Strata",
-  "questo motore si trova da solo": "this engine is found automatically",
+  "in {} non c'è Strata: manca {}": "{} doesn't contain Strata, missing: {}",
   "Dove sta il motore": "Where the engine is",
 
   // file

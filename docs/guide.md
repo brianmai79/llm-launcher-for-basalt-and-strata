@@ -28,9 +28,11 @@ nvidia-smi
 
 ### 2. The engine
 
+You can install the engines in any folder, on any drive: the launcher finds it, or you point to it yourself.
+
 For Strata:
 
-1. From the [releases page](https://github.com/niko1221/strata/releases/latest) download the file that ends in `windows-x64-setup.exe` and open it.
+1. From the [releases page](https://github.com/niko1221/strata/releases/latest) download the file that ends in `windows-x64-setup.exe`, open it and choose the folder.
 2. Open Strata once: on its first start it downloads the engine for your card.
 
 For Basalt:
@@ -41,7 +43,7 @@ For Basalt:
    winget install --id astral-sh.uv --exact
    ```
 
-2. From the [releases page](https://github.com/jesdga95/basalt/releases/latest) download the `windows-x64` archive and extract it into `D:\Basalt`. Windows suggests a folder named after the archive: replace it with `D:\Basalt`, so that you find `basalt-v…-windows-x64` inside.
+2. From the [releases page](https://github.com/jesdga95/basalt/releases/latest) download the `windows-x64` archive and extract it wherever you like, on a drive with room for the models. Don't rename the `basalt-v…-windows-x64` folder you get: the launcher reads the version from its name.
 3. Copy `cublas64_13.dll` and `cublasLt64_13.dll` into Basalt's `bin` folder, next to `basalt.exe`. The [Basalt requirements](https://github.com/jesdga95/basalt/blob/main/docs/platforms.md) say where to download them. Skip this step if CUDA 13 is already on your `PATH`.
 4. Open PowerShell in the `basalt-v…-windows-x64` folder and set up the engine:
 
@@ -55,7 +57,19 @@ For Basalt:
    .\bin\basalt.exe doctor
    ```
 
-If you have no D: drive, extract Basalt wherever you like, then write that folder in "Basalt folder" at the bottom of the launcher's page. You don't need any models yet: you download them from the launcher.
+You don't need any models yet: you download them from the launcher. Basalt's go in the `models` folder next to `basalt-v…-windows-x64`, unless you choose another one.
+
+#### How the launcher finds the engines
+
+When it opens, it looks for Strata where its installer registered it. It looks for Basalt in your user folder and on the fixed drives, up to three levels deep: `E:\Programs\AI\Basalt` is fine, for example. If it finds several copies of Basalt, it uses the one already set up with `uv sync`, then the newest.
+
+If an engine is not found, its folder appears at the top of the page and you have three options:
+
+- type the path, or paste it from the Windows "Copy as path" command;
+- choose it with "Browse…";
+- press "Search this PC", if you have just installed or moved it.
+
+Once the engine is found, the same box is at the bottom of the page and you can change it. The launcher never replaces a folder you chose, even if its drive is disconnected.
 
 ### 3. The launcher
 
@@ -176,4 +190,5 @@ The button is off during a download or a test. If the launcher folder came from 
 | The model doesn't load | Open "Details" in the job panel. The full log is in `data\basalt.log` or `data\strata.log`. |
 | The installer says the launcher is still working | Wait for the download or test to finish, or cancel it in the launcher window, then run the installer again. |
 | "Update" for Basalt fails because `uv` is missing | Install `uv` from the last page of the installer, or with `winget install --id astral-sh.uv --exact`. Then close the launcher window and reopen it after about 3 minutes, once it has shut down. |
+| The launcher can't find Basalt or Strata | Enter its folder at the top of the page. See [How the launcher finds the engines](#how-the-launcher-finds-the-engines). |
 | No Basalt models in the list | Check "Basalt folder" at the bottom of the page. |

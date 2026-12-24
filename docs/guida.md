@@ -28,9 +28,11 @@ nvidia-smi
 
 ### 2. Il motore
 
+Puoi installare i motori nella cartella che preferisci, su qualsiasi disco: la trova il launcher, o gliela indichi tu.
+
 Per Strata:
 
-1. Dalla [pagina delle versioni](https://github.com/niko1221/strata/releases/latest) scarica il file che finisce in `windows-x64-setup.exe` e aprilo.
+1. Dalla [pagina delle versioni](https://github.com/niko1221/strata/releases/latest) scarica il file che finisce in `windows-x64-setup.exe`, aprilo e scegli la cartella.
 2. Apri Strata una volta: al primo avvio scarica il motore adatto alla tua scheda.
 
 Per Basalt:
@@ -41,7 +43,7 @@ Per Basalt:
    winget install --id astral-sh.uv --exact
    ```
 
-2. Dalla [pagina delle versioni](https://github.com/jesdga95/basalt/releases/latest) scarica l'archivio `windows-x64` ed estrailo in `D:\Basalt`. Windows propone una cartella con il nome dell'archivio: sostituiscila con `D:\Basalt`, così dentro trovi `basalt-v…-windows-x64`.
+2. Dalla [pagina delle versioni](https://github.com/jesdga95/basalt/releases/latest) scarica l'archivio `windows-x64` ed estrailo dove vuoi, su un disco con spazio per i modelli. Non rinominare la cartella `basalt-v…-windows-x64` che ne esce: il launcher legge la versione dal nome.
 3. Copia `cublas64_13.dll` e `cublasLt64_13.dll` nella cartella `bin` di Basalt, accanto a `basalt.exe`. I [requisiti di Basalt](https://github.com/jesdga95/basalt/blob/main/docs/platforms.md) dicono da dove scaricarle. Se hai già CUDA 13 nel `PATH`, salta questo passo.
 4. Apri PowerShell nella cartella `basalt-v…-windows-x64` e prepara il motore:
 
@@ -55,7 +57,19 @@ Per Basalt:
    .\bin\basalt.exe doctor
    ```
 
-Se non hai un disco D:, estrai Basalt dove preferisci e poi scrivi quella cartella in «Cartella di Basalt», in fondo alla pagina del launcher. I modelli non servono ancora: si scaricano dal launcher.
+I modelli non servono ancora: si scaricano dal launcher. Quelli di Basalt vanno nella cartella `models` accanto a `basalt-v…-windows-x64`, se non ne scegli un'altra.
+
+#### Come il launcher trova i motori
+
+All'avvio cerca Strata dove l'ha registrato il suo installer. Cerca Basalt nelle cartelle dell'utente e dei dischi fissi, fino a tre livelli: per esempio `E:\Programmi\IA\Basalt` va bene. Se trova più copie di Basalt, usa quella già preparata con `uv sync`, poi la più recente.
+
+Se un motore non si trova, in alto nella pagina compare la sua cartella con tre possibilità:
+
+- scrivere il percorso, anche incollato con «Copia come percorso» di Windows;
+- sceglierlo con «Sfoglia…»;
+- premere «Cerca in questo PC», se l'hai appena installato o spostato.
+
+Quando il motore è a posto, la stessa casella sta in fondo alla pagina e puoi cambiarla. Il launcher non sostituisce mai una cartella che hai scelto tu, nemmeno se il suo disco è scollegato.
 
 ### 3. Il launcher
 
@@ -176,4 +190,5 @@ Durante un download o una prova il tasto è spento. Se la cartella del launcher 
 | Il modello non si carica | Apri «Dettagli» nel riquadro del lavoro. Il registro completo è in `data\basalt.log` o `data\strata.log`. |
 | L'installer dice che il launcher sta ancora lavorando | Aspetta la fine del download o della prova, oppure annulla dalla finestra del launcher, poi riapri l'installer. |
 | «Aggiorna» per Basalt non riesce perché manca `uv` | Installa `uv` dall'ultima pagina dell'installer o con `winget install --id astral-sh.uv --exact`. Poi chiudi la finestra del launcher e riaprila dopo circa 3 minuti, quando si è spento. |
+| Il launcher non trova Basalt o Strata | Indica la cartella in alto nella pagina. Vedi [Come il launcher trova i motori](#come-il-launcher-trova-i-motori). |
 | Nessun modello Basalt in elenco | Controlla «Cartella di Basalt» in fondo alla pagina. |

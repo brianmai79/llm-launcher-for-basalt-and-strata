@@ -70,8 +70,11 @@ class AppTest(unittest.TestCase):
             def lacks(self, folder):
                 return None if (Path(folder) / "version.txt").is_file() else "qui non c'è"
 
+            def settle(self, folder):
+                return Path(folder)
+
             def home(self):
-                return {"path": str(self.root), "problem": self.lacks(self.root), "fixed": False}
+                return {"path": str(self.root), "problem": self.lacks(self.root)}
 
         old, new = self.dir / "vecchia", self.dir / "nuova"
         for d in (old, new):
@@ -84,11 +87,9 @@ class AppTest(unittest.TestCase):
         app = self.app(basalt=engine, strata=FakeEngine([]))
         with self.assertRaisesRegex(ValueError, "qui non c'è"):
             app.move_engine({"engine": "basalt", "folder": str(self.dir)})
-        with self.assertRaisesRegex(ValueError, "da solo"):
-            app.move_engine({"engine": "strata", "folder": str(new)})
         self.assertEqual(engine.root, old)
         app.move_engine({"engine": "basalt", "folder": str(new)})
-        self.assertEqual(app.state({})["engines"]["basalt"]["home"], {"path": str(new), "problem": None, "fixed": False})
+        self.assertEqual(app.state({})["engines"]["basalt"]["home"], {"path": str(new), "problem": None, "auto": False})
         self.assertEqual((engine.FOLDERS, app.state({})["engines"]["basalt"]["folder"]), ([], str(new / "models")))
         again = Movable(old)
         self.app(basalt=again, strata=FakeEngine([]))
@@ -98,13 +99,67 @@ class AppTest(unittest.TestCase):
         app.move_engine({"engine": "basalt", "folder": str(old)})
         self.assertEqual(engine.FOLDERS, [old / "models", new / "models"])
 
+    def test_a_missing_engine_is_searched_unless_the_folder_was_chosen(self):
+        class Lost(FakeEngine):
+            FOLDERS, here, searched = [], None, 0
+
+            def move(self, folder):
+                self.root, self.MODELS_DIR = Path(folder), Path(folder) / "models"
+
+            def lacks(self, folder):
+                return None if Path(folder) == self.here else "qui non c'è"
+
+            def settle(self, folder):
+                return Path(folder)
+
+            def home(self):
+                return {"path": str(self.root), "problem": self.lacks(self.root)}
+
+            def search(self, disks):
+                self.searched += 1
+                return self.here
+
+        def lost(here):
+            e = Lost([])
+            e.move(self.dir / "solita")
+            e.here = here
+            return e
+
+        state = lambda app: app.state({})["engines"]["basalt"]["home"]
+        e = lost(None)
+        app = self.app(basalt=e, strata=FakeEngine([]))
+        self.assertEqual(state(app), {"path": str(self.dir / "solita"), "problem": "qui non c'è", "auto": False})
+        with self.assertRaisesRegex(ValueError, "non l'ho trovato"):
+            app.move_engine({"engine": "basalt", "search": True})
+        e.here = self.dir / "trovata"  # estratto mentre il launcher e' aperto
+        app.reread({})
+        self.assertEqual(state(app), {"path": str(e.here), "problem": None, "auto": True})
+        # al prossimo avvio e' ancora li' e non si cerca
+        again = lost(e.here)
+        self.assertEqual((state(self.app(basalt=again, strata=FakeEngine([])))["auto"], again.searched), (True, 0))
+        # le impostazioni non si scrivono: il launcher si apre lo stesso
+        with mock.patch.object(launcher.App, "_move", side_effect=PermissionError("occupato")):
+            self.assertTrue(state(self.app(basalt=lost(self.dir / "altrove"), strata=FakeEngine([])))["problem"])
+        # spostata: si cerca di nuovo
+        again = lost(self.dir / "altrove")
+        app = self.app(basalt=again, strata=FakeEngine([]))
+        self.assertEqual(state(app)["path"], str(self.dir / "altrove"))
+        # scelta a mano: non si cambia da sola, ma il tasto la cerca
+        with mock.patch.dict(HW, {"disks": {self.dir.drive.upper(): {"free_gib": 88, "total_gib": 900}}}):
+            app.move_engine({"engine": "basalt", "folder": f'"{self.dir / "altrove"}"'})  # «Copia come percorso» mette le virgolette
+        again = lost(self.dir / "terza")
+        app = self.app(basalt=again, strata=FakeEngine([]))
+        self.assertEqual((state(app)["path"], state(app)["problem"], again.searched), (str(self.dir / "altrove"), "qui non c'è", 0))
+        app.move_engine({"engine": "basalt", "search": True})
+        self.assertEqual(state(app), {"path": str(self.dir / "terza"), "problem": None, "auto": True})
+
     def test_a_half_download_is_not_lost_and_a_failed_save_moves_nothing(self):
         old, new = self.dir / "vecchia", self.dir / "nuova"
         for d in (old, new):
             (d / "models").mkdir(parents=True)
         (old / "models/a.basalt.12345678.part").write_text("x")
         engine = FakeEngine([])
-        engine.FOLDERS, engine.lacks, engine.home = [], lambda folder: None, lambda: {"path": str(engine.root), "problem": None, "fixed": False}
+        engine.FOLDERS, engine.settle, engine.lacks, engine.home = [], Path, lambda folder: None, lambda: {"path": str(engine.root), "problem": None}
         engine.move = lambda folder: vars(engine).update(root=Path(folder), MODELS_DIR=Path(folder) / "models")
         engine.move(old)
         app = self.app(basalt=engine, strata=FakeEngine([]))

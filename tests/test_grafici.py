@@ -147,10 +147,21 @@ class Pannelli(unittest.TestCase):
         self.assertEqual(got, "false,true,false")
 
     def test_una_cartella_rifiutata_resta_scritta_con_il_motivo(self):
-        call = "homeTry = {engine: 'strata', folder: 'D:\\\\Sbagliata', error: 'manca version.txt'}; sel = M; homeBox({path: 'D:\\\\Basalt', problem: null, fixed: false})"
+        call = "homeTry = {engine: 'strata', folder: 'D:\\\\Sbagliata', error: 'manca version.txt'}; sel = M; homeBox({path: 'D:\\\\Basalt', problem: null, auto: false})"
         html = self.draw(call, [])
         self.assertIn('value="D:\\Sbagliata"', html)
         self.assertIn("Cartella non cambiata: manca version.txt.", html)
+
+    def test_la_cartella_trovata_da_sola_si_puo_cambiare(self):
+        html = self.draw("sel = M; homeBox({path: 'D:\\\\Basalt', problem: null, auto: true})", [])
+        self.assertIn("Trovata da sola.", html)
+        self.assertIn('id="home-browse"', html)
+        self.assertNotIn("home-search", html)
+
+    def test_se_il_motore_manca_si_cerca_o_si_scarica(self):
+        html = self.draw("sel = M; homeBox({path: 'D:\\\\Basalt', problem: 'manca', auto: false})", [])
+        for piece in ('id="home"', 'id="home-browse"', 'id="home-search"', "https://github.com/"):
+            self.assertIn(piece, html)
 
     def test_lo_stesso_drafter_ha_la_stessa_forma(self):
         got = self.draw("[shapeOf({drafter: 'on', name: 'MTP'}) === shapeOf({drafter: 'mtp', name: 'MTP'}), shapeOf({drafter: 'on', name: 'DFlash 2'}) === shapeOf({drafter: 'dflash2', name: 'DFlash 2'})].join()", [])

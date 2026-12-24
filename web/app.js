@@ -318,18 +318,20 @@ function render() {
 
 const EVERY = { 0: 'mai, solo a mano', 1: 'ogni giorno', 7: 'ogni settimana', 14: 'ogni 2 settimane', 30: 'ogni mese' };
 let changesOpen = false;
+const GET = { basalt: 'https://github.com/jesdga95/basalt/blob/main/docs/install.md', strata: 'https://github.com/niko1221/strata/releases/latest' };
 let homeTry = null; // la cartella rifiutata, con il motivo: resta scritta per correggerla
 function homeBox(h) { // dove il launcher cerca il motore scelto
   if (!h) return '';
   const title = `<b>Cartella di ${ENGINES[sel.engine]}</b>`, bad = homeTry?.engine === sel.engine ? homeTry : null, problem = bad ? `Cartella non cambiata: ${bad.error}` : h.problem;
-  return `<div class="home">${h.fixed ? title : `<label for="home">${title}</label>`}${h.fixed ? `<span class="mono" translate="no">${esc(h.path)}</span><span class="muted">Trovata da sola: è quella dell'installazione.</span>`
-    : `<span class="folder"><input id="home" data-k="home" value="${esc(bad ? bad.folder : h.path)}" autocomplete="off" spellcheck="false"><button class="btn" id="home-browse" data-k="home-browse">Sfoglia…</button></span>`}
+  return `<div class="home"><label for="home">${title}</label><span class="folder"><input id="home" data-k="home" value="${esc(bad ? bad.folder : h.path)}" autocomplete="off" spellcheck="false"><button class="btn" id="home-browse" data-k="home-browse">Sfoglia…</button></span>
+    ${h.auto && !bad ? '<span class="muted">Trovata da sola.</span>' : ''}${h.problem ? `<button class="btn" id="home-search" data-k="home-search">Cerca in questo PC</button><a href="${GET[sel.engine]}" target="_blank" rel="noopener">Non ce l'hai? Come installarlo ↗</a>` : ''}
     ${problem ? `<p class="state" role="alert">${icon('no')}<b>${esc(problem[0].toUpperCase() + problem.slice(1))}.</b></p>` : ''}</div>`;
 }
-async function moveHome(folder) {
+async function moveHome(folder, search) {
   const engine = sel.engine;
   try {
-    folder ??= (await api('browse', { folder: S.engines[engine].home.path, engine: true })).folder;
+    if (search) await api('home', { engine, search });
+    else folder ??= (await api('browse', { folder: S.engines[engine].home.path, engine: true })).folder;
     if (folder) await api('home', { engine, folder });
     homeTry = null;
   } catch (e) { homeTry = { engine, folder: folder || S.engines[engine].home.path, error: e.message }; }
@@ -337,9 +339,12 @@ async function moveHome(folder) {
   render();
 }
 function foot() {
-  const e = S.engines[sel.engine], n = a => new Set(e.models.filter(m => m.repo && m.author === a).map(m => m.repo)).size;
+  const e = S.engines[sel.engine], lost = !!e.home?.problem;
+  $('lost').hidden = !lost;
+  $('lost').innerHTML = lost ? homeBox(e.home) : ''; // senza motore non parte niente: il rimedio sta in alto
+  const n = a => new Set(e.models.filter(m => m.repo && m.author === a).map(m => m.repo)).size;
   $('foot').innerHTML = `<div class="grow"><b>${S.settings.hf_user ? 'Profili che segui' : 'Profili letti'}</b> <span class="muted">${S.authors.length ? S.authors.map(a => `${esc(a)} (${n(a)})`).join(', ') : 'mai letti'}. Tra parentesi i repository per ${ENGINES[sel.engine]}.</span></div>
-    ${homeBox(e.home)}
+    ${lost ? '' : homeBox(e.home)}
     <label class="version" title="Il launcher legge i profili che segui e i tuoi «mi piace», che sono pubblici. Vuoto: solo gli autori dei motori."><span class="muted">Utente Hugging Face</span><input id="hf-user" data-k="hf-user" value="${esc(S.settings.hf_user)}" maxlength="96" autocomplete="off" spellcheck="false" translate="no"></label>
     <label class="version"><span class="muted">Controlla da solo</span><select id="days" data-k="days">${[...new Set([1, 7, 14, 30, 0, S.settings.check_days])].map(d => `<option value="${d}" ${d === S.settings.check_days ? 'selected' : ''}>${EVERY[d] || `ogni ${d} giorni`}</option>`).join('')}</select></label>
     <span class="muted small" id="checked">${S.checked_at ? `Ultimo controllo: ${day(S.checked_at)}` : 'Nessun controllo riuscito'}</span><button class="btn" data-scan="1" title="Controlla su Internet nuovi modelli, versioni del launcher, di Basalt e di Strata e segnalazioni aperte. Non scarica modelli e non installa niente." data-k="scan">Cerca novità</button>
@@ -488,6 +493,7 @@ document.addEventListener('click', async ev => {
   else if (b.id === 'use-rec') save(Object.fromEntries(params.map(p => [p.key, null])));
   else if (b.id === 'use-def') save(Object.fromEntries(params.map(p => [p.key, 'default'])));
   else if (b.id === 'home-browse') moveHome();
+  else if (b.id === 'home-search') moveHome(undefined, true);
   else if (b.dataset.hush) { hushed.add(b.dataset.hush); paintLive(); }
   else if (d.scan) { await api('scan', {}); live = await api('live'); paintLive(); }
 });

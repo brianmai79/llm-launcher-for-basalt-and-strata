@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import winreg
 from pathlib import Path
 
 import bench
@@ -19,7 +20,8 @@ from hw import GIB, NO_WINDOW
 
 HERE = Path(__file__).resolve().parent
 LOCAL = Path(os.environ["LOCALAPPDATA"])
-CONTROL = LOCAL / "Programs/Strata/control"
+HOME = USUAL = LOCAL / "Programs/Strata"  # il suo installer lascia scegliere: search e move
+CONTROL = HOME / "control"
 PYTHON = CONTROL / "python/python.exe"
 CMD = CONTROL / "bin/strata.cmd"
 INSTALL_DIR = LOCAL / "Strata/install"
@@ -53,8 +55,45 @@ def norm(s):
     return re.sub(r"[^a-z0-9]", "", (s or "").lower())
 
 
+def move(folder):
+    """Da adesso il programma Strata sta qui. Componenti, profili e modelli restano dove li mette lui."""
+    global HOME, CONTROL, PYTHON, CMD
+    HOME = Path(folder)
+    CONTROL = HOME / "control"
+    PYTHON, CMD = CONTROL / "python/python.exe", CONTROL / "bin/strata.cmd"
+
+
+def lacks(folder):
+    """Perche' questa cartella non e' quella di Strata, None se lo e'."""
+    missing = next((f for f in ("control\\bin\\strata.cmd", "control\\python\\python.exe") if not (Path(folder) / f).is_file()), None)
+    return missing and f"in {folder} non c'è Strata: manca {missing}"
+
+
+def settle(folder):
+    """Chi sceglie control, bin o il programma intende la cartella che li contiene."""
+    folder = Path(folder)
+    return next((p for p in (folder, *list(folder.parents)[:3]) if not lacks(p)), folder)
+
+
+def _registered():
+    """Le cartelle che l'installer di Strata ha scritto in Windows."""
+    out = []
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Strata") as key:
+                out.append(Path(winreg.QueryValueEx(key, "InstallLocation")[0].strip('"')))
+        except OSError:
+            pass
+    return out
+
+
+def search(_disks):
+    """Dove e' installata Strata, None se non si trova."""
+    return next((f for f in (USUAL, *_registered()) if not lacks(f)), None)
+
+
 def home():
-    return {"path": str(CONTROL.parent), "problem": None if CMD.is_file() else f"in {CONTROL.parent} non c'è Strata", "fixed": True}
+    return {"path": str(HOME), "problem": lacks(HOME)}
 
 
 def version():

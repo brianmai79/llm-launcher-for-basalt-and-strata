@@ -316,6 +316,7 @@ class App:
         for n, paths in self.settings.get("folders", {}).items():
             if n in self.engines:
                 self.engines[n].FOLDERS = [Path(p) for p in paths]
+        self._seek()
         self.saved = self._load_params(old_params)
         self.mark = self.before = self._mark()
         self.refresh()
@@ -362,6 +363,7 @@ class App:
 
     def reread(self, _):
         """Il tasto Aggiorna: rilegge questo PC, senza rete."""
+        self._seek()
         self.refresh()
         return {}
 
@@ -525,9 +527,29 @@ class App:
         self.open_file(self.codex)
         return {}
 
+    def _own_find(self, n):
+        """La cartella di questo motore non l'ha scelta l'utente: la segue il launcher."""
+        return n not in self.settings.get("homes", {}) or n in self.settings.get("auto", [])
+
+    def _home(self, n):
+        if not hasattr(self.engines[n], "home"):
+            return None
+        h = self.engines[n].home()
+        return {**h, "auto": not h["problem"] and self._own_find(n)}
+
+    def _seek(self):
+        """Cerca i motori che non sono dove dovrebbero. Una cartella scelta a mano non si cambia: il suo disco puo' essere staccato."""
+        for n, e in self.engines.items():
+            if hasattr(e, "search") and self._own_find(n) and e.home()["problem"] and not self.job.state()["running"]:
+                try:
+                    if found := e.search(self.read_hw()["disks"]):
+                        self._move(n, found, True)
+                except OSError:  # impostazioni non scrivibili adesso: riprova il prossimo avvio
+                    pass
+
     def state(self, _):
         with self.lock:
-            engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self.engines[n].home() if hasattr(self.engines[n], "home") else None, "update": self._update_for(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
+            engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self._home(n), "update": self._update_for(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
                            "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files"))} for m in f["models"]]} for n, f in self.found.items()}
             return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "hidden": self.hidden, "bases": self.bases, "errors": self.errors, "engines": engines,
                     "release": self._release(), "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
@@ -1015,15 +1037,22 @@ class App:
         return {"folder": r.stdout.decode().replace("/", "\\") or None}
 
     def move_engine(self, a):
-        """La cartella dove cercare un motore. Si cambia solo se li' il motore c'e' davvero."""
-        n, e = a.get("engine"), self.engines.get(a.get("engine"))
-        if not hasattr(e, "move"):
-            raise ValueError("questo motore si trova da solo")
-        base = files.folder(a.get("folder"), self.read_hw()["disks"])
+        """La cartella di un motore, scelta o cercata. Si cambia solo se li' il motore c'e' davvero."""
+        n = a.get("engine")
+        e, disks, auto = self.engines[n], self.read_hw()["disks"], bool(a.get("search"))
+        base = None if auto else e.settle(files.folder(a.get("folder"), disks))
         if self.job.state()["running"]:
             raise ValueError("c'è un altro lavoro in corso")
+        if auto and not (base := e.search(disks)):
+            raise ValueError("non l'ho trovato in questo PC: scrivi o scegli la sua cartella")
         if problem := e.lacks(base):
             raise ValueError(problem)
+        self._move(n, base, auto)
+        self.refresh()
+        return {}
+
+    def _move(self, n, base, auto):
+        e = self.engines[n]
         with self.lock:
             old, back, before = e.MODELS_DIR, e.home()["path"], e.FOLDERS
             e.move(base)
@@ -1031,7 +1060,7 @@ class App:
             if any(old.glob("*.basalt*")) and old != e.MODELS_DIR:  # modelli e download a meta' rimasti dov'erano: si leggono ancora
                 read = [*(read or [e.MODELS_DIR]), old]
             e.FOLDERS = list(dict.fromkeys(read))
-            settings = {**self.settings, "homes": {**self.settings.get("homes", {}), n: str(base)}, "folders": {**self.settings.get("folders", {}), n: [str(p) for p in e.FOLDERS]}}
+            settings = {**self.settings, "homes": {**self.settings.get("homes", {}), n: str(base)}, "auto": [*(x for x in self.settings.get("auto", []) if x != n), *([n] if auto else [])], "folders": {**self.settings.get("folders", {}), n: [str(p) for p in e.FOLDERS]}}
             try:
                 write_json(self.data / "settings.json", settings)
             except OSError:  # non salvata = non cambiata
@@ -1039,8 +1068,6 @@ class App:
                 e.FOLDERS = before
                 raise
             self.settings = settings
-        self.refresh()
-        return {}
 
     def format(self, a):
         """Il motore accettera' il file? None se non c'e' niente da controllare."""

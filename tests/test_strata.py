@@ -289,6 +289,43 @@ class ListTest(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
 
 
+class CartellaTest(unittest.TestCase):
+    """L'installer di Strata lascia scegliere la cartella."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(strata.move, strata.HOME)
+        self.root = Path(tmp.name) / "Mia Strata"
+        for f in ("control/bin/strata.cmd", "control/python/python.exe", "control/strata.py", "strata-desktop.exe"):
+            (self.root / f).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / f).touch()
+
+    def test_dopo_lo_spostamento_tutto_si_cerca_li(self):
+        strata.move(self.root)
+        self.assertEqual(strata.home(), {"path": str(self.root), "problem": None})
+        self.assertEqual((strata.CMD, strata.PYTHON), (self.root / "control/bin/strata.cmd", self.root / "control/python/python.exe"))
+
+    def test_va_bene_anche_una_cartella_dentro(self):
+        for given in (self.root, self.root / "strata-desktop.exe", self.root / "control", self.root / "control/bin"):
+            self.assertEqual(strata.settle(given), self.root, given)
+        self.assertIn("non c'è Strata", strata.lacks(strata.settle(self.root.parent)))
+
+    def test_si_trova_dal_registro_di_windows(self):
+        with mock.patch.object(strata, "USUAL", self.root / "manca"):
+            with mock.patch.object(strata, "_registered", return_value=[Path("Z:/sparita"), self.root]):
+                self.assertEqual(strata.search({}), self.root)
+            with mock.patch.object(strata, "_registered", return_value=[]):
+                self.assertIsNone(strata.search({}))
+
+    def test_il_registro_mette_le_virgolette(self):
+        import winreg
+        key = mock.MagicMock()
+        with mock.patch.object(winreg, "OpenKey", return_value=key), mock.patch.object(winreg, "QueryValueEx", return_value=(f'"{self.root}"', 1)):
+            self.assertEqual(set(strata._registered()), {self.root})
+        with mock.patch.object(winreg, "OpenKey", side_effect=FileNotFoundError):
+            self.assertEqual(strata._registered(), [])
+
+
 @unittest.skipUnless(strata.PYTHON.is_file(), "Strata non installata")
 class NewestControl(unittest.TestCase):
     def test_sums_are_done_with_the_control_that_strata_update_installed(self):

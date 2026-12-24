@@ -17,7 +17,8 @@ import runner
 from hw import NO_WINDOW
 
 HERE = Path(__file__).resolve().parent
-ROOT = Path("D:/Basalt")  # se non si sceglie altro nella pagina
+ROOT = USUAL = Path("D:/Basalt")  # se non si trova altrove e non si sceglie nella pagina
+DEPTH = 3  # shortcut: si cerca nei primi livelli dei dischi, piu' in fondo la cartella si indica a mano
 MODELS_DIR = ROOT / "models"
 FOLDERS = []  # scelte nella pagina: la prima e' per i prossimi download, tutte si leggono
 MODELS_URL = "https://raw.githubusercontent.com/jesdga95/basalt/main/docs/models/models.json"
@@ -58,13 +59,41 @@ def lacks(folder):
     """Perche' questa cartella non e' quella di Basalt, None se lo e'."""
     v = _version(folder)
     if not re.fullmatch(r"\d[\w.-]*", v or ""):
+        if (Path(folder) / "bin/basalt.exe").is_file():
+            return f"la cartella {folder} è stata rinominata: ridalle il nome dell'archivio, basalt-v…-windows-x64"
         return f"in {folder} non c'è Basalt: manca {'version.txt' if v else 'basalt-v…-windows-x64'}"
     exe = f"basalt-v{v}-windows-x64\\bin\\basalt.exe"
     return None if (Path(folder) / exe).is_file() else f"in {folder} non c'è Basalt: manca {exe}"
 
 
+def settle(folder):
+    """Chi sceglie la cartella della versione, bin o basalt.exe intende quella che li contiene."""
+    folder = Path(folder)
+    return next((p for p in (folder, *list(folder.parents)[:3]) if not lacks(p)), folder)
+
+
+def search(disks):
+    """Dove e' stato estratto Basalt, None se non si trova: prima la cartella solita, poi la copia gia' preparata e la piu' nuova."""
+    if not lacks(USUAL):
+        return USUAL
+    level, found = [Path.home(), *(Path(f"{d}\\") for d, x in disks.items() if not x.get("removable"))], set()
+    for _ in range(DEPTH + 1):
+        below = []
+        for folder in level:
+            try:
+                with os.scandir(folder) as entries:
+                    names = [e.name for e in entries if e.name[0] not in ".$" and e.is_dir(follow_symlinks=False)]
+            except OSError:  # cartelle di sistema
+                continue
+            if any(n.startswith("basalt-v") for n in names) and not lacks(folder):
+                found.add(folder)
+            below += [folder / n for n in names if n.lower() not in ("windows", "node_modules")]
+        level = below
+    return max(found, key=lambda f: ((f / f"basalt-v{_version(f)}-windows-x64/.venv").is_dir(), [int(n) for n in re.findall(r"\d+", _version(f))]), default=None)
+
+
 def home():
-    return {"path": str(ROOT), "problem": lacks(ROOT), "fixed": False}
+    return {"path": str(ROOT), "problem": lacks(ROOT)}
 
 
 def version():

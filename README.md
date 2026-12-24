@@ -55,7 +55,7 @@ Updating from the page works here too and uses Git. If you have edited launcher 
 
 The window opens in Edge, or in your default browser if Edge is missing. The launcher uses port 47900 or, if that is taken, the first free one up to 47910. About 3 minutes after you close the window, it shuts itself down. Running engines stay on.
 
-The launcher finds Strata by itself. It looks for Basalt in `D:\Basalt`, and you can change that folder at the bottom of the page.
+Basalt and Strata can be in any folder: the launcher looks for them. If it can't find one, type or choose its folder on the page.
 
 The models listed come from the engines' catalogues and their authors' Hugging Face profiles. To add others, type a profile or a repository in "Repositories you follow". If you write your Hugging Face user name at the bottom of the page, the launcher also reads the profiles you follow there and your likes.
 

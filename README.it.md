@@ -55,7 +55,7 @@ L'aggiornamento dalla pagina funziona anche qui e usa Git. Se hai modificato dei
 
 La finestra si apre in Edge. Se Edge manca, si apre il browser predefinito. Il launcher usa la porta 47900 o, se è occupata, la prima libera fino a 47910. Chiusa la finestra, si spegne da solo dopo circa 3 minuti. I motori accesi restano accesi.
 
-Strata si trova da solo. Basalt si cerca in `D:\Basalt`, e la cartella si cambia in fondo alla pagina.
+Basalt e Strata possono stare in qualsiasi cartella: il launcher li cerca da solo. Se non li trova, scrivi o scegli la cartella nella pagina.
 
 I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face dei loro autori. Per aggiungerne altri, scrivi un profilo o un repository in «Repository che segui». Se in fondo alla pagina scrivi il tuo nome utente di Hugging Face, il launcher legge anche i profili che segui lì e i tuoi «mi piace».
 
