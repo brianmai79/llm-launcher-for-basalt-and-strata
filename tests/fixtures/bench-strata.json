@@ -1,0 +1,272 @@
+{
+ "run": {
+  "status": "nonconforming"
+ },
+ "software": {
+  "engine_version": "0.1.89"
+ },
+ "quality": {
+  "passed": 11,
+  "total": 12,
+  "categories": {
+   "instruction": {
+    "passed": 4,
+    "total": 4
+   },
+   "retrieval": {
+    "passed": 3,
+    "total": 4
+   },
+   "tool_call": {
+    "passed": 4,
+    "total": 4
+   }
+  }
+ },
+ "request_counts": {
+  "warmup": {
+   "planned": 1,
+   "attempted": 1,
+   "completed": 0,
+   "truncated": 1,
+   "failed": 0,
+   "skipped": 0
+  },
+  "performance": {
+   "planned": 9,
+   "attempted": 9,
+   "completed": 0,
+   "truncated": 9,
+   "failed": 0,
+   "skipped": 0
+  },
+  "sanity": {
+   "planned": 12,
+   "attempted": 12,
+   "completed": 12,
+   "truncated": 0,
+   "failed": 0,
+   "skipped": 0
+  },
+  "concurrency": {
+   "planned": 0,
+   "attempted": 0,
+   "completed": 0,
+   "truncated": 0,
+   "failed": 0,
+   "skipped": 0
+  }
+ },
+ "requests": [
+  {
+   "phase": "performance",
+   "case_id": "short",
+   "repetition": 1,
+   "status": "truncated",
+   "metrics": {
+    "prompt_tps": 240.360541,
+    "decode_tps": 144.567427
+   }
+  },
+  {
+   "phase": "performance",
+   "case_id": "prompt-4k",
+   "repetition": 1,
+   "status": "truncated",
+   "metrics": {
+    "prompt_tps": 3311.603651,
+    "decode_tps": 132.429776
+   }
+  },
+  {
+   "phase": "performance",
+   "case_id": "prompt-16k",
+   "repetition": 1,
+   "status": "truncated",
+   "metrics": {
+    "prompt_tps": 3595.718023,
+    "decode_tps": 153.064275
+   }
+  },
+  {
+   "phase": "performance",
+   "case_id": "short",
+   "repetition": 2,
+   "status": "truncated",
+   "metrics": {
+    "prompt_tps": 190.703218,
+    "decode_tps": 161.315731
+   }
+  },
+  {
+   "phase": "performance",
+   "case_id": "prompt-4k",
+   "repetition": 2,
+   "status": "truncated",
+   "metrics": {
+    "prompt_tps": 3323.791609,
+    "decode_tps": 144.960362
+   }
+  },
+  {
+   "phase": "performance",
+   "case_id": "prompt-16k",
+   "repetition": 2,
+   "status": "truncated",
+   "metrics": {
+    "prompt_tps": 3644.749449,
+    "decode_tps": 142.384382
+   }
+  },
+  {
+   "phase": "performance",
+   "case_id": "short",
+   "repetition": 3,
+   "status": "truncated",
+   "metrics": {
+    "prompt_tps": 178.173719,
+    "decode_tps": 167.407795
+   }
+  },
+  {
+   "phase": "performance",
+   "case_id": "prompt-4k",
+   "repetition": 3,
+   "status": "truncated",
+   "metrics": {
+    "prompt_tps": 3354.796104,
+    "decode_tps": 146.549503
+   }
+  },
+  {
+   "phase": "performance",
+   "case_id": "prompt-16k",
+   "repetition": 3,
+   "status": "truncated",
+   "metrics": {
+    "prompt_tps": 3586.336929,
+    "decode_tps": 162.225532
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "I1",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 192.168238,
+    "decode_tps": 172.530447
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "I2",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 216.69627,
+    "decode_tps": 168.705188
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "I3",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 289.705122,
+    "decode_tps": 152.083333
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "I4",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 298.507463,
+    "decode_tps": 208.986416
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "R1",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 20.693223,
+    "decode_tps": 154.411765
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "R2",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 19.65602,
+    "decode_tps": 196.891192
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "R3",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 12.734798,
+    "decode_tps": 224.056604
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "R4",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 12.857602,
+    "decode_tps": 141.861567
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "T1",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 1000.0,
+    "decode_tps": 195.177956
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "T2",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 887.83023,
+    "decode_tps": 173.66136
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "T3",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 1032.55814,
+    "decode_tps": 147.058824
+   }
+  },
+  {
+   "phase": "sanity",
+   "case_id": "T4",
+   "repetition": 1,
+   "status": "completed",
+   "metrics": {
+    "prompt_tps": 937.219731,
+    "decode_tps": 180.18018
+   }
+  }
+ ]
+}

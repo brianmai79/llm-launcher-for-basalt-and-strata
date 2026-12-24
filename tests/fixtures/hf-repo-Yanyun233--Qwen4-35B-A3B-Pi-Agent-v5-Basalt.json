@@ -1,0 +1,22 @@
+{
+    "id":  "Yanyun233/Qwen4-35B-A3B-Pi-Agent-v5-Basalt",
+    "author":  "Yanyun233",
+    "createdAt":  "2026-12-14T17:22:13.000Z",
+    "lastModified":  "2026-12-22T09:47:19.000Z",
+    "siblings":  [
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-Pi-Agent-v5-Standard-NVFP4.basalt",
+                         "size":  34254244587,
+                         "lfs":  {
+                                     "sha256":  "097db1a7092a2244fbb61512253ac7003abaf5eb73c81e8b3214ee33bd85545d"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-Pi-Agent-v5-Uncensored-NVFP4.basalt",
+                         "size":  34254244593,
+                         "lfs":  {
+                                     "sha256":  "e642e95245d2a19bbaa1844ad972e5ef9c04f117f782fd5a5edba0bfee22312c"
+                                 }
+                     }
+                 ]
+}

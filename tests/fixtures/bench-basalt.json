@@ -1,0 +1,74 @@
+{
+ "engine_version": "0.10.0",
+ "results": [
+  {
+   "repetition": 1,
+   "test": "tg conv",
+   "tok_s": 183.038,
+   "finish": "length"
+  },
+  {
+   "repetition": 1,
+   "test": "tg struct",
+   "tok_s": 343.563,
+   "finish": "stop"
+  },
+  {
+   "repetition": 1,
+   "test": "tg prose",
+   "tok_s": 142.425,
+   "finish": "length"
+  },
+  {
+   "repetition": 1,
+   "test": "pp16384",
+   "engine_tok_s": 4840.64
+  },
+  {
+   "repetition": 2,
+   "test": "tg conv",
+   "tok_s": 160.114,
+   "finish": "stop"
+  },
+  {
+   "repetition": 2,
+   "test": "tg struct",
+   "tok_s": 328.088,
+   "finish": "stop"
+  },
+  {
+   "repetition": 2,
+   "test": "tg prose",
+   "tok_s": 129.519,
+   "finish": "stop"
+  },
+  {
+   "repetition": 2,
+   "test": "pp16384",
+   "engine_tok_s": 6011.54
+  },
+  {
+   "repetition": 3,
+   "test": "tg conv",
+   "tok_s": 167.11,
+   "finish": "length"
+  },
+  {
+   "repetition": 3,
+   "test": "tg struct",
+   "tok_s": 323.796,
+   "finish": "stop"
+  },
+  {
+   "repetition": 3,
+   "test": "tg prose",
+   "tok_s": 143.233,
+   "finish": "stop"
+  },
+  {
+   "repetition": 3,
+   "test": "pp16384",
+   "engine_tok_s": 6549.88
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+    "id":  "jesdga/Gemma-4-Basalt",
+    "author":  "jesdga",
+    "createdAt":  "2026-11-28T00:09:38.000Z",
+    "lastModified":  "2026-12-18T21:16:26.000Z",
+    "siblings":  [
+                     {
+                         "rfilename":  "Gemma-4-12B-it-F8.basalt",
+                         "size":  14386134288,
+                         "lfs":  {
+                                     "sha256":  "d6d9f4bcf403670d2de631fb151ddc48d4d4dc3308c34c98248938675188d2b8"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Gemma-4-26B-A4B-it-NVFP4-F8.basalt",
+                         "size":  18425226881,
+                         "lfs":  {
+                                     "sha256":  "47b5c5a4fcabee663544a4a6b1f7551bfe780b4925b02b6f1cd0ff5ae8e2db9d"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Gemma-4-31B-it-NVFP4-F8.basalt",
+                         "size":  26128119876,
+                         "lfs":  {
+                                     "sha256":  "acafc6548e0ce2ca604c5940c961d114fa126100c2a74376312ced42b0040e2c"
+                                 }
+                     }
+                 ]
+}

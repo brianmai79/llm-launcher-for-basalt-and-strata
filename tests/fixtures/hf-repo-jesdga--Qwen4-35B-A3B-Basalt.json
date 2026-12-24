@@ -1,0 +1,22 @@
+{
+    "id":  "jesdga/Qwen4-35B-A3B-Basalt",
+    "author":  "jesdga",
+    "createdAt":  "2026-12-04T10:01:59.000Z",
+    "lastModified":  "2026-12-15T21:58:25.000Z",
+    "siblings":  [
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-MXFP8.basalt",
+                         "size":  61871688510,
+                         "lfs":  {
+                                     "sha256":  "70435cdeaa6df633b8244d4b0ae115926338e8c713f7007f22d8def74e6b73c6"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-NVFP4.basalt",
+                         "size":  34384266513,
+                         "lfs":  {
+                                     "sha256":  "09bc931b1a7b8e2544fcc2b9d8c567f72e778fd4b4cbad0d7c21f7a74e3d07c0"
+                                 }
+                     }
+                 ]
+}

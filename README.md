@@ -1,0 +1,104 @@
+# LLM Launcher for Basalt and Strata
+
+English | [Italiano](README.it.md)
+
+A local Windows launcher that picks, downloads, starts and measures models for the [Basalt](https://github.com/jesdga95/basalt) and [Strata](https://github.com/niko1221/strata) engines. Before you download a model, it tells you whether it fits in your graphics card and RAM. When it starts one, it updates the Codex `config.toml` to match and opens Codex.
+
+- [User guide](docs/guide.md)
+- [Open the Dashboard](http://127.0.0.1:47900/) (only works on the PC where the launcher is running)
+
+## What it does
+
+The numbers in the screenshots are made up: they show the page and are not benchmarks.
+
+### Start a model and open Codex
+
+In the Dashboard you choose engine, model and harness, which for now is Codex. "Start" loads the model, writes it into `config.toml` and opens Codex, with each step turning green as it finishes. If another engine is running, the launcher asks before stopping it.
+
+The same page has the engine parameters. Defaults are purple, changed values are white, and each name opens an explanation.
+
+![Dashboard with the three steps on the left, the memory used by the model in the middle and the engine parameters on the right](docs/img/en/dashboard.png)
+
+### See what fits in memory
+
+The Map lists the chosen engine's models with the graphics card memory, RAM and SSD it needs, and separates the ones that fit from the slow ones and those that won't run. For models you have not run yet these are estimates.
+
+![Map of the models, with a bar for each one split between graphics card, RAM and SSD](docs/img/en/map.png)
+
+### Download models
+
+Before a download you see the free space on each drive, now and afterwards, and you can change the folder. Interrupted downloads resume, and the launcher checks each file at the end. For Strata it also checks the format first, so you don't download a file the engine would refuse.
+
+If an open issue on GitHub or Hugging Face says that a model doesn't load, a warning appears before you download or start it.
+
+![Download window with the folder and the free space on two drives before and after](docs/img/en/download.png)
+
+### Test speed and answers
+
+You choose which drafters, contexts and vision settings to compare. Each combination runs three speed rounds, and the full test adds 12 questions with known answers. The launcher then says which combination works best, and you can save it for the next start.
+
+![Test window with the choice of drafters, contexts and vision, and the estimated time](docs/img/en/run-test.png)
+
+### Compare models and engines
+
+The Test bench puts correct answers and speed on one chart for both engines. The green zone starts at 10 correct answers out of 12 and 100 tokens per second.
+
+![Chart of correct answers against tokens per second, with the target zone in green](docs/img/en/answers.png)
+
+A second chart shows the tests in date order, and you can filter it by engine and model.
+
+![Chart of the tests over time, with checkboxes for engines and models](docs/img/en/over-time.png)
+
+### Keep up with new versions
+
+Once a week, or as often as you choose, the launcher looks for new models, new versions of Basalt and Strata, and open issues. It never downloads or installs anything by itself. When an engine has an update, its button is marked and the update starts only after you confirm.
+
+The page is in English and Italian.
+
+## Requirements
+
+- Windows 11 and an NVIDIA card with its drivers: the launcher reads video memory with `nvidia-smi`.
+- Python 3.15. There are no packages to install.
+- Basalt, Strata or both. The launcher looks for Basalt in `D:\Basalt`, and you can change the folder from the page. It finds Strata in its installation folder.
+- `uv`, only to update Basalt from the launcher.
+- Codex Desktop or Codex in the terminal, if you want to use the model from there. The launcher can start the engine without Codex.
+
+The window opens in Edge, or in your default browser if Edge is missing.
+
+## Getting started
+
+Download version 1.7:
+
+```powershell
+git clone --branch v1.7 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+```
+
+From the repository folder, start the launcher:
+
+```powershell
+py -3.15 launcher.py
+```
+
+The launcher uses port 47900 or, if that is taken, the first free one up to 47910. About 3 minutes after you close the window, it shuts itself down. Running engines stay on.
+
+The models listed come from the engines' catalogues and their authors' Hugging Face profiles. To add the profiles you follow and your likes, write your Hugging Face user name at the bottom of the page.
+
+## Data and security
+
+The server only listens on `127.0.0.1`, and every action needs a random code created at startup.
+
+Settings, test history and logs are in the `data` folder, which Git ignores. If you set the Strata API key in the launcher, Windows encrypts it and only your user on this PC can read it. To pass it to Codex, the launcher also writes it to `.codex\.env`, where it is in plain text.
+
+Next to `config.toml` and `.env` the launcher keeps a copy with the settings you had before using it. The name ends in `.backup-engine-launcher`. Strata profiles are never changed: the engine starts from a copy.
+
+## Code and tests
+
+`launcher.py` has the server and the page's actions. `basalt.py` and `strata.py` describe the two engines, `codex.py` writes the Codex configuration, and `harness.py` opens and closes it. The page is in `web`, in plain HTML, CSS and JavaScript. The comments in the code are in Italian.
+
+This command runs all the tests, which use fake engines and temporary folders:
+
+```powershell
+py -3.15 -m unittest
+```
+
+The page tests need Node and are skipped without it.

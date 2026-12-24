@@ -1,0 +1,1141 @@
+"""LLM Launcher for Basalt and Strata: server locale e finestra."""
+import hashlib
+import http.client
+import json
+import os
+import re
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import tomllib
+import webbrowser
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
+
+import basalt
+import bench
+import bugs
+import changes
+import codex as codex_sync
+import files
+import harness
+import hf
+import history
+import hw
+import jobs
+import runner
+import strata
+import vault
+
+HERE = Path(__file__).resolve().parent
+TITLES = {"basalt": "Basalt", "strata": "Strata"}
+WEB = HERE / "web"
+PORTS = range(47900, 47911)
+TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
+PAGE = {p.name: p.read_bytes() for p in WEB.iterdir()}  # letti una volta: una pagina piu' nuova del programma chiederebbe dati che lui non ha
+VERSION = hashlib.sha256(b"".join([*(p.read_bytes() for p in sorted(HERE.glob("*.py"))), *(PAGE[n] for n in sorted(PAGE))])).hexdigest()
+IDLE_SECONDS = 180  # i browser rallentano le pagine nascoste fino a un controllo al minuto
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):  # con pythonw stderr non esiste
+        pass
+
+    def _send(self, status, body, kind="application/json"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _handle(self):
+        port = self.server.server_address[1]
+        try:  # letto sempre, anche se poi si rifiuta: con un corpo non letto Windows tronca la risposta
+            self.body = self.rfile.read(min(max(int(self.headers.get("Content-Length") or 0), 0), 1 << 20))
+        except ValueError:
+            return self._send(400, {"error": "richiesta non leggibile"})
+        # un sito esterno puo' puntare il suo dominio a 127.0.0.1: l'intestazione Host lo smaschera
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            return self._send(403, {"error": "host non ammesso"})
+        url = urlsplit(self.path)
+        if url.path == "/ping":
+            return self._send(200, {"app": "engine-launcher", "version": VERSION, "busy": self.server.busy()})
+        if url.path.startswith("/api/"):
+            return self._api(url)
+        name = "index.html" if url.path == "/" else url.path[1:]
+        if self.command != "GET" or name not in PAGE:
+            return self._send(404, {"error": "non trovato"})
+        body = PAGE[name]
+        if name == "index.html":
+            body = body.replace(b"{{TOKEN}}", self.server.token.encode()).replace(b"{{LANG}}", self.server.lang().encode())
+        self._send(200, body, TYPES.get(Path(name).suffix, "application/octet-stream"))
+
+    def _api(self, url):
+        if not secrets.compare_digest(self.headers.get("X-Launcher-Token", "").encode(), self.server.token.encode()):
+            return self._send(403, {"error": "codice mancante"})
+        self.server.last_seen = time.monotonic()
+        self.server.ready.wait(60)  # la finestra si apre mentre l'elenco si sta ancora leggendo
+        fn = self.server.api.get(url.path[5:])
+        if not fn:
+            return self._send(404, {"error": "non trovato"})
+        args = dict(parse_qsl(url.query))
+        if self.command == "POST":
+            try:
+                args = json.loads(self.body or b"{}")
+            except ValueError:
+                return self._send(400, {"error": "richiesta non leggibile"})
+        try:
+            self._send(200, fn(args))
+        except Exception as e:  # l'errore arriva alla pagina
+            self._send(500, {"error": str(e) or type(e).__name__})
+
+    do_GET = do_POST = _handle
+
+
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = False  # su Windows lascerebbe due programmi sulla stessa porta
+
+
+def make_server(port, token, api):
+    srv = Server(("127.0.0.1", port), Handler)
+    srv.daemon_threads = True
+    srv.token, srv.api, srv.last_seen, srv.ready, srv.lang = token, api, time.monotonic(), threading.Event(), last_lang
+    srv.busy = lambda: False
+    if api:
+        srv.ready.set()
+    return srv
+
+
+def is_running(port):
+    """Cio' che il launcher in ascolto dice di se', o None."""
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+        c.request("GET", "/ping")
+        said = json.loads(c.getresponse().read())
+        return said if said.get("app") == "engine-launcher" else None
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return None
+
+
+def _replace(port, token):
+    """Chiude il launcher di un'altra versione e ne prende la porta. Chiude solo lui: i motori che ha acceso restano accesi."""
+    try:
+        os.kill(runner.owner(port), signal.SIGTERM)
+    except (OSError, TypeError):  # gia' chiuso da solo, o non si puo' chiudere: decide la porta
+        pass
+    for _ in range(20):
+        try:
+            return make_server(port, token, {})
+        except OSError:
+            time.sleep(0.25)
+    return None
+
+
+def should_exit(now, last_seen, busy):
+    return not busy and now - last_seen > IDLE_SECONDS
+
+
+def after_sleep(now, previous, last_seen):
+    """Il ciclo gira ogni 5 secondi: un salto lungo vuol dire PC sospeso, non finestra chiusa."""
+    return now if now - previous > 60 else last_seen
+
+
+def start(ports=PORTS):
+    """(server gia' in ascolto, None), oppure (None, porta) se il launcher e' gia' aperto. Uno di un'altra versione si sostituisce, se non sta lavorando."""
+    for port in ports:
+        token = secrets.token_urlsafe(24)
+        try:
+            srv = make_server(port, token, {})
+        except OSError:  # si bussa solo alle porte occupate: su una chiusa Windows fa aspettare un secondo
+            if not (found := is_running(port)):
+                continue
+            srv = None if found.get("version") == VERSION or found.get("busy") else _replace(port, token)
+            if not srv:
+                return None, port
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv, None
+    raise SystemExit("Porte da 47900 a 47910 tutte occupate.")
+
+
+def open_window(port):
+    url = f"http://127.0.0.1:{port}/"
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+        edge = Path(base or "") / "Microsoft/Edge/Application/msedge.exe"
+        if edge.is_file():
+            subprocess.Popen([str(edge), f"--app={url}", "--window-size=1460,1060"])
+            return
+    webbrowser.open(url)
+
+
+HF_USER = re.compile(r"[\w.-]{0,96}", re.ASCII)  # vuoto = solo gli autori dei motori
+WEEK = 7
+LANGS = ("it", "en")
+FULL_GIB = 3  # senza motori accesi, Windows e il browser ne usano 1-2
+SETTLE = 1.5
+CHOSEN = ("max-context", "ctx", "vision", "drafter", "drafting")  # cio' che cambia da una combinazione all'altra
+OPEN_SECONDS = 60
+DISK_SECONDS = 4  # per ognuna delle letture
+DISK_READS = ("In fila, file grandi", "A caso, blocchi 2 MiB", "A caso, blocchi 64 KiB", "A caso, blocchi 4 KiB")
+RETRY_SECONDS = 3600  # senza rete il controllo periodico non riprova a ogni giro
+
+
+def check_due(now, checked_at, days):
+    """days = 0: solo a mano."""
+    if not days:
+        return False
+    try:
+        return now - datetime.fromisoformat(checked_at) >= timedelta(days=days)
+    except (TypeError, ValueError):
+        return True
+
+
+def newer(a, b):
+    return [int(x) for x in re.findall(r"\d+", a or "")] > [int(x) for x in re.findall(r"\d+", b or "")]
+
+
+def read_json(path, default):
+    try:
+        got = json.loads(Path(path).read_text(encoding="utf-8"))
+        return got if isinstance(got, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, value):
+    tmp = Path(path).with_suffix(".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def last_lang(data=HERE / "data"):
+    """La lingua scelta l'ultima volta. Si legge dal file: la pagina si apre prima che l'elenco sia pronto."""
+    got = read_json(Path(data) / "settings.json", {}).get("lang")
+    return got if isinstance(got, str) and got in LANGS else LANGS[0]
+
+
+class App:
+    """Lo stato mostrato dalla pagina. Legge soltanto: non avvia motori e non scarica modelli."""
+
+    def __init__(self, data=HERE / "data", engines=None, read_hw=hw.read, scan=hf.scan, old_params=Path.home() / "Desktop/engine-launcher-params.json",
+                 codex=Path.home() / ".codex/config.toml", sync=None):
+        self.data, self.engines, self.read_hw, self.scan, self.codex = Path(data), engines or {"basalt": basalt, "strata": strata}, read_hw, scan, codex
+        self.sync = sync or codex_sync.sync
+        self.fresh, self.ask, self.read_load = hf.fresh, strata.ask, hw.under_load
+        self.read_bugs = bugs.scan
+        # Codex legge config.toml quando parte: codex.exe e' il suo motore, sia nell'app (lo accende ChatGPT.exe) sia nel terminale o in un editor
+        self.codex_open, self.codex_errors = lambda: runner.opened("codex.exe", "ChatGPT.exe"), {}
+        self.harness = harness
+        self.codex_at = read_json(self.data / "codex.json", {}).get("at")
+        self.open_file = lambda path: subprocess.Popen(["notepad.exe", str(path)])
+        self.measured = read_json(self.data / "measured.json", {})
+        self.ran = read_json(self.data / "caricati.json", {})
+        self.own_key, self.using = vault.load(self.data / "chiave-strata.bin"), {}
+        self.job, self.lock, self.errors = jobs.Job(), threading.Lock(), []
+        self.refreshing, self.revision, self.tried, self.card = threading.Lock(), 0, None, None
+        self.data.mkdir(parents=True, exist_ok=True)
+        self.settings = {"check_days": WEEK, "hf_user": "", **read_json(self.data / "settings.json", {}), "lang": last_lang(self.data)}
+        if not isinstance(self.settings["hf_user"], str) or not HF_USER.fullmatch(self.settings["hf_user"]):
+            self.settings["hf_user"] = ""
+        self.rescan = False  # utente cambiato mentre c'era un altro lavoro
+        self.updates = read_json(self.data / "updates.json", {})
+        self.updated = set()  # motori aggiornati da quando il launcher e' aperto
+        self.params_file, self.browsing = self.data / "params.json", threading.Lock()
+        for n, path in self.settings.get("homes", {}).items():
+            if hasattr(self.engines.get(n), "move"):
+                self.engines[n].move(path)
+        for n, paths in self.settings.get("folders", {}).items():
+            if n in self.engines:
+                self.engines[n].FOLDERS = [Path(p) for p in paths]
+        self.saved = self._load_params(old_params)
+        self.mark = self.before = self._mark()
+        self.refresh()
+
+    def _load_params(self, old):
+        for source in (self.params_file, old):
+            try:
+                # il launcher precedente usa "basalt|Nome del README": qui vale per tutte le versioni di quel modello
+                return {k if source == self.params_file else k.split("|")[0] + "|" + basalt.norm(k.split("|")[1]): dict(v)
+                        for k, v in json.loads(source.read_text(encoding="utf-8-sig")).items()}
+            except OSError:
+                continue
+            except (ValueError, IndexError, AttributeError, TypeError):
+                if source == self.params_file:  # il prossimo salvataggio lo riscriverebbe
+                    source.replace(source.with_name("params-rovinato.json"))
+        return {}
+
+    def refresh(self):
+        with self.refreshing:  # il controllo periodico e un file cambiato possono arrivare insieme
+            self._refresh()
+
+    def _refresh(self):
+        cached, now = hf.load(self.data / "hf.json"), self.read_hw()
+        versions = {n: e.version() for n, e in self.engines.items()}
+        found = {}
+        for name, engine in self.engines.items():
+            try:
+                found[name] = {"models": engine.list_models(now, cached["rows"], **({"remote_known": engine.catalog(self.data)} if hasattr(engine, "catalog") else {})), "error": None}
+            except Exception as e:  # un motore illeggibile non deve nascondere l'altro
+                found[name] = {"models": [], "error": str(e) or type(e).__name__}
+        events = changes.record(self.data / "changes.json", self._snapshot(found, versions, now, cached["rows"]), datetime.now(timezone.utc).isoformat())
+        reports = bugs.load(self.data / "bugs.json")
+        mine = {n: {"versions": [versions[n], *getattr(e, "engine_versions", list)()], "gpu": now.get("gpu")} for n, e in self.engines.items()}
+        with self.lock:
+            self.reports, self.mine = reports, mine
+            self.found, self.hw, self.checked_at, self.authors, self.versions = found, now, cached["checked_at"], cached["authors"], versions
+            self.events, self.revision, self.read_at = events, self.revision + 1, datetime.now(timezone.utc).isoformat()
+
+    def reread(self, _):
+        """Il tasto Aggiorna: rilegge questo PC, senza rete."""
+        self.refresh()
+        return {}
+
+    # ---------- adattamento: cio' che cambia su questo PC si vede subito, cio' che sta in rete a intervalli ----------
+
+    def _snapshot(self, found, versions, now, rows):
+        out = {"PC": {"scheda video": now.get("gpu"), "driver": now.get("driver"), "RAM": now.get("ram_gib") and f"{basalt.num(now['ram_gib'])} GiB"},
+               "Hugging Face": {f"{r['repo']}/{r['version']}": "".join(f["sha256"] or "" for f in r["files"]) for r in rows if r.get("files")}}
+        for n, e in self.engines.items():
+            areas = e.snapshot(found[n]["models"], self.data) if hasattr(e, "snapshot") else {"": {"versione": versions[n]}}
+            out.update({TITLES.get(n, n) + area: values for area, values in areas.items()})
+        return out
+
+    def _mark(self):
+        """L'impronta di tutto cio' che puo' cambiare qui: file dei motori, modelli, profili, scheda, RAM."""
+        def stamp(p):
+            try:
+                s = os.stat(p)
+                return str(p), s.st_mtime_ns, s.st_size
+            except OSError:
+                return str(p), None, None
+        now = self.read_hw()
+        if now.get("vram_gib"):
+            self.card = (now.get("gpu"), now.get("driver"), now["vram_gib"])
+        return tuple(stamp(p) for e in self.engines.values() for p in getattr(e, "watched", list)()), self.card, now.get("ram_gib")
+
+    def watch(self):
+        """Chiamata ogni pochi secondi dal ciclo principale."""
+        now = self._mark()
+        if now == self.before != self.mark:  # fermo da un giro all'altro: un file che cresce si legge alla fine
+            versions, self.mark = self.versions, now
+            self.refresh()
+            if versions != self.versions and self.settings["check_days"]:
+                self.start_scan({})
+        self.before = now
+        if self.rescan:
+            self.rescan = not self.start_scan({})["started"]
+        waited = self.tried is None or time.monotonic() - self.tried > RETRY_SECONDS
+        due = check_due(datetime.now(timezone.utc), self.checked_at, self.settings["check_days"]) or (self.settings["check_days"] and self._repos() and not self.reports["engines"])
+        if waited and due and self.start_scan({})["started"]:
+            self.tried = time.monotonic()
+
+    def set_settings(self, a):
+        days, lang = a.get("check_days", self.settings["check_days"]), a.get("lang", self.settings["lang"])
+        user = a.get("hf_user", self.settings["hf_user"])
+        if type(days) is not int or not 0 <= days <= 365:
+            raise ValueError("l'intervallo va da 0 (solo a mano) a 365 giorni")
+        if not isinstance(lang, str) or lang not in LANGS:
+            raise ValueError("lingua non disponibile")
+        if not isinstance(user, str) or not HF_USER.fullmatch(user := user.strip()):
+            raise ValueError("l'utente di Hugging Face può avere solo lettere, numeri, punti e trattini")
+        with self.lock:
+            settings = {**self.settings, "check_days": days, "lang": lang, "hf_user": user}
+            write_json(self.data / "settings.json", settings)
+            changed = user != self.settings["hf_user"]
+            self.settings, self.tried = settings, None
+        if changed:
+            self.rescan = not self.start_scan({})["started"]
+        return {"settings": settings}
+
+    def _repos(self):
+        return {n: e.REPO for n, e in self.engines.items() if hasattr(e, "REPO")}
+
+    def _reports(self, n, m):
+        """Le segnalazioni aperte su questo modello. works: qui, con questa versione, si e' gia' caricato."""
+        return {**bugs.about(self.reports, {**m, "engine": n}, self.mine[n]), "works": bool(m["path"]) and self.ran.get(self._key(n, m)) == self._proof(n, m)}
+
+    def _proof(self, n, m):
+        return [m.get("local_bytes"), *self.mine[n]["versions"]]
+
+    def _ran(self, n, m):
+        """Questo file con questi motori si e' caricato qui: le segnalazioni degli altri non lo fermano piu'."""
+        with self.lock:
+            self.ran = {**self.ran, self._key(n, m): self._proof(n, m)}
+            write_json(self.data / "caricati.json", self.ran)
+
+    def _doubt(self, n, m, new=False):
+        """La domanda da fare prima di scaricare o avviare un modello che altri non riescono a caricare."""
+        r = self._reports(n, m)
+        if not r["stop"] or (r["works"] and not new):
+            return None
+        first = r["stop"][0]
+        return f"Potrebbe non caricarsi: nel repository c'è una segnalazione aperta del {'/'.join(reversed(first['date'].split('-')))}, «{first['title']}»" + (f", e altre {len(r['stop']) - 1}." if len(r["stop"]) > 1 else ".")
+
+    def _update_for(self, n):
+        u = self.updates.get(n) or {}
+        if "latest" in u:
+            return u if newer(u["latest"], self.versions[n]) else None
+        return u if u.get("parts") and u.get("for") == self.versions[n] else None
+
+    def _codex(self):
+        """Il modello scritto in Codex e se l'app e il terminale aperti l'hanno gia' letto: chiusa, pronta, vecchia (aperta prima della scrittura), aperta (non si sa)."""
+        try:
+            c = tomllib.loads(self.codex.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            c = {}
+        changed = self.codex.stat().st_mtime if self.codex.is_file() else None
+        app, terminal = ("chiusa" if t is None else "aperta" if self.codex_at is None else "pronta" if t >= self.codex_at else "vecchia" for t in self.codex_open())
+        return {"model": c.get("model"), "provider": c.get("model_provider"), "context": c.get("model_context_window"), "errors": dict(self.codex_errors),
+                "app": app, "terminal": terminal, "path": str(self.codex), "at": self.codex_at, "changed": changed}
+
+    def config(self, _):
+        return {"path": str(self.codex), "lines": codex_sync.view(self.codex)}
+
+    def edit(self, _):
+        if not self.codex.is_file():
+            raise ValueError(f"{self.codex} non esiste ancora: lo crea il primo avvio di un modello")
+        self.open_file(self.codex)
+        return {}
+
+    def state(self, _):
+        with self.lock:
+            engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self.engines[n].home() if hasattr(self.engines[n], "home") else None, "update": self._update_for(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
+                           "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files"))} for m in f["models"]]} for n, f in self.found.items()}
+            return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "errors": self.errors, "engines": engines,
+                    "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
+
+    def live(self, _):
+        return {"revision": self.revision, "hw": self.read_hw(), "job": self.job.state(), "on": {n: self._on(n) for n in self.engines}, "codex": self._codex(), "harness": {h: self.harness.installed(h) for h in self.harness.NAMES}}
+
+    # ---------- motori ----------
+
+    def _mine(self, n):
+        """La riga del motore avviato da qui, se e' ancora quello: resta valida anche riaprendo il launcher."""
+        rec = read_json(self.data / "running.json", {}).get(n)
+        if not rec or runner.born(rec["pid"]) != rec["born"]:
+            return None
+        pid = runner.owner(self.engines[n].PORT)  # il mio processo puo' essere vivo mentre sulla porta c'e' un altro motore
+        return rec if not pid or runner.descends(pid, rec["pid"]) else None
+
+    def _live_model(self, n):
+        """Il modello acceso. La chiave che vuole si trova provando: quella dell'ultima volta, nessuna, poi quelle conosciute."""
+        e = self.engines[n]
+        known = [e.api_key(m, own)[0] for m in self.found[n]["models"] for own in (self.own_key, "")] if hasattr(e, "api_key") else []
+        for key in dict.fromkeys([self.using.get(n, ""), "", *known]):
+            if got := runner.live_model(e.PORT, key):
+                self.using[n] = key
+                return got
+
+    def set_key(self, a):
+        """La chiave API scritta nella pagina; vuota = toglila. Vale dal prossimo avvio."""
+        value = str(a.get("value") or "").strip()
+        if not hasattr(self.engines.get(a.get("engine")), "api_key"):
+            raise ValueError("questo motore non usa una chiave")
+        if value and not re.fullmatch(codex_sync.KEY, value, re.A) or 0 < len(value) < 8 or len(value) > 200:
+            raise ValueError("la chiave va da 8 a 200 caratteri: lettere, cifre e . _ ~ + / = -")
+        vault.save(self.data / "chiave-strata.bin", value)
+        self.own_key = value
+        return {}
+
+    def _on(self, n):
+        port = self.engines[n].PORT
+        if not _listening(port):
+            return None
+        loaded = (runner.get(port, "/health") or {}).get("loaded") is True
+        mine, model = self._mine(n), self._live_model(n) if loaded else None  # il nome c'e' gia' durante il caricamento
+        return {"mine": bool(mine), "slug": model and model["slug"], "context": model and model["context"], "id": mine and mine["id"], **({"values": mine["values"]} if mine and "values" in mine else {})}
+
+    def _remember(self, n, rec):
+        write_json(self.data / "running.json", {**{k: v for k, v in read_json(self.data / "running.json", {}).items() if k != n}, **({n: rec} if rec else {})})
+
+    def _who(self, n):
+        """Il motore acceso sulla sua porta: numero del processo e come dirlo."""
+        port = self.engines[n].PORT
+        pid = runner.owner(port)
+        if not pid:
+            return None
+        on = self._on(n) or {}
+        return {"engine": n, "pid": pid, "mine": bool(on.get("mine")),
+                "text": f"{TITLES.get(n, n)} è acceso sulla porta {port}" + (f" con {on['slug']}" if on.get("slug") else "") +
+                        f" (processo {runner.name_of(pid)}, numero {pid}, {'avviato da qui' if on.get('mine') else 'non avviato da qui'})."}
+
+    def _sig(self, n, m):
+        """Cio' da cui dipende la memoria usata: se cambia qualcosa, la misura non vale piu'."""
+        return {"motore": self.versions[n], "byte": m.get("local_bytes"), "scheda": [self.hw.get("gpu"), self.hw.get("vram_gib")],
+                "valori": self._values(n, m)}
+
+    def _fit(self, n, m):
+        got = self.measured.get(self._key(n, m))
+        if not got or got["sig"] != self._sig(n, m):
+            return m["fit"]
+        return {**m["fit"], "v": "ok" if m["fit"]["v"] == "?" else m["fit"]["v"], "vram": got["vram"], "ram": got["ram"], "missing": None, "source": "misurato",
+                "why": f"Caricato qui: {basalt.num(got['vram'])} GiB sulla scheda e {basalt.num(got['ram'])} di RAM, contesto compreso."}
+
+    def _has(self, n, m):
+        """Questo modello e' gia' acceso, con i parametri di adesso?"""
+        on = self._on(n)
+        same = bool(on and on["slug"]) and (on["id"] == m["id"] if on["id"] else on["slug"] == (m["version"] or "").lower())
+        return same and on.get("values", now := self._values(n, m)) == now
+
+    def _values(self, n, m):
+        return {p["key"]: p["value"] for p in self.engines[n].params(m, self._saved_for(n, m))}
+
+    def start_engine(self, a):
+        """Con "harness" esegue tutta la catena (motore, modello, config.toml, harness) e salta cio' che e' gia' fatto. None = nessun harness da aprire."""
+        n, m, h = a.get("engine"), self._model(a), a.get("harness")
+        if h is not None and (not isinstance(h, str) or h not in self.harness.NAMES):
+            raise ValueError("harness sconosciuto")
+        if h and not self.harness.installed(h):
+            raise ValueError(f"{self.harness.NAMES[h]} non è installato su questo PC")
+        if not m["path"]:
+            raise ValueError("il modello non è sul PC")
+        self._must_fit(m)
+        if m.get("needs_update"):
+            raise ValueError(f"la versione installata di {TITLES.get(n, n)} non conosce questo modello: aggiornala")
+        loaded, c = "harness" in a and self._has(n, m), self._codex()
+        reopen = h == "codex" and c["app"] != "chiusa" and not (loaded and c["app"] == "pronta" and self._aligned(n))
+        busy, question = self._clear(a, f"Per avviare {m['name']} lo spengo: le richieste in corso si interrompono.", f"{m['name']} potrebbe non entrare.", None if loaded else self._doubt(n, m), loaded, reopen)
+        return question or {"started": self.job.start(f"Avvio di {m['name']}", lambda job: self._chain(job, n, m, busy, h, loaded, reopen), n)}
+
+    def _aligned(self, n):
+        c, on = self._codex(), self._on(n)
+        return bool(on and on["slug"]) and (c["provider"], c["model"]) == (n, on["slug"])
+
+    def _chain(self, job, n, m, busy, h, loaded, reopen):
+        text = "" if loaded else self._load(job, n, m, busy)
+        if text is None:
+            return
+        job.at("config")
+        ok, said = self._align(n, m["name"], job)
+        text = f"{text} {said}".strip()
+        job.update(100, text)
+        if not h or not ok or job.cancelled:  # con il modello sbagliato nel file non si apre niente: il motivo e' gia' nel testo
+            return
+        name, state = self.harness.NAMES[h], lambda: self._codex()["app" if h == "codex" else "terminal"]
+        if state() == "pronta":
+            return
+        job.at("harness")
+        if h == "codex" and state() != "chiusa":
+            if not reopen:  # aperto durante il caricamento: nessuno ha detto si' alla chiusura
+                return job.update(100, f"{text} {name} è aperto con il modello di prima: chiudilo e riaprilo.")
+            job.update(None, f"Chiudo {name}")
+            self.harness.close()
+        job.update(None, f"Apro {name}")
+        self.harness.open(h)
+        end = time.monotonic() + OPEN_SECONDS
+        while state() == "chiusa":
+            if job.cancelled:
+                return
+            if time.monotonic() > end:
+                raise RuntimeError(f"Il modello è acceso, ma {name} non si è aperto: aprilo tu.")
+            time.sleep(0.3)
+        job.update(100, f"{re.sub(r':\sriaprilo per usare il modello', '', text)} {name} è aperto.")
+
+    def _clear(self, a, if_on, if_full, doubt=None, loaded=False, reopen=False):
+        """(motori accesi da spegnere, domanda da fare prima oppure None). loaded: il modello c'e' gia', nessun motore si spegne."""
+        busy = [] if loaded else [w for w in map(self._who, self.engines) if w]
+        used = 0 if loaded else self.read_hw().get("vram_used_gib") or 0
+        key = ",".join(str(w["pid"]) for w in busy) or ("scheda" if used >= FULL_GIB else None)
+        asked = " ".join(filter(None, [key, doubt and "segnalato", reopen and "codex"]))
+        if not asked or a.get("confirm") == asked:
+            return busy, None
+        text = " ".join([*(w["text"] for w in busy), if_on]) if busy else f"Sulla scheda ci sono già {basalt.num(used)} GiB occupati da altri programmi: {if_full}"
+        return busy, {"confirm": " ".join(filter(None, [doubt, key and text, reopen and "Codex Desktop è aperto e legge il modello solo quando parte: lo chiudo e lo riapro, le risposte in corso si interrompono."])), "key": asked}
+
+    @staticmethod
+    def _must_fit(m):
+        if m["fit"]["v"] == "no":
+            raise ValueError(f"non entra su questo PC: {m['fit']['why']}")
+
+    def _settled(self):
+        """La memoria quando ha smesso di scendere: dopo la chiusura di un motore Windows la libera in qualche secondo."""
+        now = self.read_hw()
+        for _ in range(20):
+            time.sleep(SETTLE)
+            last, now = now, self.read_hw()
+            if all((last.get(k) or 0) - (now.get(k) or 0) < 0.15 for k in ("vram_used_gib", "ram_used_gib")):
+                break
+        return now
+
+    def _load(self, job, n, m, busy):
+        """Accende il modello: il testo che lo dice, o None se annullato."""
+        engine = self.engines[n]
+        job.at("engine")
+        for w in busy:
+            job.update(None, f"Spengo {TITLES.get(w['engine'], w['engine'])}")
+            self._kill(w)
+        before = self._settled() if busy else self.read_hw()
+        sig, log = self._sig(n, m), self.data / f"{n}.log"
+        plan = engine.command(m, engine.params(m, self._saved_for(n, m)), self.data, **({"own_key": self.own_key} if hasattr(engine, "api_key") else {}))
+        self.using.pop(n, None)
+        for line in [f"Avvio: {' '.join(plan['argv'])}", *plan["lines"]]:
+            job.log(runner.clean(line))
+        begin = time.monotonic()
+        proc = runner.launch(plan, log)
+        self._remember(n, {"pid": proc.pid, "born": runner.born(proc.pid), "id": m["id"], "values": sig["valori"]})
+        job.at("model")
+        try:
+            if not runner.wait(proc, engine.PORT, log, job, m["name"]):
+                return self._remember(n, None)
+        finally:
+            runner.mask(log)
+        self._ran(n, m)
+        took, after = round(time.monotonic() - begin), self.read_hw()
+        if after.get("vram_used_gib") is not None and before.get("vram_used_gib") is not None:
+            got = {"sig": sig, **{k: round(after[f"{k}_used_gib"] - before[f"{k}_used_gib"], 1) for k in ("vram", "ram")}}
+            if min(got["vram"], got["ram"]) > 0:
+                with self.lock:
+                    self.measured = {**self.measured, self._key(n, m): got}
+                    write_json(self.data / "measured.json", self.measured)
+                job.log(f"Memoria usata: {basalt.num(got['vram'])} GiB di scheda, {basalt.num(got['ram'])} GiB di RAM")
+            else:
+                job.log("Memoria non misurata: nel frattempo altri programmi ne hanno liberata.")
+        return f"{m['name']} acceso in {took} secondi."
+
+    def _align(self, n, name, job):
+        """(riuscito, cosa dire). Il motore resta acceso anche se Codex non si allinea."""
+        try:
+            live = self._live_model(n)
+            if not live:
+                raise ValueError("il motore non dice quale modello ha caricato")
+            lines = self.sync(n, {**live, "name": name}, self.codex.parent, self.using[n], self.settings["lang"])
+        except (OSError, ValueError) as e:
+            self.codex_errors[n] = str(e)
+            return False, f"Codex non è allineato: {e}"
+        self.codex_errors.pop(n, None)
+        if "Attenzione:" in "".join(lines[-1:]):
+            self.codex_errors[n] = lines[-1]
+        if not "".join(lines[-1:]).startswith("Codex era già allineato"):  # la riga può proseguire con un avvertimento
+            self.codex_at = time.time()
+            try:
+                write_json(self.data / "codex.json", {"at": self.codex_at})
+            except OSError:
+                pass  # si perde solo il «da riaprire» dopo aver riavviato il launcher
+        for line in lines:
+            job.log(line)
+        return True, " ".join(lines[-1:])
+
+    def align(self, a):
+        n = a.get("engine")
+        if n not in self.engines or not _listening(self.engines[n].PORT):
+            raise ValueError("il motore è spento")
+        mine = self._mine(n)
+        with self.lock:
+            m = next((m for m in self.found[n]["models"] if mine and m["id"] == mine["id"]), None)
+        live = self._live_model(n)
+        return {"text": self._align(n, m["name"] if m else live["slug"] if live else "", self.job)[1]}
+
+    def _kill(self, who):
+        mine = self._mine(who["engine"]) if who["mine"] else None
+        for pid in {who["pid"], *([mine["pid"]] if mine else [])}:
+            runner.kill(pid)
+        runner.free(self.engines[who["engine"]].PORT)
+        self._remember(who["engine"], None)
+        runner.mask(self.data / f"{who['engine']}.log")
+
+    def stop_engine(self, a):
+        if a.get("engine") not in self.engines:
+            raise ValueError("motore sconosciuto")
+        who = self._who(a["engine"])
+        if not who:
+            raise ValueError("il motore è già spento")
+        if not who["mine"] and a.get("confirm") != str(who["pid"]):
+            return {"confirm": who["text"] + " Lo spengo lo stesso? Le richieste in corso si interrompono.", "key": str(who["pid"])}
+        self._kill(who)
+        return {"stopped": True}
+
+    # ---------- prove ----------
+
+    def _offered(self, n, m):
+        return self.engines[n].choices(m, self.engines[n].params(m, self._saved_for(n, m)), self.hw)
+
+    def _tried(self, n, m):
+        return [r for r in history.load(self.data / "history.json") if r["engine"] == n and r["model"] == (m.get("version") or m["id"])]
+
+    def choices(self, a):
+        """Cio' che si puo' provare, e quanto dura una combinazione secondo le prove gia' fatte."""
+        n, m = a.get("engine"), self._model(a)
+        slow = self._fit(n, m)["v"] == "lento"
+
+        def lasts(short, guess):
+            took = [r["seconds"] for r in self._tried(n, m) if r.get("seconds") and bool(r.get("short")) == short][-6:]
+            return max(1, round(sum(took) / len(took) / 60)) if took else guess
+        return {**self._offered(n, m), "minutes": lasts(False, 30 if slow else 3), "quick": lasts(True, 3 if slow else 1)}
+
+    def results(self, a):
+        rows = self._tried(a.get("engine"), self._model(a))
+        out = [{"vision": v, "tests": {t: got for t in dict.fromkeys(t for r in rows for t in r["speeds"]) if (got := history.compare(rows, v, t))}} for v in (False, True)]
+        return {"visions": [x for x in out if x["tests"]]}
+
+    @staticmethod
+    def _label(want):
+        k = want["context"] / 1024
+        return f"{want['name']}, contesto {f'{k / 1024:g}M' if k >= 1024 else f'{k:g}K'}" + (", visione accesa" if want["vision"] else "")
+
+    def bench(self, a):
+        """Prova ogni combinazione chiesta. Ognuna si salva appena finita."""
+        n, m = a.get("engine"), self._model(a)
+        if not m["path"]:
+            raise ValueError("il modello non è sul PC")
+        self._must_fit(m)
+        offered = self._offered(n, m)
+        allowed = {"drafters": [d["id"] for d in offered["drafters"]], "contexts": [c["tokens"] for c in offered["contexts"] if not c["no"]], "visions": offered["vision"]}
+        for k, ok in allowed.items():
+            if not isinstance(a.get(k), list) or not a[k] or any(type(x) is not type(ok[0]) or x not in ok for x in a[k]):
+                raise ValueError("scegli almeno un drafter, un contesto e uno stato della visione tra quelli offerti")
+        names = {d["id"]: d["name"] for d in offered["drafters"]}
+        todo = [{"drafter": d, "name": names[d], "lit": allowed["drafters"][0], "context": c, "vision": v, "short": a.get("short") is True} for c in sorted(set(a["contexts"])) for v in sorted(set(a["visions"])) for d in allowed["drafters"] if d in a["drafters"]]
+        busy, question = self._clear(a, "Per la prova lo spengo: le richieste in corso si interrompono. Alla fine resta spento.", "la prova può fallire e i numeri si possono falsare. Meglio chiuderli prima.", self._doubt(n, m))
+        return question or {"started": self.job.start(f"Prova di {m['name']}", lambda job: self._bench(job, n, m, todo, busy), n)}
+
+    def _bench(self, job, n, m, todo, busy):
+        for w in busy:
+            job.update(None, f"Spengo {TITLES.get(w['engine'], w['engine'])}")
+            self._kill(w)
+        if busy:
+            self._settled()
+        saved, failed, quality = 0, [], {}  # il drafter non cambia le risposte: la qualita' si misura una volta per contesto
+        for i, want in enumerate(todo):
+            if job.cancelled:
+                break
+            if i:  # la scheda deve tornare libera: altrimenti il primo drafter e' sempre favorito
+                self._settled()
+            job.update(100 * i / len(todo), f"Combinazione {i + 1} di {len(todo)}: {self._label(want)}")
+            try:
+                row = self._measure(job, n, m, {**want, "quality": not want["short"] and want["context"] not in quality})
+                if row:
+                    quality.setdefault(want["context"], row["quality"])
+                    if not row["quality"] and quality[want["context"]]:  # la stessa misura: nelle medie conta una volta
+                        row.update(quality=quality[want["context"]], copied=True)
+                    history.add(self.data / "history.json", row)
+            except Exception as e:  # anche un formato cambiato con un aggiornamento: le altre combinazioni si provano lo stesso
+                failed.append(f"{self._label(want)}: {e}")
+                job.log(f"Non salvata. {failed[-1]}")
+                continue
+            if row:
+                saved += 1
+                job.log(f"Salvata. {self._label(want)}: " + ", ".join(f"{t} {s['mean']}" for t, s in (row["speeds"] or row["common"]).items()) + f" token al secondo, {row['watt']} W")
+        text = f"{saved} {'combinazione' if saved == 1 else 'combinazioni'} su {len(todo)}"
+        if failed and not saved and not job.cancelled:
+            raise RuntimeError(failed[0])
+        job.update(100, f"{m['name']}, prova salvata: {text}." + "".join(f" Non riuscita {f.rstrip('.')}." for f in failed[:2]))
+
+    def _measure(self, job, n, m, want):
+        """Una riga dello storico, None se annullata. Alla fine il motore e' sempre spento. want["short"] = solo i testi comuni."""
+        e, begin, mine, log = self.engines[n], time.monotonic(), self._saved_for(n, m), self.data / f"{n}.log"
+        picked = e.pick(e.params(m, mine), want["drafter"], want["context"], want["vision"])
+        rows = e.params(m, {**mine, **picked})
+        lit = {**mine, **e.pick(e.params(m, mine), want["lit"], want["context"], want["vision"])}  # senza drafter le bozze sono 0: per confrontare vale la lunghezza di quando e' acceso
+        keyed = hasattr(e, "api_key")
+        key = e.api_key(m, self.own_key)[0] if keyed else ""
+        plan = e.command(m, rows, self.data, **({"own_key": self.own_key} if keyed else {}))
+        watts = bench.Watts(self.read_load)
+        got, texts = {}, None
+        if e.ALONE and not want["short"]:
+            with watts:
+                got = e.measure(job, m, plan, want, self.data, key)
+        images = None
+
+        def also(what, fn):
+            """Quello che si aggiunge alle velocita': se non riesce, le velocita' gia' misurate si salvano lo stesso."""
+            try:
+                return fn()
+            except Exception as err:
+                job.log(f"{what}: da misurare, non riuscita. {err}")
+        if got is not None and not job.cancelled:
+            proc = runner.launch(plan, log)
+            self._remember(n, {"pid": proc.pid, "born": runner.born(proc.pid), "id": m["id"]})
+            try:
+                if not runner.wait(proc, e.PORT, log, job, m["name"]):
+                    return None
+                if want["short"]:
+                    if hasattr(e, "check_running"):
+                        e.check_running(job, want, key)
+                    with watts:
+                        texts = bench.common(job, e.PORT, key)
+                    got = {"speeds": {}, "short": True}
+                elif not e.ALONE:
+                    with watts:
+                        got = e.measure(job, m, plan, want, self.data, key)
+                elif want["quality"] and (right := also("Domande", lambda: self.ask(job, e.PORT))):
+                    got["quality"] = {**got.get("quality", {}), **right}
+                if got and not want["short"] and not job.cancelled:
+                    texts = also("Testi comuni", lambda: bench.common(job, e.PORT, key))
+                if want["vision"] and got and not want["short"] and not job.cancelled:
+                    images = also("Prova delle immagini", lambda: bench.images(job, e.PORT, key))
+            except RuntimeError as err:
+                if not got:
+                    raise
+                job.log(f"Il motore non è partito per testi comuni, domande e immagini: {err}. Le velocità restano valide.")
+            finally:
+                runner.kill(proc.pid)
+                runner.mask(log)
+                runner.free(e.PORT)
+                self._remember(n, None)
+        if not got or job.cancelled:
+            return None
+        self._ran(n, m)
+        watt = watts.steady()
+        if watt is None:
+            job.log("Watt da misurare: la scheda non ha mai lavorato abbastanza da leggerne il limite.")
+        return {"date": datetime.now(timezone.utc).isoformat(), "engine": n, "version": self.versions[n], "model": m.get("version") or m["id"], "bytes": m.get("local_bytes"), "watt": watt,
+                "drafter": want["drafter"], "name": want["name"], "context": want["context"], "vision": want["vision"], "values": {r["key"]: r["value"] for r in rows if r["key"] in picked},
+                "params": {r["key"]: r["value"] for r in e.params(m, lit) if r["key"] not in CHOSEN}, **got, "quality": got.get("quality"), "images": images, "common": texts, "seconds": round(time.monotonic() - begin)}
+
+    def _heavy(self, n, m):
+        """Il file piu' pesante del modello: sta sul disco che conta."""
+        found = [p for p in self.engines[n].weights(m) if p.is_file()] if m["path"] and hasattr(self.engines[n], "weights") else []
+        return max(found, key=lambda p: p.stat().st_size, default=None)
+
+    def _drive(self, n, m):
+        p = self._heavy(n, m)
+        return p.drive if p else None
+
+    def disk(self, a):
+        """Velocita' di lettura del disco dove sta il modello. Legge soltanto."""
+        file = self._heavy(a.get("engine"), self._model(a))
+        if not file:
+            raise ValueError("il modello non è sul PC")
+
+        def work(job):
+            job.update(None, f"Leggo dal disco {file.drive}")
+            code, out, err = runner.run(job, ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "ssd.ps1"), "-File", str(file), "-Seconds", str(DISK_SECONDS)], seconds=120)
+            if job.cancelled:
+                return
+            got = [float(x) for x in out.split()] if not code else []
+            names = DISK_READS
+            if len(got) != len(names):
+                raise ValueError(f"lettura del disco non riuscita: {err.strip()[:200]}")
+            write_json(self.data / "ssd.json", {**read_json(self.data / "ssd.json", {}), file.drive: {"date": datetime.now(timezone.utc).isoformat()[:10], **dict(zip(names, got))}})
+            job.update(100, f"Disco {file.drive} misurato")
+        return {"started": self.job.start(f"Prova del disco {file.drive}", work)}
+
+    def use(self, a):
+        """Salva nel modello i parametri di una combinazione."""
+        n, m = a.get("engine"), self._model(a)
+        offered = self._offered(n, m)
+        if a.get("drafter") not in [d["id"] for d in offered["drafters"]] or a.get("context") not in [c["tokens"] for c in offered["contexts"]] or a.get("vision") not in offered["vision"]:
+            raise ValueError("questa combinazione non è tra quelle del modello")
+        return self.save({**a, "values": self.engines[n].pick(self.engines[n].params(m, self._saved_for(n, m)), a["drafter"], a["context"], a["vision"])})
+
+    # ---------- file ----------
+
+    def _partial(self, n, m):
+        e = self.engines[n]
+        return files.partial(e.folder_for(m), m["files"]) if m.get("files") and (not m["path"] or m.get("newer")) and hasattr(e, "folder_for") else 0
+
+    def _rest(self, n, m):
+        """C'e' qualcosa di un download non arrivato in fondo."""
+        e = self.engines[n]
+        return not m["path"] and hasattr(e, "leftover") and bool(e.leftover(m))
+
+    def _key_from(self, n, m):
+        """Da dove arriva la chiave API, mai la chiave. None = il motore non la chiede."""
+        e = self.engines[n]
+        return e.api_key(m, self.own_key)[1] if hasattr(e, "api_key") else None
+
+    def _busy_with(self, n, m=None):
+        """Un file in uso non si tocca. Di un motore non avviato da qui non si sa quale file usa."""
+        on = self._on(n)
+        if on and (not m or not on["mine"] or on["id"] == m["id"]):
+            raise ValueError(f"{TITLES.get(n, n)} è acceso: spegnilo prima")
+
+    def _bases(self, n):
+        e = self.engines[n]
+        return list(dict.fromkeys([*getattr(e, "FOLDERS", []), getattr(e, "MODELS_DIR", Path("C:/"))]))
+
+    def place(self, a):
+        """Dove andrebbe il modello e cosa resterebbe su ogni disco. Calcola soltanto."""
+        n, m = a.get("engine"), self._model(a)
+        e, disks, problem = self.engines[n], self.read_hw()["disks"], None
+        base, fixed = e.base_for(m), bool(m["path"])  # la versione nuova di un file prende il posto di quella di adesso
+        try:
+            base = files.folder(a["folder"], disks) if a.get("folder") and not fixed else base
+        except ValueError as err:
+            problem, base = str(err), None
+        need = [(base, sum(f["bytes"] for f in m["files"]) - sum(min(p.stat().st_size, f["bytes"]) for f in m["files"] for p in [files.part_of(e.folder_for(m, base), f)] if p.is_file()))] if base else []
+        extra = [(where, size) for size, where in (e.copies(m) if hasattr(e, "copies") else [])]
+        gib = lambda needs, d: round(sum(size for where, size in needs if Path(where).drive.upper() == d) / files.GIB, 1)
+        if not problem:
+            try:
+                files.room([*need, *extra], lambda p: disks.get(p.drive, {}).get("free_gib", 0) * files.GIB)
+            except ValueError as err:
+                problem = str(err)
+        drives = []
+        for d, x in disks.items():
+            known = next((b for b in [*([base] if base else []), *self._bases(n)] if b.drive.upper() == d), Path(f"{d}/llm-models/{TITLES.get(n, n)}"))
+            down, copy = gib(need, d), gib(extra, d)
+            drives.append({"name": d, "label": x["label"], "removable": x["removable"], "total": x["total_gib"], "before": x["free_gib"], "download": down, "copy": copy,
+                           "after": round(x["free_gib"] - down - copy, 1), "folder": str(known), "here": bool(base) and base.drive.upper() == d})
+        return {"folder": str(base) if base else a["folder"], "target": str(e.folder_for(m, base)) if base else None, "usual": str(e.MODELS_DIR), "fixed": fixed, "drives": drives, "problem": problem}
+
+    def browse(self, a):
+        """La finestra di Windows per scegliere una cartella, in un processo suo: tkinter non sopporta i thread del server."""
+        title = {"it": ("Dove salvo il modello", "Dove sta il motore"), "en": ("Where to save the model", "Where the engine is")}[self.settings["lang"]][bool(a.get("engine"))]
+        code = ("import sys, tkinter; from tkinter import filedialog; r = tkinter.Tk(); r.withdraw(); r.attributes('-topmost', True); r.focus_force(); "
+                "sys.stdout.buffer.write(filedialog.askdirectory(parent=r, initialdir=sys.argv[1], title=sys.argv[2]).encode())")
+        if not self.browsing.acquire(blocking=False):
+            raise ValueError("la finestra per scegliere la cartella è già aperta")
+        try:
+            r = subprocess.run([sys.executable, "-I", "-c", code, str(a.get("folder") or ""), title], capture_output=True, timeout=600, creationflags=hw.NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            return {"folder": None}
+        finally:
+            self.browsing.release()
+        if r.returncode:
+            raise ValueError("la finestra non si è aperta: scrivi il percorso a mano")
+        return {"folder": r.stdout.decode().replace("/", "\\") or None}
+
+    def move_engine(self, a):
+        """La cartella dove cercare un motore. Si cambia solo se li' il motore c'e' davvero."""
+        n, e = a.get("engine"), self.engines.get(a.get("engine"))
+        if not hasattr(e, "move"):
+            raise ValueError("questo motore si trova da solo")
+        base = files.folder(a.get("folder"), self.read_hw()["disks"])
+        if self.job.state()["running"]:
+            raise ValueError("c'è un altro lavoro in corso")
+        if problem := e.lacks(base):
+            raise ValueError(problem)
+        with self.lock:
+            old, back, before = e.MODELS_DIR, e.home()["path"], e.FOLDERS
+            e.move(base)
+            read = [e.MODELS_DIR if p == old else p for p in e.FOLDERS]
+            if any(old.glob("*.basalt*")) and old != e.MODELS_DIR:  # modelli e download a meta' rimasti dov'erano: si leggono ancora
+                read = [*(read or [e.MODELS_DIR]), old]
+            e.FOLDERS = list(dict.fromkeys(read))
+            settings = {**self.settings, "homes": {**self.settings.get("homes", {}), n: str(base)}, "folders": {**self.settings.get("folders", {}), n: [str(p) for p in e.FOLDERS]}}
+            try:
+                write_json(self.data / "settings.json", settings)
+            except OSError:  # non salvata = non cambiata
+                e.move(back)
+                e.FOLDERS = before
+                raise
+            self.settings = settings
+        self.refresh()
+        return {}
+
+    def format(self, a):
+        """Il motore accettera' il file? None se non c'e' niente da controllare."""
+        e = self.engines[a.get("engine")]
+        return {"format": e.check(self._model(a), self.data) if hasattr(e, "check") else None}
+
+    def _use_folder(self, n, base, keep):
+        """keep = d'ora in poi si scarica qui; altrimenti la cartella si continua solo a leggere."""
+        old = self._bases(n)
+        new = list(dict.fromkeys([base, *old] if keep else [*old, base]))
+        if new != old:
+            with self.lock:
+                settings = {**self.settings, "folders": {**self.settings.get("folders", {}), n: [str(p) for p in new]}}
+                write_json(self.data / "settings.json", settings)
+                self.settings, self.engines[n].FOLDERS = settings, new
+
+    def download(self, a):
+        n, m = a.get("engine"), self._model(a)
+        if not m.get("files"):
+            raise ValueError("non c'è nessun file da scaricare")
+        self._must_fit(m)
+        base = files.folder(a["folder"], self.read_hw()["disks"]) if a.get("folder") and not m["path"] else None
+        if m["path"]:
+            self._busy_with(n, m)
+        if (doubt := self._doubt(n, m, new=True)) and a.get("confirm") != "segnalato":
+            return {"confirm": doubt, "key": "segnalato"}
+
+        def work(job):
+            job.update(None, "Rileggo la pagina dell'autore")
+            try:
+                now = self.fresh(m)  # dall'ultimo controllo il file puo' essere cambiato
+                hf.renew(self.data / "hf.json", m, now)
+                new = {**m, "files": now}
+                if hasattr(self.engines[n], "check"):
+                    job.update(None, "Controllo il formato prima di scaricare")
+                    got = self.engines[n].check(new, self.data)
+                    if got and got["v"] in ("no", "attesa"):
+                        raise ValueError(f"non scaricato. {got['why']}")
+                if base:
+                    self._use_folder(n, base, a.get("keep") is True)
+                self.engines[n].download(job, new, **({"base": base} if base else {}))
+                if not job.cancelled:
+                    job.update(100, f"{m['name']} è sul PC")
+            finally:
+                self.refresh()
+        return {"started": self.job.start(f"Download di {m['name']}", work)}
+
+    def delete(self, a):
+        n, m = a.get("engine"), self._model(a)
+        if m["path"]:
+            self._busy_with(n, m)
+            gone, note = self.engines[n].removable(m)
+        else:
+            gone, note = [], ""
+        gone = list(dict.fromkeys([*gone, *self.engines[n].leftover(m)]))
+        if not gone:
+            raise ValueError(f"non c'è niente da eliminare. {note}".strip())
+        if self.job.state()["running"]:
+            raise ValueError("c'è un altro lavoro in corso")
+        size = sum(p.stat().st_size for p in gone)
+        key = "|".join(f"{p}:{p.stat().st_size}" for p in gone)
+        if a.get("confirm") != key:
+            dirs = {p.parent for p in gone}
+            shown = sorted(gone, key=lambda p: -p.stat().st_size)[:3]
+            names = ", ".join(p.name for p in shown) + (f" e altri {len(gone) - 3} file" if len(gone) > 3 else "")
+            again = " Si può riscaricare." if m.get("files") else " Nessuno dei profili che segui lo pubblica: potresti non ritrovarlo."
+            return {"confirm": f"Elimino per sempre {names} ({basalt.num(size / files.GIB)} GiB) da {', '.join(sorted(str(d) for d in dirs if not dirs & set(d.parents)))}. {note}{again}", "key": key}
+        try:
+            for p in gone:
+                p.unlink()
+                p.with_name(p.name + ".done").unlink(missing_ok=True)  # il segno di Strata che il file e' completo
+        except PermissionError:
+            raise ValueError(f"{p.name} è in uso da un altro programma") from None
+        finally:
+            self.refresh()
+        return {"deleted": True}
+
+    @staticmethod
+    def _published(u):
+        return u.get("latest") or "; ".join(u["parts"])
+
+    def update_engine(self, a):
+        n = a.get("engine")
+        u = self._update_for(n) if n in self.engines else None
+        if not u:
+            raise ValueError("nessun aggiornamento da installare")
+        self._busy_with(n)
+        key = self._published(u)
+        if a.get("confirm") != key:
+            what = f"alla versione {key}. Quella di adesso resta sul disco, e la nuova si usa solo se supera i controlli." if "latest" in u else f"con il suo comando: {key}."
+            return {"confirm": f"Aggiorno {TITLES.get(n, n)} {what}", "key": key}
+
+        def work(job):
+            job.update(None, "Ricontrollo la versione pubblicata")
+            self._ask_update(n, self.engines[n])
+            now = self._update_for(n)
+            if not now or self._published(now) != key:
+                raise ValueError(f"nel frattempo è cambiata la versione pubblicata ({self._published(now) if now else 'nessuna novità'}). Se la vuoi, premi di nuovo Aggiorna")
+            if job.cancelled:
+                return
+            self.engines[n].update(job)
+            if not job.cancelled:
+                self.updated.add(n)
+                self.refresh()
+                self._ask_update(n, self.engines[n])
+                job.update(100, f"{TITLES.get(n, n)} aggiornato")
+        return {"started": self.job.start(f"Aggiornamento di {TITLES.get(n, n)}", work)}
+
+    def cancel(self, _):
+        self.job.cancel()
+        return {}
+
+    def _model(self, a):
+        with self.lock:
+            m = next((m for m in self.found.get(a.get("engine"), {}).get("models", []) if m["id"] == a.get("id")), None)
+        if not m:
+            raise ValueError("modello non in elenco")
+        return m
+
+    def _key(self, engine, m):
+        """Il nome del file: l'id cambia quando il repository non e' raggiungibile."""
+        return f"{engine}|{m.get('version') or m['id']}"
+
+    def _saved_for(self, engine, m):
+        own = self.saved.get(self._key(engine, m))
+        return own if own is not None else self.saved.get(f"{engine}|{basalt.norm(m.get('model_id'))}", {})
+
+    def params(self, a):
+        m = self._model(a)
+        return {"params": self.engines[a["engine"]].params(m, self._saved_for(a["engine"], m))}
+
+    def save(self, a):
+        """values = {parametro: valore}; None torna al consigliato, "default" segue il default del motore."""
+        m, values = self._model(a), a.get("values") or {}
+        rows = {p["key"]: p for p in self.engines[a["engine"]].params(m, {})}
+        for k, v in values.items():
+            if k not in rows:
+                raise ValueError("questo modello non ha quel parametro")
+            if v is None or v == "default":
+                continue
+            if not re.fullmatch(r"[\w.,:+-]{1,40}", str(v)):
+                raise ValueError(f"valore non valido per {k}")
+            # alcune voci accettano anche una parola, come "auto": si riconoscono dal valore attuale
+            if rows[k].get("type") == "num" and not re.fullmatch(r"[a-z_-]+", rows[k]["value"]) and not re.fullmatch(r"\d+([.]\d+)?", str(v)):
+                raise ValueError(f"{k} vuole un numero")
+        with self.lock:
+            mine = {**self._saved_for(a["engine"], m), **values}
+            mine = {k: str(v) for k, v in mine.items() if v is not None}
+            saved = {**self.saved, self._key(a["engine"], m): mine}
+            write_json(self.params_file, saved)
+            self.saved = saved
+        return self.params(a)
+
+    def start_scan(self, _):
+        def work(job):
+            job.update(None, "Leggo i modelli su Hugging Face")
+            errors = self.scan(self.settings["hf_user"], self.data / "hf.json")["errors"]
+            job.update(None, "Controllo cataloghi e versioni dei motori")
+            for name, engine in self.engines.items():
+                for what, ask in (("catalogo", lambda: getattr(engine, "fetch_catalog", lambda folder: None)(self.data)), ("aggiornamenti", lambda: self._ask_update(name, engine))):
+                    try:
+                        ask()
+                    except (OSError, subprocess.TimeoutExpired) as e:
+                        errors.append(f"{what} {name}: {e}")
+                    except Exception:
+                        errors.append(f"{what} {name}: risposta incompleta o inattesa")
+            if where := self._repos():
+                job.update(None, "Leggo le segnalazioni aperte su motori e modelli")
+                rows = [*hf.load(self.data / "hf.json")["rows"], *(m for f in self.found.values() for m in f["models"])]
+                errors += self.read_bugs(self.data / "bugs.json", where, sorted({r["repo"] for r in rows if r.get("repo")}))
+            self.errors = errors
+            job.update(None, "Calcolo cosa entra su questo PC")
+            self.refresh()
+        return {"started": self.job.start("Cerca novità", work)}
+
+    def _ask_update(self, name, engine):
+        if hasattr(engine, "check_update"):
+            self.updates = {**self.updates, name: {**engine.check_update(), "for": self.versions[name]}}
+            write_json(self.data / "updates.json", self.updates)
+
+    def api(self):
+        return {"choices": self.choices, "results": self.results, "bench": self.bench, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
+
+
+def _listening(port):
+    try:
+        socket.create_connection(("127.0.0.1", port), 0.3).close()
+        return True
+    except OSError:
+        return False
+
+
+def main():
+    srv, running = start()
+    port = running or srv.server_address[1]
+    if "--no-window" not in sys.argv:
+        open_window(port)
+    if running:
+        return
+    app = App()
+    srv.api, srv.busy = app.api(), lambda: app.job.state()["running"]
+    srv.ready.set()
+    previous = time.monotonic()
+    while not should_exit(now := time.monotonic(), srv.last_seen, app.job.state()["running"]):
+        srv.last_seen = after_sleep(now, previous, srv.last_seen)
+        previous = now
+        try:
+            app.watch()
+        except Exception as e:  # un file illeggibile in quel momento non deve chiudere il launcher
+            app.errors = [f"lettura dei cambiamenti: {e}"]
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()

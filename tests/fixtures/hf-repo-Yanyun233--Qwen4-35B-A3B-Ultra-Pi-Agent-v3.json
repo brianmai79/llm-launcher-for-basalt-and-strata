@@ -1,0 +1,15 @@
+{
+    "id":  "Yanyun233/Qwen4-35B-A3B-Ultra-Pi-Agent-v3",
+    "author":  "Yanyun233",
+    "createdAt":  "2026-12-08T09:29:26.000Z",
+    "lastModified":  "2026-12-15T02:34:50.000Z",
+    "siblings":  [
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-Ultra-Pi-Agent-v3.strata",
+                         "size":  28078309376,
+                         "lfs":  {
+                                     "sha256":  "8388d9621194ae1f072bf1677d68aebac2b4fa16be93cfb50272f4364c23bd9b"
+                                 }
+                     }
+                 ]
+}

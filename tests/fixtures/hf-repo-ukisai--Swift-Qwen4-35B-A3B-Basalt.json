@@ -1,0 +1,22 @@
+{
+    "id":  "ukisai/Swift-Qwen4-35B-A3B-Basalt",
+    "author":  "ukisai",
+    "createdAt":  "2026-12-11T20:37:24.000Z",
+    "lastModified":  "2026-12-18T12:15:50.000Z",
+    "siblings":  [
+                     {
+                         "rfilename":  "Swift-Qwen4-35B-A3B-MXFP8.basalt",
+                         "size":  61871689069,
+                         "lfs":  {
+                                     "sha256":  "e63289a3008ed4ee77f5a5d02fbae556090c5c09cb767a8c214bf11105a5427a"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Swift-Qwen4-35B-A3B-NVFP4.basalt",
+                         "size":  34384266875,
+                         "lfs":  {
+                                     "sha256":  "e8b3afdd3494e4b6230fe15e627bda6fdac972787de7110701f55f3fce307052"
+                                 }
+                     }
+                 ]
+}

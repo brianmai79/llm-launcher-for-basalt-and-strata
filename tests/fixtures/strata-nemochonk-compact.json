@@ -1,0 +1,31 @@
+{
+    "args":  [
+                 "--model",
+                 "C:\\Users\\utente\\Documents\\Strata\\models\\nemochonk\\NemoChonk-Nano-95B-A7B-Compact.strata",
+                 "--ctx",
+                 "131072",
+                 "--vision",
+                 "C:\\Users\\utente\\Documents\\Strata\\models\\nemochonk\\NemoChonk-Nano-95B-A7B-Vision.strata",
+                 "--vision-mode",
+                 "cpu"
+             ],
+    "model_name":  "nemochonk-compact",
+    "arch":  "nemochonk",
+    "family":  "nemochonk",
+    "port":  8080,
+    "drafting":  "off",
+    "nemochonk_plan":  {
+                           "tier":  "nvme",
+                           "tier_mode":  "C",
+                           "words":  "part read from the SSD (slow): 5.1 GiB of 30.5 GiB of experts, the rest in video memory and RAM",
+                           "vram_use_gib":  14.13,
+                           "ram_use_gib":  20.8,
+                           "ssd_gib":  5.13
+                       },
+    "sampling":  {
+                     "temperature":  1,
+                     "top_p":  1,
+                     "min_p":  0.005
+                 },
+    "ui_vision_enabled":  true
+}

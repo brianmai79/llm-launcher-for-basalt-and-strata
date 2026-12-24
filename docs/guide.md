@@ -1,0 +1,95 @@
+# User guide
+
+English | [Italiano](guida.md)
+
+The page links work on the PC where the launcher is running, if it is using port 47900.
+
+| View | What it is for | Basalt | Strata |
+|---|---|---|---|
+| Dashboard | Choose a model and start it | [open](http://127.0.0.1:47900/#basalt//cruscotto) | [open](http://127.0.0.1:47900/#strata//cruscotto) |
+| Map | See how much memory each model takes | [open](http://127.0.0.1:47900/#basalt//mappa) | [open](http://127.0.0.1:47900/#strata//mappa) |
+| Test bench | Measure speed and correct answers | [open](http://127.0.0.1:47900/#basalt//banco) | [open](http://127.0.0.1:47900/#strata//banco) |
+
+The [plain Dashboard link](http://127.0.0.1:47900/) opens on the running model. To install the launcher, start from the [README](../README.md).
+
+At the top you can see how much graphics card memory and RAM is used and free. "Refresh" rereads the files on the PC without using the Internet, and Ita / Eng switches the language.
+
+## Start a model
+
+The left column of the [Dashboard](http://127.0.0.1:47900/) has three steps:
+
+1. Engine: Basalt or Strata.
+2. Model: the ones on the PC come first, then those that fit, the slow ones and those that don't fit.
+3. Harness, the program that will use the model: Codex Desktop or Codex in the terminal.
+
+"Start" blinks green when everything is ready to go. Under the button is the list of what it will do: stop the running engine, load the model, align `config.toml`, open the harness. Steps that are already done are left out. If it has to interrupt an engine or close Codex Desktop, the launcher asks first. It never closes Codex sessions in the terminal.
+
+While the model loads, the line on the left turns green one step at a time. At the end the button stays green and says "Started".
+
+Use "Stop" to free the memory. Closing the launcher window does not stop the engine.
+
+## Change the parameters
+
+The engine parameters are on the right of the Dashboard. In the Test bench, open them with "Engine parameters". Purple values are defaults and white ones have been changed. Click a name to read what it does.
+
+"Use defaults" resets everything to the engine's values. With Basalt there is also "Use recommended", with values chosen for a PC with a 16 GB card and 32 GB of RAM. With Strata, "Use my profile" goes back to the ones in Strata Desktop.
+
+Changes apply from the next start. If the model is running, the page says "Parameters changed" and "Start" reloads it.
+
+## Check Codex
+
+The "Configuration file" panel shows the path of `config.toml` and the model it points to. "Show the file" opens it in the page, with `***` in place of values that may contain a key. "Align Codex" only rewrites the lines needed for the running model.
+
+Codex reads the file when it starts. If the page says "Needs reopening", Codex is still using the previous model.
+
+## Download and delete
+
+Choose a model that is not on the PC and press "Download". The window that opens shows free space on each drive before and after, and lets you change the folder. For Strata it also checks the file format and refuses files the engine can't load.
+
+The download only starts if it leaves at least 5 GiB free. If you interrupt it, it picks up where it stopped. When it finishes, the launcher checks that the file is intact. Strata may also prepare its own copy of the model, which is always on C:.
+
+If the engine or model repository has an open issue saying the model doesn't load, you see a warning before downloading or starting it.
+
+"Delete from the PC" removes the files permanently. It lists the files and the space you get back, then asks you to confirm.
+
+## Measure a model
+
+Press "Test…" in the Dashboard or the Test bench, then choose drafters, contexts and vision. The drafter suggests words ahead and the model confirms them, which changes the speed but not the answers. Before starting you see the number of combinations and the estimated time.
+
+Each combination runs 3 speed rounds. The full test adds 12 questions with known answers; "Model comparison only" just measures speed on three texts shared by all models. If you cancel, finished combinations stay saved. The test asks before stopping a running engine, and leaves it off at the end.
+
+### Read the results
+
+In the Dashboard, the bar of correct answers has three colours:
+
+| Correct answers out of 12 | Colour | Verdict |
+|---|---|---|
+| 11 or 12 | green | Reliable |
+| 8 to 10 | orange | Some mistakes |
+| 7 or fewer | red | Wrong too often |
+
+With 12 questions, a difference of one may be down to chance.
+
+In the Test bench, "Correct answers and speed" puts every tested model on one chart. The target zone starts at 10 answers out of 12 and 100 tokens per second. The border colour shows the engine, the fill shows the model and the shape shows the drafter. "Tests over time" has the same tests in date order, with checkboxes on the left to choose engines and models.
+
+The table of combinations says which one works best. "Use this combination" saves it for the next start. If the rounds of two drafters overlap, the launcher makes no recommendation.
+
+At the bottom of the view, "Measure the drive" reads the speed of the SSD the model is on.
+
+## News and updates
+
+Every week the launcher checks the models published by the engine authors and by the profiles you follow, the Basalt and Strata catalogues and versions, and the open issues in the engine and model repositories. You can change how often with "Check automatically" at the bottom of the page, or run it now with "Check for updates". "What changed" lists the differences.
+
+To see models from the profiles you follow and from your likes, write your Hugging Face user name in "Hugging Face user", next to that setting. The launcher only reads your public profile and needs no password or key. If you leave it empty, you see the models of the engine authors.
+
+The launcher never downloads or updates anything by itself. When a new engine version is out, a yellow notice appears with an "Update" button that asks you to confirm. The Basalt or Strata button is marked too, and turns green once the update is done. A new version of Basalt is only used if it passes the checks, and the old one stays on the drive.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| The links in this guide don't open | Start the launcher. If port 47900 was taken, use the address of its window. |
+| Codex uses another model | Press "Align Codex", then close and reopen Codex. |
+| "Start" is disabled | The reason is written below it: the model has to be downloaded, is too big for the PC, or needs a newer engine. |
+| The model doesn't load | Open "Details" in the job panel. The full log is in `data\basalt.log` or `data\strata.log`. |
+| No Basalt models in the list | Check "Basalt folder" at the bottom of the page. |

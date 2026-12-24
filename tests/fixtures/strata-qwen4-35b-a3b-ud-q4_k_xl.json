@@ -1,0 +1,37 @@
+{
+    "args":  [
+                 "--pack",
+                 "C:\\Users\\utente\\Documents\\Strata\\packs\\qwen4-35b-a3b-ud-q4_k_xl",
+                 "--native",
+                 "C:\\Users\\utente\\Documents\\Strata\\models\\qwen4-35b-a3b\\trunk40.gguf",
+                 "--native-dense-gguf",
+                 "C:\\Users\\utente\\Documents\\Strata\\models\\qwen4-35b-a3b\\trunk40.gguf",
+                 "--ple-gguf",
+                 "C:\\Users\\utente\\Documents\\Strata\\models\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
+                 "--expert-profile",
+                 "C:\\Users\\utente\\Documents\\Strata\\models\\qwen4-35b-a3b\\expert-profile-40x256.bin",
+                 "--expert-cache",
+                 "auto",
+                 "--prefill",
+                 "4096",
+                 "--kv",
+                 "int8",
+                 "--spec",
+                 "2",
+                 "--max-context",
+                 "32768",
+                 "--vram-reserve-mib",
+                 "512"
+             ],
+    "user_args":  [
+                      "--vram-reserve-mib",
+                      "512"
+                  ],
+    "model_name":  "qwen4-35b-a3b-ud-q4_k_xl",
+    "arch":  "qwen4exp_q4_lite",
+    "port":  47831,
+    "drafting":  "off",
+    "effort":  "high",
+    "ui_context_chosen":  true,
+    "ui_vision_enabled":  true
+}

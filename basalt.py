@@ -1,0 +1,529 @@
+"""Basalt: modelli, dove stanno in memoria e parametri con i default dichiarati dalla versione installata."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+import bench
+import files
+import history
+import runner
+from hw import NO_WINDOW
+
+HERE = Path(__file__).resolve().parent
+ROOT = Path("D:/Basalt")  # se non si sceglie altro nella pagina
+MODELS_DIR = ROOT / "models"
+FOLDERS = []  # scelte nella pagina: la prima e' per i prossimi download, tutte si leggono
+MODELS_URL = "https://raw.githubusercontent.com/jesdga95/basalt/main/docs/models/models.json"
+REPO = "jesdga95/basalt"
+RELEASE_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
+GIB = 1024 ** 3
+PORT = 8080
+DATA = json.loads((HERE / "basalt_data.json").read_text(encoding="utf-8"))
+BY_MODEL = "deciso dal modello"
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+
+def num(x):
+    return f"{x:.1f}".replace(".", ",")
+
+
+def move(folder):
+    """Da adesso Basalt sta qui: programma, versione e modelli."""
+    global ROOT, MODELS_DIR
+    ROOT = Path(folder)
+    MODELS_DIR = ROOT / "models"
+
+
+def lacks(folder):
+    """Perche' questa cartella non e' quella di Basalt, None se lo e'."""
+    try:
+        v = (Path(folder) / "version.txt").read_text(encoding="utf-8-sig").split()[0]
+    except (OSError, IndexError, UnicodeDecodeError):
+        v = ""
+    if not re.fullmatch(r"\d[\w.-]*", v):
+        return f"in {folder} non c'è Basalt: manca version.txt"
+    exe = f"basalt-v{v}-windows-x64\\bin\\basalt.exe"
+    return None if (Path(folder) / exe).is_file() else f"in {folder} non c'è Basalt: manca {exe}"
+
+
+def home():
+    return {"path": str(ROOT), "problem": lacks(ROOT), "fixed": False}
+
+
+def version():
+    try:
+        return (ROOT / "version.txt").read_text(encoding="utf-8-sig").split()[0]
+    except (OSError, IndexError):
+        return None
+
+
+def _docs():
+    return ROOT / f"basalt-v{version()}-windows-x64" / "docs"
+
+
+def read_docs():
+    try:
+        return (_docs() / "configuration" / "index.md").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def installed_models():
+    """I modelli che la versione installata sa caricare."""
+    try:
+        return json.loads((_docs() / "models" / "models.json").read_text(encoding="utf-8"))["models"]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def catalog(folder):
+    """L'elenco dei modelli del repository Basalt all'ultimo controllo: puo' averne di piu' della versione installata."""
+    try:
+        return json.loads((Path(folder) / "basalt-models.json").read_text(encoding="utf-8"))["models"]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def _get(url):
+    with urllib.request.urlopen(url, timeout=20) as r:
+        return r.read()
+
+
+def check_update(fetch=_get):
+    rel = json.loads(fetch(RELEASE_URL))
+    return {"latest": rel["tag_name"].removeprefix("v")}
+
+
+# ---------- cio' che puo' cambiare ----------
+
+def _bases():
+    return list(dict.fromkeys([*FOLDERS, MODELS_DIR]))
+
+
+def watched():
+    return [ROOT / "version.txt", _docs() / "configuration" / "index.md", _docs() / "models" / "models.json", *(p for d in _bases() for p in sorted(d.glob("*.basalt")))]
+
+
+def snapshot(models, folder):
+    cells = dict(re.findall(r"^\| `([\w-]+)` \|(?:[^|\n]*\|){2} ([^|\n]*) \|", read_docs(), re.M))
+    return {"": {"versione": version()}, ", default": cells, ", catalogo": {k["id"]: "" for k in catalog(folder) or installed_models()},
+            ", sul PC": {m["version"]: m["local_bytes"] for m in models if m["path"]}}
+
+
+def fetch_catalog(folder, fetch=_get):
+    models = [m for m in json.loads(fetch(MODELS_URL))["models"] if m["id"]]
+    (Path(folder) / "basalt-models.json").write_text(json.dumps({"models": models}), encoding="utf-8")
+
+
+# ---------- memoria ----------
+
+def definition(model_id, known):
+    if model_id in DATA["models"]:
+        return DATA["models"][model_id]
+    i = next((k for k in known if k["id"] == model_id), None)
+    if not i:
+        return None
+    # modello che la tabella non conosce: stima prudente dai campi di models.json
+    return {"Fit": "gpu" if i.get("type") == "dense" or not i.get("expertsInRam") else "ram", "Gib": 0, "Kv": "", "Eff": "", "Spec": "",
+            "Vis": "off, dynamic" if "image" in (i.get("input") or []) else "", "Par": True, "Guess": True}
+
+
+def fit(d, gib, hw, ssd=True):
+    """Verdetto e ripartizione stimata: scheda, RAM, SSD a ogni token, tabella che resta sull'SSD per progetto."""
+    out = {"v": "?", "vram": None, "ram": None, "ssd": None, "table": None, "missing": None, "why": "", "source": "stima"}
+    if not d:
+        return {**out, "why": "Modello sconosciuto: memoria non stimabile."}
+    if d.get("NoPack"):
+        return {**out, "v": "no", "why": d["NoPack"][0].upper() + d["NoPack"][1:] + "."}
+    gib = gib or d["Gib"]
+    vram, ram = hw.get("vram_gib"), hw.get("ram_gib")
+    if not gib:
+        return {**out, "why": "Dimensione del file sconosciuta."}
+    if not vram or not ram:
+        return {**out, "why": "Scheda NVIDIA o RAM non rilevate: memoria non stimabile."}
+    new = " Stima per un modello nuovo." if d.get("Guess") else ""
+
+    def say(v, why, on_card, in_ram=0, on_ssd=0, table=0, missing=None):
+        parts = {"vram": on_card, "ram": in_ram, "ssd": on_ssd, "table": table}
+        return {**out, "v": v, "why": why + new, "missing": missing, **{k: round(x, 1) for k, x in parts.items()}}
+
+    if d["Fit"] == "gpu":
+        # pesi + riserva (~1 GiB) + cache a 8K e grafi (~0,8 GiB); Windows tiene per se' ~0,6 GiB della scheda
+        need, have = gib + 1.8, vram - 0.6
+        if need <= have - 1:
+            return say("ok", "Sta tutto sulla scheda.", gib)
+        if need <= have:
+            return say("limite", "Sta tutto sulla scheda, ma quasi senza margine: contesto corto.", gib)
+        return say("no", f"Deve stare intero sulla scheda: servono {num(need)} GiB, liberi {num(have)} su {num(vram)}.", have, missing=max(0.1, round(need - have, 1)))
+    table = min(d.get("SsdFree") or 0, gib)
+    card = min(gib - table, vram - 3)  # ~3 GiB vanno a parte densa, cache e grafi
+    if d["Fit"] == "ram":
+        # shortcut: tetto della RAM page-locked misurato con 32 GB di RAM (31%); con altri driver o altra RAM va rimisurato
+        spill, cap = gib - card, 0.31 * ram
+        if spill < cap + 0.05:
+            return say("ok", "Una parte degli esperti sta nella RAM." if spill else "Sta tutto sulla scheda.", card, spill)
+        return say("no", f"{num(spill)} GiB di esperti andrebbero in RAM bloccata: Windows ne concede {num(cap)}.", card, cap, missing=round(spill - cap, 1))
+    in_ram = min(gib - table - card, 0.45 * ram)  # 45% = tetto di Basalt su Windows
+    on_ssd = gib - table - card - in_ram
+    if on_ssd < 0.05:
+        return say("ok", "Esperti tra scheda e RAM, niente letto dall'SSD a ogni token.", card, in_ram, 0, table)
+    pct = round(100 * on_ssd / gib)
+    if not ssd:
+        return say("no", f"{num(on_ssd)} GiB andrebbero letti a ogni token da un disco che non è un SSD.", card, in_ram, on_ssd, table)
+    if pct <= 65:
+        return say("lento", f"{num(on_ssd)} GiB ({pct}%) letti dall'SSD a ogni token.", card, in_ram, on_ssd, table)
+    return say("no", f"{num(on_ssd)} GiB ({pct}%) da leggere dall'SSD a ogni token: troppi.", card, in_ram, on_ssd, table)
+
+
+# ---------- elenco ----------
+
+def model_of(name, known):
+    """L'id del modello contenuto nel nome del file: Swift-Qwen4-35B-A3B-NVFP4 -> Qwen4-35B-A3B."""
+    n = norm(name)
+    hits = [k["id"] for k in known if any(x and x in n for x in (norm(k["id"]), norm(k.get("name"))))]
+    return max(hits, key=len, default=None)
+
+
+def is_whole(path):
+    """Un .basalt dichiara la sua dimensione totale al byte 16: dice se il file e' completo senza leggerlo tutto."""
+    with open(path, "rb") as f:
+        head = f.read(24)
+    return head[:8] == b"BASALTMF" and int.from_bytes(head[16:24], "little") == Path(path).stat().st_size
+
+
+def sections(path):
+    """Le parti dentro un .basalt, dall'indice in testa; vuoto se non si legge (altra versione, file a pezzi)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(65536)
+    except OSError:
+        return set()
+    if head[:8] != b"BASALTMF" or int.from_bytes(head[8:12], "little") != 2:
+        return set()
+    names = (head[64 + 128 * i:128 + 128 * i].split(b"\0")[0] for i in range(min(int.from_bytes(head[12:16], "little"), 511)))
+    return {n.decode("utf-8", "replace").split("/")[0] for n in names if n}
+
+
+def list_models(hw, remote, models_dir=None, known=None, remote_known=()):
+    known = installed_models() if known is None else known
+    installed_ids = {k["id"] for k in known}
+    every = [*known, *(k for k in remote_known if k["id"] not in installed_ids)]
+    local = {p.name: p for d in reversed([Path(models_dir)] if models_dir else _bases()) for p in d.glob("*.basalt")}
+    out = []
+
+    def add(version, author, repo, gib, model_id, path=None, note="", **more):
+        k = next((k for k in every if k["id"] == model_id), {})
+        # il repository ufficiale prende il nome del modello, quello di un altro autore il suo
+        official = not repo or f"https://huggingface.co/{repo}" == k.get("pack")
+        name = (k.get("name") if official else re.sub(r"-Basalt$", "", repo.split("/")[1])) or version or model_id
+        out.append({"id": f"{repo or author}/{version or model_id}", "engine": "basalt", "group": f"{repo or author}/{model_id or version}",
+                    "name": name, "version": version, "model_id": model_id, "author": author, "repo": repo,
+                    "gib": gib or None, "path": path and str(path), "note": note, "is_new": False, "updated": None,
+                    "needs_update": bool(model_id) and model_id not in installed_ids,
+                    "fit": fit(definition(model_id, every), gib, hw), **more})
+
+    for r in remote:
+        if r["engine"] != "basalt":
+            continue
+        name, path, note, newer = Path(r["files"][0]["path"]).name, None, "", False
+        if name in local:
+            newer = local[name].stat().st_size != r["files"][0]["bytes"]
+            if not newer or is_whole(local[name]):
+                path = local[name]
+                note = "L'autore ha pubblicato una nuova versione di questo file: la tua resta usabile." if newer else ""
+            else:
+                note = "Sul PC c'è un file con lo stesso nome, ma incompleto."
+        add(r["version"], r["author"], r["repo"], r["gib"], model_of(r["version"], every) or model_of(r["repo"], every), path, note,
+            is_new=r["is_new"], updated=r["updated"], files=r["files"], newer=bool(newer and path), local_bytes=path and path.stat().st_size)
+    claimed = {Path(r["files"][0]["path"]).name for r in remote if r["engine"] == "basalt"}
+    for name, p in sorted(local.items()):
+        if name not in claimed:
+            add(p.stem, "solo sul PC", None, round(p.stat().st_size / GIB, 1), model_of(p.stem, every), p, local_bytes=p.stat().st_size)
+    covered = {m["model_id"] for m in out}
+    for k in every:
+        if k["id"] not in covered:
+            pack = (k.get("pack") or "").removeprefix("https://huggingface.co/")
+            add(None, pack.split("/")[0] or "nessun file", pack or None, DATA["models"].get(k["id"], {}).get("Gib"), k["id"])
+    return out
+
+
+# ---------- parametri ----------
+
+def _doc_default(docs, key):
+    """La cella "Default" della tabella ufficiale; None se la versione installata non la dichiara."""
+    m = re.search(rf"^\| `{re.escape(key)}` \|(?:[^|\n]*\|){{2}} ([^|\n]*) \|", docs, re.M)
+    return m and m.group(1).strip()
+
+
+def _same(name, model_id):
+    a, b = norm(name), norm(model_id)
+    return bool(a) and (a in b or b in a)
+
+
+def default_of(key, model_id, d, docs):
+    cell = _doc_default(docs, key)
+    if cell is None:
+        return None
+    if key == "kv":  # "Flash-Next `fp16`, DeepSeek `fp8`, ..."
+        return next((v for name, v in re.findall(r"([^,`]+?) `(\w+)`", cell) if _same(name, model_id)), None)
+    if key == "spec":  # "8 (MTP; 4 on Mistral 5 Nano), 6 (DeepSeek DSpark / Hy4 DFly2), ..., else 0"
+        if d and d["Spec"] in ("", "0"):
+            return "0"
+        special = re.search(r"(\d+) on ([^);,]+)", cell)
+        if special and _same(special.group(2), model_id):
+            return special.group(1)
+        for n, names in re.findall(r"(\d+) \(([^)]*)\)", cell):
+            if any(_same(re.sub(r"\b(DSpark|DFly2|MTP)\b.*", "", x), model_id) for x in re.split(r"[,/;]", names)):
+                return n
+        return re.match(r"\d+", cell).group() if re.match(r"\d+", cell) else None
+    if cell.startswith("unset"):
+        return BY_MODEL
+    return re.split(r"[ (]", cell.strip("`"))[0].strip("`")
+
+
+def _kv_choices(model_id, docs):
+    """I formati che la versione installata dichiara per il modello: "Mistral 5 Nano: `fp8`, `int8`; ..."."""
+    m = re.search(r"^\| `kv` \|[^|\n]*\| ([^|\n]*) \|", docs, re.M)
+    for part in (m.group(1).split(";") if m else []):
+        names, _, values = part.partition(":")
+        if any(_same(n, model_id) for n in re.split(r",| and ", names)):
+            return re.findall(r"`(\w+)`", values)
+    return []
+
+
+def params(model, saved, docs=None, known=None):
+    """Solo le righe che il modello accetta. Valore = salvato, altrimenti consigliato qui, altrimenti default."""
+    docs = read_docs() if docs is None else docs
+    known = installed_models() if known is None else known
+    mid = model["model_id"]
+    d = definition(mid, known)
+    if not d:
+        return []
+    rec = DATA["recommended"].get(mid, {})
+    out = []
+    for p in DATA["params"]:
+        key = p["K"]
+        if (p.get("Only") and mid not in p["Only"]) or (p.get("Need") and not d.get(p["Need"])) or (p.get("Fit") and d["Fit"] not in p["Fit"]):
+            continue
+        default = default_of(key, mid, d, docs)
+        value, why = rec.get(key, ["", ""])
+        if value and DATA["tested"] != version():
+            why = f"{why} Consiglio verificato con Basalt {DATA['tested']}, non con la tua {version() or 'versione'}."
+        if key == "vision" and not value:
+            value, why = "dynamic", DATA["why_vision"]
+        options = [o.strip() for o in (d.get(p["OptFrom"]) if p.get("OptFrom") else p.get("Opt") or "").split(",") if o.strip()]
+        if key == "kv":
+            options = _kv_choices(mid, docs) or options
+        if p["T"] == "bool":
+            options = ["off", "on"]
+        kept = saved.get(key)
+        if key == "drafter" and model.get("path") and (inside := [o for o in options if o in sections(model["path"])]):
+            options, default = inside, default if default in inside else inside[0]  # senza la parte dmtp Basalt passa a dflash2 senza dirlo
+            kept = kept if kept in inside else None
+        shown = default or "non dichiarato"
+        out.append({"key": key, "type": p["T"], "options": options, "default": shown,
+                    "default_source": f"docs di Basalt {version() or ''}".strip(), "recommended": value or None, "why": why,
+                    "value": shown if kept == "default" else kept or value or shown, "help": p["Help"]})
+    return out
+
+
+# ---------- avvio ----------
+
+def slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def _typed(row):
+    if row["type"] == "bool":
+        return row["value"] == "on"
+    v = row["value"]
+    return int(v) if re.fullmatch(r"\d+", v) else float(v) if re.fullmatch(r"\d+\.\d+", v) else v
+
+
+def command(model, rows, folder):
+    """Scrive la configurazione e dice come avviare. Cio' che vale il default non si scrive: decide Basalt."""
+    chosen = {r["key"]: _typed(r) for r in rows if r["value"] not in (r["default"], BY_MODEL, "non dichiarato")}
+    config = {"version": 2, "models": [{"model": model["path"], "alias": slug(model["name"]), "gpu": "0", **chosen}], "server": {"host": "127.0.0.1", "port": PORT}}
+    file = Path(folder) / "basalt-run.json"
+    file.write_text(json.dumps(config, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {"argv": [str(ROOT / f"basalt-v{version()}-windows-x64" / "bin" / "basalt.exe"), "serve", "--config", str(file)], "env": None,
+            "lines": [f"modello = {model['path']}"] + [f"{r['key']} = {r['value']}{'' if r['key'] in chosen else ' (default)'}" for r in rows]}
+
+
+# ---------- prova ----------
+
+ALONE = True  # basalt-bench accende un motore suo
+ONE_DRAFTER = {"Qwen3.8-Flash-Next": "MTP", "Qwen3.6-35B-A3B": "MTP", "Mistral-5-Nano": "MTP", "DeepSeek-V4.1-Flash": "DSpark", "Inkling-2-Mini": "DSpark", "ERNIE-5.5-Flash": "DSpark",
+               "Hy4-flash": "DFly2", "Qwen3.8-27B": "DFlash 2", "Muse-Glimmer-1.5-30B": "DFlash 2"}
+# byte di cache per token con int8: li dichiara il motore (kv_room, Basalt 0.10.0). Gli altri modelli restano da misurare
+CACHE = {"Qwen4-35B-A3B": 12058}
+KV_SIZE = {"fp16": 2, "int8": 1, "fp8": 1, "nvfp4": 0.5}
+DENSE_GIB = 6.3  # cio' che resta sulla scheda oltre alla cache, per Qwen4: Basalt stima che parta fino a 858.112 token
+REFERENCES = {"Qwen4-35B-A3B": "ref_qwen4_35b_assistant.safetensors"}
+TESTS = {"tg conv": "Conversazione", "tg struct": "Strutturato", "tg prose": "Prosa", "pp16384": "Lettura"}
+
+
+def _drafters(rows):
+    """(offerti, default, attuale)"""
+    r = {x["key"]: x for x in rows}
+    spec = r.get("spec", {"default": "0", "value": "0"})
+    if spec["default"] in ("0", "1", "non dichiarato"):
+        return ["off"], "off", "off"
+    many = r.get("drafter")
+    default = many["default"] if many else "on"
+    return [*(many["options"] if many else ["on"]), "off"], default, "off" if spec["value"] in ("0", "1") else many["value"] if many else "on"
+
+
+def choices(model, rows, hw, known=None):
+    """Cio' che si puo' provare con questo modello."""
+    mid = model["model_id"]
+    offered, default, current = _drafters(rows)
+    top = next((k.get("maxContext") for k in (installed_models() if known is None else known) if k["id"] == mid), None) or 262144
+    cache = CACHE.get(mid, 0) * KV_SIZE.get(next((r["value"] for r in rows if r["key"] == "kv"), ""), 0)
+    base = next((int(r["default"]) for r in rows if r["key"] == "max-context" and r["default"].isdigit()), None)
+    return {"drafters": [bench.drafter(d, default, current, ONE_DRAFTER.get(mid) if d == "on" else None) for d in offered],
+            "contexts": bench.contexts(top, base, bench.number(rows, "max-context"), lambda n: n * cache / GIB or None, (hw.get("vram_gib") or 99) - DENSE_GIB),
+            "vision": [False, True] if any(r["key"] == "vision" for r in rows) else [False]}
+
+
+def pick(rows, drafter, context, vision):
+    """I parametri di una combinazione. Con il drafter acceso la lunghezza delle bozze resta la tua."""
+    r = {x["key"]: x["value"] for x in rows}
+    return {"max-context": str(context), **({"vision": "dynamic" if vision else "off"} if "vision" in r else {}), **({"drafter": drafter} if "drafter" in r and drafter != "off" else {}),
+            **({"spec": "0"} if drafter == "off" and "spec" in r else {"spec": "default"} if r.get("spec") in ("0", "1") else {})}
+
+
+def read_bench(j):
+    tests = {}
+    for r in j["results"]:
+        if r["test"] in TESTS and (v := r.get("tok_s") or r.get("engine_tok_s")):
+            tests.setdefault(TESTS[r["test"]], []).append(v)
+    got = history.speeds(tests, TESTS.values())
+    return {"read": got.pop("Lettura"), "speeds": got}
+
+
+def read_quality(j):
+    q = j.get("quality") or {}
+    if not q.get("ran"):
+        raise ValueError(q.get("error") or "il controllo di qualità non è partito")
+    return {"top1": round(q["top1_pct"], 1), "ppl": round(q["ppl_ratio"], 3)}
+
+
+def measure(job, model, plan, want, folder, key=""):
+    """Tre giri di velocita' con lo strumento di Basalt; con want["quality"] anche il confronto con il modello originale, se il riferimento e' sul PC."""
+    ref = Path(folder) / "riferimenti" / REFERENCES.get(model["model_id"], "nessuno")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        argv = [str(Path(plan["argv"][0]).with_name("basalt-bench.exe")), "--config", plan["argv"][3], *(["--vision"] if want["vision"] else []),  # dalla configurazione non la prende; qui e' un'opzione del motore, senza valore
+                "-p", "16384", "-t", "conv,struct,prose", "-r", str(history.RUNS), "--seed", "1", "-o", "json", "--logs", tmp, *(["--quality", str(ref), "--smoke"] if want["quality"] and ref.is_file() else [])]
+        code, out, err = runner.run(job, argv)
+    if job.cancelled:
+        return None
+    try:
+        j = json.loads(out.lstrip("\ufeff"))
+    except ValueError:
+        raise ValueError(f"la prova di Basalt si è fermata (codice {code}): {runner.clean(' / '.join((err or out).strip().splitlines()[-3:]))}") from None
+    got = read_bench(j)
+    if "--quality" in argv:
+        try:
+            got["quality"] = read_quality(j)
+        except ValueError as e:  # le velocita' valgono lo stesso
+            job.log(f"Confronto con il modello originale non riuscito: {e}")
+    return got
+
+
+def weights(model):
+    return [Path(model["path"])]
+
+
+# ---------- download, eliminazione, aggiornamento ----------
+
+def base_for(model):
+    """Un aggiornamento va dove sta il file di adesso, un download interrotto riprende dov'era."""
+    return Path(model["path"]).parent if model.get("path") else files.started(_bases(), "", model.get("files"))
+
+
+def folder_for(model, base=None):
+    return Path(base or base_for(model))
+
+
+def download(job, model, base=None):
+    files.get(job, model["repo"], model["files"], folder_for(model, base))
+
+
+def removable(model):
+    return [Path(model["path"])], ""
+
+
+def leftover(model):
+    return [p for d in _bases() for p in files.leftovers(d, model.get("files"))]
+
+
+def _run(job, argv, env=None):
+    code, out, err = runner.run(job, argv, env, 900)
+    return code, (out + err).strip()
+
+
+def update(job, fetch=_get, run=None):
+    """La versione nuova va in una cartella sua e si usa solo se supera i controlli; quella di prima resta sul disco."""
+    rel = json.loads(fetch(RELEASE_URL))
+    new, old = rel["tag_name"].removeprefix("v"), version()
+    if not re.fullmatch(r"[\w.-]+", new):
+        raise ValueError("numero di versione inatteso")
+    name = f"basalt-v{new}-windows-x64"
+    asset = next((a for a in rel["assets"] if a["name"] == name + ".zip"), None)
+    if not asset:
+        raise ValueError(f"la versione {new} non ha un pacchetto per Windows")
+    sha = re.fullmatch(r"sha256:([0-9a-f]{64})", asset.get("digest") or "")
+    if not sha:
+        raise ValueError("GitHub non pubblica lo SHA-256 del pacchetto: non lo installo")
+    run = run or (lambda argv, env: _run(job, argv, env))
+    target, tmp = ROOT / name, ROOT / ".aggiornamento-launcher"
+    mark = tmp / "in-corso"
+    if new != old and mark.is_file() and mark.read_text(encoding="ascii") == name:  # interrotto a meta': la cartella e' nostra
+        shutil.rmtree(target, ignore_errors=True)
+    if target.exists():
+        raise ValueError(f"la cartella {target} esiste già: spostala e riprova")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir()
+    done = False
+    try:
+        if not files.fetch(job, asset["browser_download_url"], asset["size"], sha.group(1), tmp / "pacchetto.part", asset["name"]):
+            return
+        job.update(None, f"Installo Basalt {new}")
+        with zipfile.ZipFile(tmp / "pacchetto.part") as z:
+            z.extractall(tmp / "x")
+        mark.write_text(name, encoding="ascii")
+        (tmp / "x" / name).rename(target)
+        for pattern in ("cublas*.dll", "av*.dll", "sw*.dll"):
+            for dll in (ROOT / f"basalt-v{old}-windows-x64" / "bin").glob(pattern):
+                shutil.copy2(dll, target / "bin")
+        exe = str(target / "bin" / "basalt.exe")
+        configs = [str(c) for c in (ROOT / "basalt_config.json", ROOT / "basalt_config_leggero.json") if c.is_file()]
+        uv = {**os.environ, "UV_PYTHON_INSTALL_DIR": str(ROOT / "uv/python"), "UV_CACHE_DIR": str(ROOT / "uv/cache")}
+        steps = [["uv", "sync", "--frozen", "--quiet", "--project", str(target)], *([exe, "config", "check", c] for c in configs), *([exe, "doctor", "--config", c] for c in configs[:1])]
+        for argv in steps:
+            job.log(" ".join(argv))
+            code, text = run(argv, uv)
+            if job.cancelled:
+                return
+            if code:
+                raise ValueError(f"la versione {new} non supera il controllo «{' '.join(Path(a).name for a in argv[:3])}», resta la {old}: {text[-300:]}")
+        chosen = ROOT / "version.tmp"
+        chosen.write_text(new, encoding="ascii")
+        chosen.replace(ROOT / "version.txt")
+        done = True
+        job.log(f"Basalt aggiornato a {new}. La {old} resta in {ROOT}.")
+    finally:
+        if not done:
+            shutil.rmtree(target, ignore_errors=True)
+        shutil.rmtree(tmp, ignore_errors=True)  # per ultima: dice di chi e' la cartella nuova

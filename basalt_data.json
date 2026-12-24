@@ -1,0 +1,362 @@
+{ "tested": "0.10.0",
+ "models": {
+  "Gemma-4-12B": {
+   "Kv": "fp16, fp8",
+   "Vis": "",
+   "Par": true,
+   "Eff": "none",
+   "Gib": 13.4,
+   "Fit": "gpu",
+   "Spec": ""
+  },
+  "Qwen3.6-35B-A3B": {
+   "Kv": "fp16, int8, nvfp4, k8v5",
+   "Vis": "off, dynamic",
+   "Par": true,
+   "Eff": "none, low, medium, high, max",
+   "Gib": 21.1,
+   "Fit": "gpu",
+   "Spec": "8"
+  },
+  "Inkling-2-Mini": {
+   "Kv": "fp16, fp8, int8, nvfp4",
+   "Vis": "off, dynamic",
+   "Par": true,
+   "Eff": "none, minimal, low, medium, high, xhigh, max",
+   "Gib": 18.3,
+   "Fit": "ram",
+   "Spec": "8"
+  },
+  "Hy4-flash": {
+   "Kv": "fp16, fp8, f32",
+   "Vis": "off, dynamic",
+   "Par": true,
+   "Eff": "none, low, medium, high, max",
+   "Gib": 147.8,
+   "Fit": "ssd",
+   "Spec": "6"
+  },
+  "Muse-Glimmer-1.5-30B": {
+   "Kv": "fp16, int8, fp8, nvfp4",
+   "Vis": "off, dynamic",
+   "Par": true,
+   "Eff": "low, medium, high, xhigh",
+   "Gib": 18,
+   "Fit": "gpu",
+   "Spec": "16"
+  },
+  "ERNIE-5.5-Flash": {
+   "Kv": "fp8, fp16",
+   "Vis": "",
+   "Par": false,
+   "Eff": "none, low, medium, high, max",
+   "Gib": 155.3,
+   "Fit": "ssd",
+   "Spec": "8"
+  },
+  "Gemma-4-31B": {
+   "Kv": "fp16, fp8",
+   "Vis": "off, dynamic",
+   "Par": true,
+   "Eff": "none",
+   "Gib": 24.3,
+   "Fit": "gpu",
+   "Spec": ""
+  },
+  "Qwen3.8-Flash-Next": {
+   "Kv": "fp16, int8, nvfp4, k8v4, k8v5",
+   "Vis": "off, dynamic, cpu, 0",
+   "Par": true,
+   "Eff": "none, low, medium, high, max",
+   "Gib": 65.6,
+   "Fit": "ssd",
+   "Spec": "8"
+  },
+  "Gemma-4-26B-A4B": {
+   "Kv": "fp16, fp8",
+   "Vis": "off, dynamic",
+   "Par": true,
+   "Eff": "none",
+   "Gib": 17.2,
+   "Fit": "ram",
+   "Spec": ""
+  },
+  "Qwen3.8-27B": {
+   "Kv": "fp16, int8, nvfp4, k8v5",
+   "Vis": "off, dynamic",
+   "Par": true,
+   "Eff": "none, low, medium, high, max",
+   "Gib": 19.7,
+   "Fit": "gpu",
+   "Spec": "16"
+  },
+  "GLM-5.3-Flash": {
+   "Fit": "ssd",
+   "NoPack": "nessun pack pubblicato: va convertito dai GGUF di Unsloth",
+   "Par": false,
+   "Kv": "fp16",
+   "Vis": "",
+   "Gib": 0,
+   "Spec": "0",
+   "Eff": ""
+  },
+  "Mistral-5-Nano": {
+   "Fit": "ssd",
+   "Eff": "low, high, max",
+   "Par": false,
+   "Vis": "off, dynamic",
+   "Gib": 55.1,
+   "Spec": "4",
+   "Kv": "fp8, int8"
+  },
+  "Qwen4-35B-A3B": {
+   "Fit": "ssd",
+   "SsdFree": 10.7,
+   "Eff": "none, low, medium, high, max",
+   "Par": true,
+   "Vis": "off, dynamic",
+   "Gib": 32,
+   "Spec": "8",
+   "Kv": "fp16, int8, nvfp4"
+  },
+  "DeepSeek-V4.1-Flash": {
+   "Kv": "fp8, fp16",
+   "Vis": "off, dynamic",
+   "Par": true,
+   "Eff": "none, low, medium, high, max",
+   "Gib": 242.1,
+   "Fit": "ssd",
+   "Spec": "6"
+  }
+ },
+ "recommended": {
+  "Qwen3.8-Flash-Next": {
+   "kv": [
+    "int8",
+    "Metà memoria di fp16: più posto agli esperti sulla scheda."
+   ],
+   "max-context": [
+    "65536",
+    "64K: il resto della scheda resta agli esperti."
+   ],
+   "stall-seconds": [
+    "180",
+    "Gli esperti letti dall'SSD allungano i passi: col default di 60 s Basalt può chiudere il motore a metà lettura (issue #1076)."
+   ]
+  },
+  "Gemma-4-12B": {
+   "max-context": [
+    "",
+    "8192, il default: la scheda è quasi piena."
+   ],
+   "kv": [
+    "fp8",
+    "Al limite della scheda: fp8 dimezza la cache."
+   ]
+  },
+  "Qwen4-35B-A3B": {
+   "drafter": [
+    "",
+    "Il default. Nelle prove con DFlash 2: mtp +6% in prosa ma -4% in conversazione e -6% strutturato."
+   ],
+   "max-context": [
+    "262144",
+    "256K. Con kv int8 Basalt stima che parta fino a 858.112 token. Il contesto non usato non costa; quando si riempie prende il posto di esperti sulla scheda e la scrittura rallenta."
+   ],
+   "kv": [
+    "int8",
+    "Consigliato dai docs: metà memoria di fp16, qualità quasi uguale. Nelle prove nvfp4 va uguale in conversazione e -7% in prosa."
+   ],
+   "resident-budget-gib": [
+    "",
+    "auto: gli esperti stanno tutti tra scheda (10 GB) e RAM (6,8 GB), niente dall'SSD."
+   ],
+   "max-running": [
+    "",
+    "1. Con 2 misurato -1/-2%: alzalo solo se Codex lancia sotto-agenti in parallelo."
+   ],
+   "spec": [
+    "",
+    "8, il default: il più veloce misurato dagli autori."
+   ],
+   "ram-reserve-mib": [
+    "",
+    "2048, il default; 1024 misurato uguale."
+   ],
+   "ple-io": [
+    "",
+    "direct, il default, va bene con un SSD NVMe. ram toglie 10,7 GB di RAM agli esperti: misurato fino a -35%."
+   ]
+  },
+  "Gemma-4-26B-A4B": {
+   "max-context": [
+    "65536",
+    "64K con kv fp16; per andare oltre passa a fp8."
+   ],
+   "kv": [
+    "",
+    "fp16, il default, fino a 64K; oltre fp8 (costo in qualità non misurato)."
+   ]
+  },
+  "Inkling-2-Mini": {
+   "max-context": [
+    "131072",
+    "128K: oltre, la cache sposta esperti nella RAM page-locked, che Windows limita a circa un terzo del totale."
+   ],
+   "kv": [
+    "int8",
+    "Metà memoria di fp16; per contesti molto lunghi fp8."
+   ]
+  },
+  "Muse-Glimmer-1.5-30B": {
+   "max-context": [
+    "32768",
+    "32K: la scheda è quasi piena dei pesi."
+   ],
+   "kv": [
+    "nvfp4",
+    "Serve un pack più piccolo dell'NVFP4 ufficiale (18 GB, non entra): nvfp4 riduce la cache."
+   ]
+  },
+  "Mistral-5-Nano": {
+   "max-context": [
+    "131072",
+    "128K. Provato con Codex: legge e scrive file. Con 32K e 64K Basalt 0.10.0 ferma le domande oltre circa 6.000 token, un difetto già corretto dall'autore (issue #3616)."
+   ],
+   "resident-budget-gib": [
+    "6",
+    "Con 32 GB di RAM, auto o 9 GiB la esauriscono mentre legge la domanda e Basalt ferma la richiesta. Con 6 restano liberi circa 3 GiB, alla stessa velocità (16-20 token al secondo)."
+   ],
+   "stall-seconds": [
+    "180",
+    "Gli esperti letti dall'SSD allungano i passi: col default di 60 s Basalt può chiudere il motore a metà lettura (issue #1076)."
+   ]
+  }
+ },
+ "params": [
+  {
+   "T": "num",
+   "K": "max-context",
+   "Help": "Contesto massimo in token. La cache cresce con la conversazione, non con il valore impostato."
+  },
+  {
+   "T": "list",
+   "K": "kv",
+   "OptFrom": "Kv",
+   "Help": "Formato della cache del contesto. fp16 esatto; int8 metà memoria quasi senza perdita; nvfp4 un quarto, perde un po'; fp8 per DeepSeek, ERNIE, Gemma e Mistral; k8v4 e k8v5 sperimentali."
+  },
+  {
+   "T": "num",
+   "K": "spec",
+   "Help": "Bozze: un modello piccolo propone fino a N token e quello grande li verifica in un colpo. L'output non cambia. 0 o 1 = spento."
+  },
+  {
+   "Base": "dmtp",
+   "Opt": "dmtp, dflash2, mtp",
+   "T": "list",
+   "K": "drafter",
+   "Only": [
+    "Qwen4-35B-A3B"
+   ],
+   "Help": "Chi propone le bozze. dmtp: l'MTP fa il primo token e un blocco DFlash 2 gli altri; mtp e dflash2 da soli. Si vedono solo quelli dentro il file."
+  },
+  {
+   "Help": "Richieste che girano insieme. Ogni posto in più riserva memoria all'avvio.",
+   "T": "num",
+   "K": "max-running",
+   "Base": "1",
+   "Need": "Par"
+  },
+  {
+   "Help": "Immagini in ingresso. dynamic carica il codificatore solo quando serve; cpu è lento; un numero usa una scheda dedicata.",
+   "OptFrom": "Vis",
+   "Base": "off",
+   "T": "list",
+   "K": "vision",
+   "Need": "Vis"
+  },
+  {
+   "Help": "Con vision dynamic: un'immagine già vista non viene codificata di nuovo.",
+   "T": "bool",
+   "K": "media-cache",
+   "Base": "spento",
+   "Need": "Vis"
+  },
+  {
+   "Help": "Quanto ragiona quando la richiesta non lo dice.",
+   "OptFrom": "Eff",
+   "Base": "del modello",
+   "T": "list",
+   "K": "reasoning-effort",
+   "Need": "Eff"
+  },
+  {
+   "Base": "direct",
+   "Opt": "direct, ram",
+   "T": "list",
+   "K": "ple-io",
+   "Only": [
+    "Qwen4-35B-A3B",
+    "DeepSeek-V4.1-Flash",
+    "Hy4-flash"
+   ],
+   "Help": "Tabella n-gram: direct la legge dall'SSD a righe da 4 KiB e non usa RAM; ram la blocca tutta in RAM. Un disco meccanico vuole ram."
+  },
+  {
+   "Only": [
+    "Qwen3.8-Flash-Next",
+    "Qwen4-35B-A3B",
+    "Qwen3.8-27B"
+   ],
+   "T": "num",
+   "K": "kv-resident",
+   "Help": "Celle di contesto tenute sulla scheda, il resto in RAM (minimo 20480). Serve solo a contesti che sulla scheda non entrano, e rallenta.",
+   "Base": "0 = tutto sulla scheda"
+  },
+  {
+   "Help": "Se durante una richiesta il motore resta fermo così a lungo, Basalt lo riavvia. 0 = mai.",
+   "T": "num",
+   "K": "stall-seconds",
+   "Base": "60",
+   "Fit": [
+    "ssd"
+   ]
+  },
+  {
+   "T": "num",
+   "K": "vram-reserve-mib",
+   "Help": "Memoria della scheda lasciata libera per grafi e scratch (Qwen4 700 MiB su Windows, Gemma, Inkling e Muse 1024).",
+   "Base": "del modello"
+  },
+  {
+   "T": "num",
+   "K": "ram-reserve-mib",
+   "Help": "RAM lasciata a Windows e agli altri programmi.",
+   "Base": "2048"
+  },
+  {
+   "Help": "Massimo di esperti tenuti in RAM, i più usati prima.",
+   "T": "num",
+   "K": "resident-budget-gib",
+   "Base": "auto",
+   "Fit": [
+    "ram",
+    "ssd"
+   ]
+  },
+  {
+   "T": "num",
+   "K": "prompt-cache",
+   "Help": "Punti di ripresa per conversazione: evitano di rileggere il prompt. 0 = lo rilegge sempre.",
+   "Base": "6"
+  }
+ ],
+ "why_vision": "Il codificatore resta in RAM (0,86 GB) e usa la scheda solo mentre legge. Nelle prove con Qwen4 il testo resta uguale e la conversazione perde circa l'8% di velocità.",
+ "leggero": {
+  "max-context": "131072",
+  "max-running": "1",
+  "resident-budget-gib": "2",
+  "ram-reserve-mib": "1024",
+  "prompt-cache": "2"
+ }
+}

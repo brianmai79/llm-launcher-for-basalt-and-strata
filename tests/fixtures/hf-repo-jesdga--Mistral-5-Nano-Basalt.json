@@ -1,0 +1,15 @@
+{
+    "id":  "jesdga/Mistral-5-Nano-Basalt",
+    "author":  "jesdga",
+    "createdAt":  "2026-12-17T20:48:06.000Z",
+    "lastModified":  "2026-12-19T11:58:34.000Z",
+    "siblings":  [
+                     {
+                         "rfilename":  "Mistral-5-Nano-Preview-MXFP4.basalt",
+                         "size":  59214119810,
+                         "lfs":  {
+                                     "sha256":  "a4112e8130f4ac34979a4e3b41ef93327786e5cb85a8ccc64d8a25a653fcc200"
+                                 }
+                     }
+                 ]
+}

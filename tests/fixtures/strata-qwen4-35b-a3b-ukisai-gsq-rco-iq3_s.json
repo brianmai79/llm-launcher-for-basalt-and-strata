@@ -1,0 +1,40 @@
+{
+    "args":  [
+                 "--pack",
+                 "C:\\Users\\utente\\Documents\\Strata\\packs\\qwen4-35b-a3b-ukisai-gsq-rco-iq3_s",
+                 "--native",
+                 "C:\\Users\\utente\\Documents\\Strata\\models\\qwen4-35b-a3b\\trunk40-UkisAI-GSQ-RCO-IQ3_S.gguf",
+                 "--native-dense-gguf",
+                 "C:\\Users\\utente\\Documents\\Strata\\models\\qwen4-35b-a3b\\trunk40-UkisAI-GSQ-RCO-IQ3_S.gguf",
+                 "--ple-gguf",
+                 "C:\\Users\\utente\\Documents\\Strata\\models\\qwen4-35b-a3b\\Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf",
+                 "--expert-profile",
+                 "C:\\Users\\utente\\Documents\\Strata\\models\\qwen4-35b-a3b\\expert-profile-40x256.bin",
+                 "--expert-cache",
+                 "auto",
+                 "--prefill",
+                 "4096",
+                 "--kv",
+                 "q4_0",
+                 "--vision",
+                 "--spec",
+                 "2",
+                 "--max-context",
+                 "262144",
+                 "--kv-resident",
+                 "32768",
+                 "--vram-reserve-mib",
+                 "512"
+             ],
+    "user_args":  [
+                      "--vram-reserve-mib",
+                      "512"
+                  ],
+    "model_name":  "qwen4-35b-a3b-ukisai-gsq-rco-iq3_s",
+    "arch":  "qwen4exp_q4_lite",
+    "port":  47831,
+    "drafting":  "off",
+    "effort":  "high",
+    "ui_context_chosen":  true,
+    "ui_vision_enabled":  true
+}

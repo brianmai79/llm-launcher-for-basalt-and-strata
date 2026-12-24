@@ -1,0 +1,95 @@
+# Guida per l'uso
+
+[English](guide.md) | Italiano
+
+I link alla pagina funzionano sul PC dove il launcher è acceso, se usa la porta 47900.
+
+| Vista | A cosa serve | Basalt | Strata |
+|---|---|---|---|
+| Cruscotto | Scegliere un modello e avviarlo | [apri](http://127.0.0.1:47900/#basalt//cruscotto) | [apri](http://127.0.0.1:47900/#strata//cruscotto) |
+| Mappa | Vedere quanta memoria occupa ogni modello | [apri](http://127.0.0.1:47900/#basalt//mappa) | [apri](http://127.0.0.1:47900/#strata//mappa) |
+| Banco prova | Misurare velocità e risposte giuste | [apri](http://127.0.0.1:47900/#basalt//banco) | [apri](http://127.0.0.1:47900/#strata//banco) |
+
+Il [Cruscotto senza altre indicazioni](http://127.0.0.1:47900/) si apre sul modello acceso. Per installare il launcher, parti dal [README](../README.it.md).
+
+In alto trovi la memoria usata e libera di scheda video e RAM, «Aggiorna», che rilegge i file sul PC senza usare Internet, e il selettore Ita / Eng.
+
+## Avviare un modello
+
+Nel [Cruscotto](http://127.0.0.1:47900/) la colonna a sinistra ha tre passi:
+
+1. Motore: Basalt o Strata.
+2. Modello: prima quelli sul PC, poi quelli che entrano, quelli lenti e quelli che non entrano.
+3. Harness, cioè il programma che userà il modello: Codex Desktop o Codex nel terminale.
+
+Quando si può partire, «Avvia» lampeggia in verde. Sotto al tasto c'è l'elenco di quello che farà: spegnere il motore acceso, caricare il modello, allineare `config.toml`, aprire l'harness. I passi già fatti non compaiono. Se deve interrompere un motore o chiudere Codex Desktop, il launcher chiede conferma. Le sessioni di Codex nel terminale non le chiude mai.
+
+Durante il caricamento la linea a sinistra diventa verde un passo alla volta. Alla fine il tasto resta verde e dice «Avviato».
+
+Per liberare la memoria usa «Spegni». Chiudere la finestra del launcher non spegne il motore.
+
+## Cambiare i parametri
+
+I parametri del motore sono a destra nel Cruscotto. Nel Banco prova si aprono con «Parametri del motore». Un valore viola è il default, uno bianco è stato cambiato; un clic sul nome mostra la spiegazione.
+
+«Usa i default» riporta tutto ai valori del motore. Con Basalt c'è anche «Usa i consigliati», con valori scelti per un PC con scheda da 16 GB e 32 GB di RAM; con Strata, «Usa il mio profilo» riprende quelli di Strata Desktop.
+
+Le modifiche valgono dal prossimo avvio. Se il modello è acceso, la pagina scrive «Parametri cambiati» e «Avvia» lo ricarica.
+
+## Controllare Codex
+
+Il riquadro «File di configurazione» mostra il percorso di `config.toml` e il modello che indica. «Mostra il file» lo apre nella pagina, con `***` al posto dei valori che possono contenere una chiave. «Allinea Codex» riscrive solo le righe che servono al modello acceso.
+
+Codex legge il file quando parte. Se la pagina dice «Da riaprire», sta ancora usando il modello di prima.
+
+## Scaricare ed eliminare
+
+Scegli un modello che non è sul PC e premi «Scarica». La finestra che si apre mostra i dischi con lo spazio libero prima e dopo, e ti lascia cambiare cartella. Per Strata controlla anche il formato del file, e rifiuta quelli che il motore non può caricare.
+
+Il download parte solo se dopo restano almeno 5 GiB liberi. Se lo interrompi, riprende da dove era arrivato. Alla fine il launcher verifica che il file sia integro. Strata può preparare anche una copia del modello, che sta sempre su C:.
+
+Se nei repository del motore o del modello c'è una segnalazione aperta che dice che non si carica, compare un avviso prima di scaricare o avviare.
+
+«Elimina dal PC» cancella i file per sempre. Prima elenca i file e lo spazio che si libera, e chiede conferma.
+
+## Misurare un modello
+
+Premi «Prova…» nel Cruscotto o nel Banco prova, poi scegli i drafter, i contesti e la visione. Il drafter propone parole in anticipo e il modello le conferma: cambia la velocità, non le risposte. Prima di partire vedi il numero di combinazioni e il tempo stimato.
+
+Ogni combinazione fa 3 giri di velocità. La prova completa aggiunge 12 domande a risposta nota; «Solo confronto tra modelli» misura soltanto la velocità su tre testi uguali per tutti. Se annulli, le combinazioni finite restano salvate. La prova spegne il motore acceso, dopo una conferma, e alla fine lo lascia spento.
+
+### Leggere i risultati
+
+Nel Cruscotto la barra delle risposte giuste ha tre colori:
+
+| Risposte giuste su 12 | Colore | Giudizio |
+|---|---|---|
+| 11 o 12 | verde | Affidabile |
+| da 8 a 10 | arancione | Qualche errore |
+| 7 o meno | rosso | Sbaglia troppo |
+
+Con 12 domande, una in più o in meno può essere un caso.
+
+Nel Banco prova, «Risposte giuste e velocità» mette tutti i modelli provati in un grafico. La zona giusta parte da 10 risposte su 12 e 100 token al secondo. Il colore del bordo indica il motore, il riempimento il modello e la forma il drafter. «Prove nel tempo» mostra le stesse prove in ordine di data; con le caselle a sinistra scegli quali motori e modelli vedere.
+
+La tabella delle combinazioni dice quale conviene. «Usa questa combinazione» la salva per il prossimo avvio. Se i giri di due drafter si sovrappongono, il launcher non consiglia niente.
+
+In fondo alla vista, «Misura il disco» legge la velocità dell'SSD dove sta il modello.
+
+## Novità e aggiornamenti
+
+Il launcher controlla ogni settimana i modelli pubblicati dagli autori dei motori e dai profili che segui, i cataloghi e le versioni di Basalt e Strata e le segnalazioni aperte nei loro repository e in quelli dei modelli. La frequenza si cambia in fondo alla pagina con «Controlla da solo»; «Cerca novità» fa partire il controllo subito. «Cosa è cambiato» elenca le differenze trovate.
+
+Per vedere anche i modelli dei profili che segui e dei tuoi «mi piace», scrivi il tuo nome utente in «Utente Hugging Face», accanto a quella voce. Il launcher legge solo il tuo profilo pubblico e non chiede password né chiavi. Se lo lasci vuoto, vedi i modelli degli autori dei motori.
+
+Niente si scarica o si aggiorna da solo. Quando esce una versione nuova di un motore compare un avviso giallo con «Aggiorna», che chiede conferma. Anche il tasto Basalt o Strata lo segnala, e diventa verde quando l'aggiornamento è finito. La versione nuova di Basalt si usa solo se supera i controlli, e la vecchia resta sul disco.
+
+## Se qualcosa non va
+
+| Cosa vedi | Cosa fare |
+|---|---|
+| I link di questa guida non si aprono | Accendi il launcher. Se la porta 47900 era occupata, usa l'indirizzo della sua finestra. |
+| Codex usa un altro modello | Premi «Allinea Codex», poi chiudi e riapri Codex. |
+| «Avvia» è spento | Il motivo è scritto sotto: modello da scaricare, troppo grande per il PC o motore da aggiornare. |
+| Il modello non si carica | Apri «Dettagli» nel riquadro del lavoro. Il registro completo è in `data\basalt.log` o `data\strata.log`. |
+| Nessun modello Basalt in elenco | Controlla «Cartella di Basalt» in fondo alla pagina. |

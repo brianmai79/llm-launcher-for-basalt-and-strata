@@ -1,0 +1,106 @@
+{
+    "id":  "Yanyun233/Qwen4-35B-A3B-Pi-Agent-v5-Mixed-GGUF",
+    "author":  "Yanyun233",
+    "createdAt":  "2026-12-11T04:59:54.000Z",
+    "lastModified":  "2026-12-22T11:52:27.000Z",
+    "siblings":  [
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-v5-Standard-Mixed-IQ3_S.gguf",
+                         "size":  16735607328,
+                         "lfs":  {
+                                     "sha256":  "e75af7699a5829fa1c7e93ddaa4d15c4b499ab64dd2f70d79f0cca84a8e2accb"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-v5-Standard-Mixed-IQ4_XS.gguf",
+                         "size":  18526042656,
+                         "lfs":  {
+                                     "sha256":  "86e9d7798752c6078147794271b73955199c99d0b904b917a9b508761f611556"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-v5-Standard-Mixed-Q4_K_L.gguf",
+                         "size":  21860514336,
+                         "lfs":  {
+                                     "sha256":  "4868a6b0ca7ac7d24ac6b4fa58ee099eb046cad48309763158eba6ddb46afb8e"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-v5-Standard-Mixed-Q4_K_M.gguf",
+                         "size":  19562020576,
+                         "lfs":  {
+                                     "sha256":  "c1b9b570038624d445773ca8e732d9f77cabd4e5fb20dc9052d8722e417f3668"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-v5-Standard-Mixed-Q6_K.gguf",
+                         "size":  28083157536,
+                         "lfs":  {
+                                     "sha256":  "0d8de7cf5360465e9c02d7fb7f9124b0d07bca7c1852c9d0ae5171386b828689"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-v5-Uncensored-Mixed-IQ3_S.gguf",
+                         "size":  16735607328,
+                         "lfs":  {
+                                     "sha256":  "16f745b4840da7e9aee79e9a5e21984b4ca7eda47cc672f2cd8c32b846608600"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-v5-Uncensored-Mixed-IQ4_XS.gguf",
+                         "size":  18526042656,
+                         "lfs":  {
+                                     "sha256":  "021fb9bb62abe78eb4c3302c035cf356089f7fdd7137b44b9a05be70ca7ced0a"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-v5-Uncensored-Mixed-Q4_K_L.gguf",
+                         "size":  21860514336,
+                         "lfs":  {
+                                     "sha256":  "797fa962424c52a3cc983d6233ddbaff7fc16c45deade6241bbd21626ff17584"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-v5-Uncensored-Mixed-Q4_K_M.gguf",
+                         "size":  19562020576,
+                         "lfs":  {
+                                     "sha256":  "3499442680aa783b5764dfbdb6c383b274576a488d46a08dc5bede4fd827a45b"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-v5-Uncensored-Mixed-Q6_K.gguf",
+                         "size":  28083157536,
+                         "lfs":  {
+                                     "sha256":  "dc632ed64a7eec710c96523c61d26a6f39f488161be170eba3d48cc5d0597421"
+                                 }
+                     },
+                     {
+                         "rfilename":  "imatrix/v4_golden_1080c.imatrix.gguf",
+                         "size":  389436544,
+                         "lfs":  {
+                                     "sha256":  "133ecbaa000158e6dbe6bc6507b74b61002099aad3a911970747791624e3257c"
+                                 }
+                     },
+                     {
+                         "rfilename":  "imatrix/v4_golden_final.imatrix.gguf",
+                         "size":  389436544,
+                         "lfs":  {
+                                     "sha256":  "133ecbaa000158e6dbe6bc6507b74b61002099aad3a911970747791624e3257c"
+                                 }
+                     },
+                     {
+                         "rfilename":  "imatrix/v5_golden_10240.imatrix.gguf",
+                         "size":  389231776,
+                         "lfs":  {
+                                     "sha256":  "a3aa3f2355ee3afc6498685259f0dc655df63a007203f52c0882cb516720b051"
+                                 }
+                     },
+                     {
+                         "rfilename":  "mmproj-Qwen4-35B-A3B-v5-BF16.gguf",
+                         "size":  902822528,
+                         "lfs":  {
+                                     "sha256":  "bb5cba2aa1652906d6be343d6f81848257aa310e265160ee47f5aac050e64e6f"
+                                 }
+                     }
+                 ]
+}

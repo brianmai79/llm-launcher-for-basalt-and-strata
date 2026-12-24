@@ -1,0 +1,104 @@
+# LLM Launcher for Basalt and Strata
+
+[English](README.md) | Italiano
+
+Launcher locale per Windows che sceglie, scarica, avvia e misura i modelli dei motori [Basalt](https://github.com/jesdga95/basalt) e [Strata](https://github.com/niko1221/strata). Prima di scaricare un modello dice se entra nella scheda video e nella RAM del PC. Quando lo avvia, allinea il `config.toml` di Codex e apre Codex.
+
+- [Guida per l'uso](docs/guida.md)
+- [Apri il Cruscotto](http://127.0.0.1:47900/) (funziona solo sul PC dove il launcher è acceso)
+
+## Cosa fa
+
+I numeri nelle schermate sono inventati: servono a mostrare la pagina e non sono misure.
+
+### Avviare un modello e aprire Codex
+
+Nel Cruscotto scegli motore, modello e harness, che per ora è Codex. «Avvia» carica il modello, lo scrive in `config.toml` e apre Codex; ogni passo diventa verde quando è finito. Se è acceso un altro motore, il launcher chiede prima di spegnerlo.
+
+Nella stessa pagina ci sono i parametri del motore: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione.
+
+![Cruscotto con i tre passi a sinistra, la memoria usata dal modello al centro e i parametri del motore a destra](docs/img/it/dashboard.png)
+
+### Vedere cosa entra in memoria
+
+La Mappa elenca i modelli del motore scelto con la memoria della scheda video, la RAM e l'SSD che richiedono, e separa quelli che entrano da quelli lenti e da quelli che non girano. Per i modelli mai avviati sono stime.
+
+![Mappa dei modelli, con una barra per ognuno divisa tra scheda video, RAM e SSD](docs/img/it/map.png)
+
+### Scaricare i modelli
+
+Prima di scaricare vedi lo spazio libero su ogni disco, adesso e dopo, e puoi cambiare cartella. Un download interrotto riprende da dove era arrivato, e alla fine il launcher controlla il file. Per Strata controlla prima anche il formato, così non scarichi un file che il motore rifiuterebbe.
+
+Se una segnalazione aperta su GitHub o Hugging Face dice che un modello non si carica, un avviso compare prima di scaricarlo o avviarlo.
+
+![Finestra di download con la cartella e lo spazio libero su due dischi prima e dopo](docs/img/it/download.png)
+
+### Provare velocità e risposte
+
+Scegli quali drafter, contesti e impostazioni della visione confrontare. Ogni combinazione fa tre giri di velocità, e la prova completa aggiunge 12 domande a risposta nota. Alla fine il launcher dice quale combinazione conviene, e puoi salvarla per il prossimo avvio.
+
+![Finestra della prova con la scelta di drafter, contesti e visione e il tempo stimato](docs/img/it/run-test.png)
+
+### Confrontare modelli e motori
+
+Il Banco prova mette risposte giuste e velocità in un solo grafico, per tutti e due i motori. La zona verde parte da 10 risposte giuste su 12 e 100 token al secondo.
+
+![Grafico delle risposte giuste rispetto ai token al secondo, con la zona giusta in verde](docs/img/it/answers.png)
+
+Un secondo grafico mostra le prove in ordine di data, e si può filtrare per motore e modello.
+
+![Grafico delle prove nel tempo, con le caselle per motori e modelli](docs/img/it/over-time.png)
+
+### Seguire le novità
+
+Una volta alla settimana, o con la frequenza che scegli, il launcher cerca modelli nuovi, versioni nuove di Basalt e Strata e segnalazioni aperte. Non scarica e non installa niente da solo. Quando un motore ha un aggiornamento, il suo tasto lo segnala e l'installazione parte solo dopo la tua conferma.
+
+La pagina è in italiano e in inglese.
+
+## Cosa serve
+
+- Windows 11 e una scheda NVIDIA con i suoi driver: il launcher legge la memoria video con `nvidia-smi`.
+- Python 3.15. Non ci sono pacchetti da installare.
+- Basalt, Strata o entrambi. Basalt si cerca in `D:\Basalt` e la cartella si cambia dalla pagina. Strata si trova da solo nella cartella della sua installazione.
+- `uv`, solo per aggiornare Basalt dal launcher.
+- Codex Desktop o Codex nel terminale, se vuoi usare il modello da lì. Senza Codex il launcher accende comunque il motore.
+
+La finestra si apre in Edge. Se Edge manca, si apre il browser predefinito.
+
+## Avvio
+
+Scarica la versione 1.7:
+
+```powershell
+git clone --branch v1.7 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+```
+
+Dalla cartella del repository, accendi il launcher:
+
+```powershell
+py -3.15 launcher.py
+```
+
+Il launcher usa la porta 47900 o, se è occupata, la prima libera fino a 47910. Chiusa la finestra, si spegne da solo dopo circa 3 minuti. I motori accesi restano accesi.
+
+I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face dei loro autori. Per aggiungere i profili che segui e i tuoi «mi piace», scrivi il tuo nome utente di Hugging Face in fondo alla pagina.
+
+## Dati e sicurezza
+
+Il server ascolta solo su `127.0.0.1` e ogni azione richiede un codice casuale creato all'avvio.
+
+Impostazioni, storico delle prove e log stanno nella cartella `data`, esclusa da Git. La chiave API di Strata, se la imposti dal launcher, è cifrata da Windows e si legge solo con il tuo utente su questo PC. Per passarla a Codex, il launcher la scrive anche in `.codex\.env`, dove è in chiaro.
+
+Accanto a `config.toml` e a `.env` il launcher tiene una copia con le impostazioni che avevi prima di usarlo: il nome finisce in `.backup-engine-launcher`. I profili di Strata si leggono soltanto: il motore parte da una copia.
+
+## Codice e test
+
+`launcher.py` contiene il server e le azioni della pagina. `basalt.py` e `strata.py` descrivono i due motori, `codex.py` scrive la configurazione di Codex e `harness.py` lo apre e lo chiude. La pagina è in `web`, in HTML, CSS e JavaScript senza framework.
+
+Questo comando esegue tutti i test, che usano motori finti e cartelle temporanee:
+
+```powershell
+py -3.15 -m unittest
+```
+
+I test della pagina richiedono Node; senza, vengono saltati.

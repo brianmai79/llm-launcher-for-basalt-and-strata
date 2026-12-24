@@ -1,0 +1,36 @@
+{
+    "id":  "strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata",
+    "author":  "strata-engine",
+    "createdAt":  "2026-12-18T16:57:48.000Z",
+    "lastModified":  "2026-12-19T14:40:41.000Z",
+    "siblings":  [
+                     {
+                         "rfilename":  "NemoChonk-Nano-95B-A7B-Compact.strata",
+                         "size":  38153666560,
+                         "lfs":  {
+                                     "sha256":  "27d479070590101277acbeed0efdc0c525b0ee06bbc5b14d464e208560a60812"
+                                 }
+                     },
+                     {
+                         "rfilename":  "NemoChonk-Nano-95B-A7B-DMTP5.strata",
+                         "size":  1075544064,
+                         "lfs":  {
+                                     "sha256":  "af6e03223b72cf7533fee38bd378751f35c94bb081b6051ea75d68ab227aa86a"
+                                 }
+                     },
+                     {
+                         "rfilename":  "NemoChonk-Nano-95B-A7B-Ultra.strata",
+                         "size":  50699124736,
+                         "lfs":  {
+                                     "sha256":  "ee07f145f15acf958082bae3028c328d13b88d1acc2140597dc1cffc2c84eb1c"
+                                 }
+                     },
+                     {
+                         "rfilename":  "NemoChonk-Nano-95B-A7B-Vision.strata",
+                         "size":  1742110720,
+                         "lfs":  {
+                                     "sha256":  "61441ddcea8bba6e78495407f3e85ce6b2d04b9c15a16012b664d32c4b7259bf"
+                                 }
+                     }
+                 ]
+}

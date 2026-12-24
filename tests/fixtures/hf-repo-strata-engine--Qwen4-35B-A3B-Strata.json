@@ -1,0 +1,78 @@
+{
+    "id":  "strata-engine/Qwen4-35B-A3B-Strata",
+    "author":  "strata-engine",
+    "createdAt":  "2026-12-04T05:44:10.000Z",
+    "lastModified":  "2026-12-10T09:05:17.000Z",
+    "siblings":  [
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-Balanced-v3.strata",
+                         "size":  24869666816,
+                         "lfs":  {
+                                     "sha256":  "ee776ee9d5603d0c61d8242e536235c908ba99a582a9f1a7527a0044216a8044"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-Balanced.strata",
+                         "size":  22636199936,
+                         "lfs":  {
+                                     "sha256":  "8f2ee55fe78b42653909e2d21caa8a120e7e9cf055b4af30506b2beca1340be7"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-Compact-v3.strata",
+                         "size":  15262613504,
+                         "lfs":  {
+                                     "sha256":  "8719b8a8062958b26345759020c6f72317ef1a1acd83df2387ca032cf226cbf7"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-Compact.strata",
+                         "size":  11489329152,
+                         "lfs":  {
+                                     "sha256":  "57bd0ebba1813cbbc0677803fe63ea35a09bb6131273da765a8a2dde979a4829"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata",
+                         "size":  375226368,
+                         "lfs":  {
+                                     "sha256":  "33251c4b0d37c7f1daae070c85d27636310a097a7353f5595f6e9114a4632248"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-MTP.strata",
+                         "size":  375226368,
+                         "lfs":  {
+                                     "sha256":  "a88c15d27b271bb379ff03755c49bea761d5c17ec55ddb0b3ef36e1a3eebcbc2"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-PLE-Q4.gguf",
+                         "size":  11520226288,
+                         "lfs":  {
+                                     "sha256":  "2d98fe1c307fa80497dfc5e10ac47afddee0154a210f420431fe51831cda2c60"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-PLE-Q8_0.gguf",
+                         "size":  21760423792,
+                         "lfs":  {
+                                     "sha256":  "d40e5a44c5859d1a9c215c219feb1108d212898f8f3b74565703e3147d7bbf56"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-Ultra.strata",
+                         "size":  28078309376,
+                         "lfs":  {
+                                     "sha256":  "63c6473c4e561457590e9b209ad6b0366011a60fdec12f6d74781e2bb2205438"
+                                 }
+                     },
+                     {
+                         "rfilename":  "Qwen4-35B-A3B-Vision.strata",
+                         "size":  893190144,
+                         "lfs":  {
+                                     "sha256":  "950cf1924f70cc7022d77a8608e2530441c877c4668095571392ded39f2005b0"
+                                 }
+                     }
+                 ]
+}
