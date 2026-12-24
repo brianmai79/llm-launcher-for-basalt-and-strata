@@ -12,7 +12,7 @@ The page links work on the PC where the launcher is running, if it is using port
 
 The [plain Dashboard link](http://127.0.0.1:47900/) opens on the running model. To install the launcher, start from the [README](../README.md).
 
-At the top you can see how much graphics card memory and RAM is used and free. "Refresh" rereads the files on the PC without using the Internet, and Ita / Eng switches the language.
+At the top you can see how much graphics card memory and RAM is used and free. "Refresh" rereads the files on the PC without using the Internet, and Ita / Eng switches the language. The number next to the title is the launcher's version: click it to read what's new.
 
 ## Start a model
 
@@ -86,11 +86,17 @@ At the bottom of the view, "Measure the drive" reads the speed of the SSD the mo
 
 ## News and updates
 
-Every week the launcher checks the models published by the engine authors and by the profiles you follow, the Basalt and Strata catalogues and versions, and the open issues in the engine and model repositories. You can change how often with "Check automatically" at the bottom of the page, or run it now with "Check for updates". "What changed" lists the differences.
+Every week the launcher checks the models published by the engine authors and by the profiles you follow, the Basalt and Strata catalogues and versions, new versions of the launcher, and the open issues in the engine and model repositories. You can change how often with "Check automatically" at the bottom of the page, or run it now with "Check for updates". "What changed" lists the differences.
 
 If you already follow profiles on Hugging Face, you don't have to add them one by one. To see their models and your likes, write your Hugging Face user name in "Hugging Face user", next to that setting. The launcher only reads your public profile and needs no password or key. If you leave it empty, you see the models of the engine authors and of the profiles you added yourself.
 
 The launcher never downloads or updates anything by itself. When a new engine version is out, a yellow notice appears with an "Update" button that asks you to confirm. The Basalt or Strata button is marked too, and turns green once the update is done. A new version of Basalt is only used if it passes the checks, and the old one stays on the drive.
+
+### Update the launcher
+
+When a new version of the launcher is out, a yellow notice appears. "What's new" shows the changes, including those of any versions you skipped. "Update the launcher" starts right away: it downloads the new version, closes the launcher and reopens it in the same window. Running engines stay on, and the notes appear once after it reopens.
+
+The button is off during a download or a test. If the launcher folder came from neither the installer nor Git, you get a link to the download page instead.
 
 ## Troubleshooting
 

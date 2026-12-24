@@ -122,6 +122,7 @@ def _hash(job, path, digest, text):
 def fetch(job, url, size, sha256, part, name, before=0, total=None):
     """Un file fino a `part`, ripreso da dove era. False se annullato; ValueError se il contenuto non e' quello dichiarato."""
     total = total or size
+    show, unit = (num, "GiB") if total >= 1 << 30 else (lambda b: f"{b / 1e6:.1f}".replace(".", ","), "MB")
     digest, tries = hashlib.sha256(), 0
     if _size(part) > size:
         part.unlink()
@@ -141,7 +142,7 @@ def fetch(job, url, size, sha256, part, name, before=0, total=None):
                     if (now := time.monotonic()) - shown > 0.3:
                         shown = now
                         speed = (have - start) / max(now - clock, 0.1) / 1e6
-                        job.update(100 * (before + have) / total, f"Scarico {name}: {num(before + have)} di {num(total)} GiB, {speed:.0f} MB/s")
+                        job.update(100 * (before + have) / total, f"Scarico {name}: {show(before + have)} di {show(total)} {unit}, {speed:.0f} MB/s")
         except urllib.error.HTTPError as e:
             e.close()
             if e.code in (401, 403):

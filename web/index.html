@@ -10,7 +10,7 @@
 </head>
 <body>
 <header>
-  <h1>LLM Launcher for Basalt and Strata</h1>
+  <div class="name"><h1>LLM Launcher for Basalt and Strata</h1><button id="ver" title="Versione del launcher: leggi le novità" translate="no" hidden></button></div>
   <div id="hw"></div>
   <button class="btn" id="refresh" title="Rilegge i file sul PC, i profili e i motori, senza usare Internet"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4M13.5 1.8v3h-3"/></svg>Aggiorna</button>
   <div class="seg" role="group" aria-label="Lingua"><button data-lang="it" lang="it" title="Italiano">Ita</button><button data-lang="en" lang="en" title="English">Eng</button></div>
@@ -33,6 +33,7 @@
 <dialog id="place" class="wide" aria-labelledby="place-title"></dialog>
 <dialog id="tune" class="wide" aria-labelledby="tune-title"></dialog>
 <dialog id="trial" class="wide" aria-labelledby="trial-title"></dialog>
+<dialog id="news" aria-labelledby="news-title"></dialog>
 <script src="en.js"></script>
 <script src="lingua.js"></script>
 <script src="app.js"></script>
@@ -41,5 +42,6 @@
 <script src="grafici.js"></script>
 <script src="place.js"></script>
 <script src="prova.js"></script>
+<script src="versione.js"></script>
 </body>
 </html>

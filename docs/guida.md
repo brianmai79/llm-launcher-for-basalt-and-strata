@@ -12,7 +12,7 @@ I link alla pagina funzionano sul PC dove il launcher è acceso, se usa la porta
 
 Il [Cruscotto senza altre indicazioni](http://127.0.0.1:47900/) si apre sul modello acceso. Per installare il launcher, parti dal [README](../README.it.md).
 
-In alto trovi la memoria usata e libera di scheda video e RAM, «Aggiorna», che rilegge i file sul PC senza usare Internet, e il selettore Ita / Eng.
+In alto trovi la memoria usata e libera di scheda video e RAM, «Aggiorna», che rilegge i file sul PC senza usare Internet, e il selettore Ita / Eng. Il numero accanto al titolo è la versione del launcher: un clic apre le novità.
 
 ## Avviare un modello
 
@@ -86,11 +86,17 @@ In fondo alla vista, «Misura il disco» legge la velocità dell'SSD dove sta il
 
 ## Novità e aggiornamenti
 
-Il launcher controlla ogni settimana i modelli pubblicati dagli autori dei motori e dai profili che segui, i cataloghi e le versioni di Basalt e Strata e le segnalazioni aperte nei loro repository e in quelli dei modelli. La frequenza si cambia in fondo alla pagina con «Controlla da solo»; «Cerca novità» fa partire il controllo subito. «Cosa è cambiato» elenca le differenze trovate.
+Il launcher controlla ogni settimana i modelli pubblicati dagli autori dei motori e dai profili che segui, i cataloghi e le versioni di Basalt e Strata, le versioni del launcher e le segnalazioni aperte nei loro repository e in quelli dei modelli. La frequenza si cambia in fondo alla pagina con «Controlla da solo»; «Cerca novità» fa partire il controllo subito. «Cosa è cambiato» elenca le differenze trovate.
 
 Se segui già dei profili su Hugging Face, non serve aggiungerli uno per uno. Per vedere i loro modelli e i tuoi «mi piace», scrivi il tuo nome utente in «Utente Hugging Face», accanto a quella voce. Il launcher legge solo il tuo profilo pubblico e non chiede password né chiavi. Se lo lasci vuoto, vedi i modelli degli autori dei motori e dei profili aggiunti da te.
 
 Niente si scarica o si aggiorna da solo. Quando esce una versione nuova di un motore compare un avviso giallo con «Aggiorna», che chiede conferma. Anche il tasto Basalt o Strata lo segnala, e diventa verde quando l'aggiornamento è finito. La versione nuova di Basalt si usa solo se supera i controlli, e la vecchia resta sul disco.
+
+### Aggiornare il launcher
+
+Quando esce una versione nuova del launcher compare un avviso giallo. «Leggi le novità» mostra cosa cambia, anche per le versioni che hai saltato. «Aggiorna il launcher» parte subito: scarica la versione nuova, chiude il launcher e lo riapre nella stessa finestra. I motori accesi restano accesi, e alla riapertura le novità compaiono una volta.
+
+Durante un download o una prova il tasto è spento. Se la cartella del launcher non viene né dall'installer né da Git, al suo posto c'è il link alla pagina da cui scaricarlo.
 
 ## Se qualcosa non va
 

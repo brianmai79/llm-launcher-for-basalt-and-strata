@@ -165,7 +165,7 @@ async function act(name, engine, id, more) {
     live = await api('live');
     jobSeen = name === 'stop' ? jobId(live.job) : ''; // spento: «acceso in 50 secondi» non vale più
     if (live.revision !== S.revision) await reload();
-  } catch (e) { warning = `Non riuscito: ${e.message}`; } finally {
+  } catch (e) { warning = upgrading() ? '' : `Non riuscito: ${e.message}`; } finally {
     acting = false;
     render(); // anche dopo un «Annulla»: i pulsanti si riaccendono
   }
@@ -342,7 +342,7 @@ function foot() {
     ${homeBox(e.home)}
     <label class="version" title="Il launcher legge i profili che segui e i tuoi «mi piace», che sono pubblici. Vuoto: solo gli autori dei motori."><span class="muted">Utente Hugging Face</span><input id="hf-user" data-k="hf-user" value="${esc(S.settings.hf_user)}" maxlength="96" autocomplete="off" spellcheck="false" translate="no"></label>
     <label class="version"><span class="muted">Controlla da solo</span><select id="days" data-k="days">${[...new Set([1, 7, 14, 30, 0, S.settings.check_days])].map(d => `<option value="${d}" ${d === S.settings.check_days ? 'selected' : ''}>${EVERY[d] || `ogni ${d} giorni`}</option>`).join('')}</select></label>
-    <span class="muted small" id="checked">${S.checked_at ? `Ultimo controllo: ${day(S.checked_at)}` : 'Nessun controllo riuscito'}</span><button class="btn" data-scan="1" title="Controlla su Internet nuovi modelli, versioni di Basalt e Strata e segnalazioni aperte. Non scarica modelli e non installa niente." data-k="scan">Cerca novità</button>
+    <span class="muted small" id="checked">${S.checked_at ? `Ultimo controllo: ${day(S.checked_at)}` : 'Nessun controllo riuscito'}</span><button class="btn" data-scan="1" title="Controlla su Internet nuovi modelli, versioni del launcher, di Basalt e di Strata e segnalazioni aperte. Non scarica modelli e non installa niente." data-k="scan">Cerca novità</button>
     <details class="changes" ${changesOpen ? 'open' : ''}><summary data-k="changes">Cosa è cambiato${S.changes.length ? ` (${S.changes.length})` : ''}</summary>
       ${S.changes.length ? `<ul>${S.changes.slice(0, 40).map(c => `<li><span class="muted">${day(c.date)}</span> ${esc(c.text)}</li>`).join('')}</ul>${S.changes.length > 40 ? `<p class="small muted">Le prime 40 di ${S.changes.length}.</p>` : ''}` : '<p class="muted">Ancora niente. Qui compaiono versioni, default, modelli, file, profili e scheda che cambiano.</p>'}</details>`;
   document.querySelector('.changes').addEventListener('toggle', ev => { changesOpen = ev.target.open; });
@@ -374,7 +374,8 @@ const notes = () => Object.entries(ENGINES).map(([n, title]) => {
   return `<div class="line note ${k}">${newsIcon(k)}<p>${text}</p>${k === 'new' ? `<button class="btn" data-act="update" data-on="${n}" data-k="update:${n}">Aggiorna ${title}</button>` : k === 'done' ? `<button class="btn" data-hush="${esc(id)}" data-k="hush:${n}">Chiudi</button>` : ''}</div>`;
 });
 function updateBar() {
-  put($('updates'), notes().join(''));
+  put($('updates'), [launcherNote(), ...notes()].join(''));
+  versionTag();
   put($('which'), whichBox(current()));
 }
 const jobId = j => j.name + j.log.length + j.text;
@@ -383,7 +384,7 @@ const tells = j => !!j.error || (!/^Aggiornamento /.test(j.name) && (j.log.lengt
 function jobPanel() {
   const j = live?.job, over = j && !j.running, id = j && jobId(j);
   // finito: resta finché non lo chiudi, se ha lasciato qualcosa da leggere
-  $('job').hidden = !j || (over && (jobSeen === id || !tells(j)));
+  $('job').hidden = !j || upgrading() || (over && (jobSeen === id || !tells(j)));
   if ($('job').hidden) return;
   $('job-text').textContent = over ? (j.error ? `${j.name}: ${j.error === 'annullato' ? `annullato${j.name.startsWith('Prova di') ? `. ${j.text}` : ''}` : `non riuscito. ${j.error}`}` : j.text || `${j.name}: finito`) : j.text || j.name;
   $('job-stop').textContent = over ? 'Chiudi' : 'Annulla';
@@ -399,8 +400,9 @@ function paintLive() {
   const h = live?.hw || S?.hw;
   if (S && h) put($('hw'), meters(h));
   const run = live?.job.running, lines = [];
-  if (lost) lines.push('Il launcher si è chiuso. Riaprilo per continuare.');
-  else if (trouble) lines.push(`Stato non letto: ${esc(trouble)}`);
+  const down = !upgrading(); // mentre si aggiorna lo dice già il suo avviso
+  if (lost && down) lines.push('Il launcher si è chiuso. Riaprilo per continuare.');
+  else if (trouble && down) lines.push(`Stato non letto: ${esc(trouble)}`);
   if (warning) lines.push(esc(warning));
   if (S?.errors.length) lines.push(`Non hanno risposto: ${S.errors.map(esc).join('; ')}. Per questi vedi l'elenco dell'ultimo controllo riuscito.`);
   put($('notice'), lines.map(l => `<p>${l}</p>`).join(''));

@@ -59,7 +59,9 @@ A second chart shows the tests in date order, and you can filter it by engine an
 
 ### Keep up with new versions
 
-Once a week, or as often as you choose, the launcher looks for new models, new versions of Basalt and Strata, and open issues. It never downloads or installs anything by itself. When an engine has an update, its button is marked and the update starts only after you confirm.
+Once a week, or as often as you choose, the launcher looks for new models, new versions of Basalt, Strata and the launcher, and open issues. It never downloads or installs anything by itself. When an engine has an update, its button is marked and the update starts only after you confirm.
+
+The launcher's version is next to the title, and clicking it opens the release notes. When a new one is out, a notice appears with "Update the launcher": it updates, reopens and shows what changed.
 
 The page is in English and Italian.
 
@@ -81,14 +83,14 @@ Download `LLM-Launcher-…-windows-x64-setup.exe` from the [latest release](http
 
 The installer is not signed, so Windows may say the publisher is unknown. To go ahead, choose "More info" and then "Run anyway".
 
-Later you open the launcher from the Start menu. To update it, run the installer of the new version: your settings and test history stay.
+Later you open the launcher from the Start menu. When a new version is out you update from the page, and your settings and test history stay. Version 1.9 doesn't have that button yet, so from there run the installer of the new version.
 
 ### From the repository
 
-You need Git and Python 3.15. Download version 1.9:
+You need Git and Python 3.15. Download version 1.10:
 
 ```powershell
-git clone --branch v1.9 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.10 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 From the repository folder, start the launcher:
@@ -96,6 +98,8 @@ From the repository folder, start the launcher:
 ```powershell
 py -3.15 launcher.py
 ```
+
+Updating from the page works here too and uses Git. If you have edited launcher files or have commits of your own, it stops and leaves them as they are.
 
 ### Once it is open
 
@@ -107,13 +111,15 @@ The models listed come from the engines' catalogues and their authors' Hugging F
 
 The server only listens on `127.0.0.1`, and every action needs a random code created at startup.
 
+To update itself, the launcher downloads the installer only from this repository's releases, and runs it only if its SHA-256 matches the one GitHub publishes.
+
 Settings, test history and logs are in the `data` folder, which Git ignores. With the installer the folder is `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app\data`, and uninstalling keeps it unless you choose to delete it. If you set the Strata API key in the launcher, Windows encrypts it and only your user on this PC can read it. To pass it to Codex, the launcher also writes it to `.codex\.env`, where it is in plain text.
 
 Next to `config.toml` and `.env` the launcher keeps a copy with the settings you had before using it. The name ends in `.backup-engine-launcher`. Strata profiles are never changed: the engine starts from a copy.
 
 ## Code and tests
 
-`launcher.py` has the server and the page's actions. `basalt.py` and `strata.py` describe the two engines, `codex.py` writes the Codex configuration, and `harness.py` opens and closes it. The page is in `web`, in plain HTML, CSS and JavaScript. The comments in the code are in Italian.
+`launcher.py` has the server and the page's actions. `basalt.py` and `strata.py` describe the two engines, `release.py` finds and installs new versions of the launcher, `codex.py` writes the Codex configuration, and `harness.py` opens and closes it. The page is in `web`, in plain HTML, CSS and JavaScript. The comments in the code are in Italian.
 
 This command runs all the tests, which use fake engines and temporary folders:
 
@@ -123,8 +129,8 @@ py -3.15 -m unittest
 
 The page tests need Node and are skipped without it.
 
-This one creates the installer in `installer/dist`. It needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) and downloads Python the first time:
+This one creates the installer in `installer/dist`, with the version set in `release.py`. It needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) and downloads Python the first time:
 
 ```powershell
-py -3.15 installer/build.py 1.9
+py -3.15 installer/build.py
 ```

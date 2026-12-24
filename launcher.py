@@ -29,6 +29,7 @@ import hf
 import history
 import hw
 import jobs
+import release
 import runner
 import strata
 import vault
@@ -280,6 +281,12 @@ class App:
         for k in ("follow", "mute", "chosen"):  # seguiti da qui, profili da non mostrare, versioni scelte
             v = self.settings.get(k)
             self.settings[k] = v if isinstance(v, list) and all(isinstance(x, str) for x in v) else []
+        if not isinstance(self.settings.get("seen"), str) or not release.TAG.fullmatch("v" + self.settings["seen"]):
+            # fino alla 1.9 la versione letta non si segnava: chi ha gia' usato il launcher vede le novita', una copia appena installata no
+            self._save(lambda _: {"seen": "1.9" if (self.data / "hf.json").exists() else release.NUMBER})
+        release.tidy(self.data / "aggiornamento")
+        self.releases, self.asked = read_json(self.data / "releases.json", []), False
+        self.handing = False  # l'aggiornamento e' pronto e chi lo installa puo' chiudere questo launcher
         self.rescan = False  # utente cambiato mentre c'era un altro lavoro
         self.updates = read_json(self.data / "updates.json", {})
         self.updated = set()  # motori aggiornati da quando il launcher e' aperto
@@ -376,6 +383,12 @@ class App:
             if versions != self.versions and self.settings["check_days"]:
                 self.start_scan({})
         self.before = now
+        if self.settings["check_days"] and not self.asked and all(r["version"] != release.NUMBER for r in self.releases):
+            self.asked = True  # le note di questa versione, se non le ha lette quella di prima
+            try:
+                self._ask_release()
+            except (OSError, ValueError):
+                pass
         if self.rescan:
             self.rescan = not self.start_scan({})["started"]
         waited = self.tried is None or time.monotonic() - self.tried > RETRY_SECONDS
@@ -498,7 +511,7 @@ class App:
             engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self.engines[n].home() if hasattr(self.engines[n], "home") else None, "update": self._update_for(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
                            "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files"))} for m in f["models"]]} for n, f in self.found.items()}
             return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "hidden": self.hidden, "bases": self.bases, "errors": self.errors, "engines": engines,
-                    "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
+                    "release": self._release(), "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
 
     def live(self, _):
         return {"revision": self.revision, "waiting": self.rescan, "hw": self.read_hw(), "job": self.job.state(), "on": {n: self._on(n) for n in self.engines}, "codex": self._codex(), "harness": {h: self.harness.installed(h) for h in self.harness.NAMES}}
@@ -1177,6 +1190,10 @@ class App:
                         errors.append(f"{what} {name}: {e}")
                     except Exception:
                         errors.append(f"{what} {name}: risposta incompleta o inattesa")
+            try:
+                self._ask_release()
+            except (OSError, ValueError) as e:
+                errors.append(f"versioni del launcher: {e}")
             if where := self._repos():
                 job.update(None, "Leggo le segnalazioni aperte su motori e modelli")
                 rows = [*hf.load(self.data / "hf.json")["rows"], *(m for f in self.found.values() for m in f["models"])]
@@ -1186,13 +1203,62 @@ class App:
             self.refresh()
         return {"started": self.job.start("Cerca novità", work)}
 
+    # ---------- la versione del launcher ----------
+
+    def _ask_release(self):
+        self.releases = release.check()
+        write_json(self.data / "releases.json", self.releases)
+        self.revision += 1  # la pagina rilegge
+
+    def _next(self):
+        return self.releases[0] if self.releases and newer(self.releases[0]["version"], release.NUMBER) else None
+
+    def _way(self):
+        new, way = self._next(), release.way()
+        return way if new and (way != "installer" or new["file"]) else None
+
+    def _release(self):
+        new = self._next()
+        return {"number": release.NUMBER, "seen": self.settings["seen"], "next": new and new["version"], "way": self._way(), "page": release.PAGE,
+                "list": [{k: r[k] for k in ("version", "date", "en", "it")} for r in self.releases]}
+
+    def seen(self, _):
+        return self._save(lambda _: {"seen": release.NUMBER})
+
+    def busy(self):
+        """Se chiuderlo adesso interromperebbe qualcosa. La finestra delle cartelle e' un processo che gli sopravvive."""
+        return self.job.state()["running"] and not self.handing or self.browsing.locked()
+
+    def upgrade(self, _):
+        new, way = self._next(), self._way()
+        if not new or not way:
+            raise ValueError("nessuna versione nuova da installare qui")
+        if self.browsing.locked():
+            raise ValueError("chiudi prima la finestra di scelta della cartella")
+
+        def work(job):
+            if way == "git":
+                job.update(None, f"Passo alla versione {new['version']} con Git")
+                release.from_git(new["version"])
+                argv = [sys.executable, str(release.HERE / "launcher.py"), "--no-window"]
+            elif not (argv := release.download(job, new, self.data / "aggiornamento")):
+                return
+            job.update(None, f"Installo la versione {new['version']}. Il launcher si riapre da solo")
+            self.handing = True
+            try:
+                code = release.run(argv)
+            finally:
+                self.handing = False
+            raise ValueError("la versione nuova è pronta, ma il launcher non si è riaperto: chiudilo e riaprilo" if way == "git" else f"l'installer si è fermato (codice {code}). Il launcher è rimasto alla versione di prima")
+        return {"started": self.job.start("Aggiornamento del launcher", work)}
+
     def _ask_update(self, name, engine):
         if hasattr(engine, "check_update"):
             self.updates = {**self.updates, name: {**engine.check_update(), "for": self.versions[name]}}
             write_json(self.data / "updates.json", self.updates)
 
     def api(self):
-        return {"follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
+        return {"upgrade": self.upgrade, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
 
 
 def _listening(port):
@@ -1213,7 +1279,7 @@ def main():
     if running:
         return
     app = App()
-    srv.api, srv.busy = app.api(), lambda: app.job.state()["running"] or app.browsing.locked()  # la finestra delle cartelle e' un processo che gli sopravvive
+    srv.api, srv.busy = app.api(), app.busy
     srv.ready.set()
     previous = time.monotonic()
     while not should_exit(now := time.monotonic(), srv.last_seen, app.job.state()["running"]):

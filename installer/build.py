@@ -1,4 +1,4 @@
-"""Crea l'installer per Windows in installer/dist: py -3.15 installer/build.py 1.9
+"""Crea l'installer per Windows in installer/dist: py -3.15 installer/build.py
 Serve Inno Setup 6. Scarica Python da python.org la prima volta e ne controlla l'impronta."""
 import hashlib
 import os
@@ -12,6 +12,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
+import release
+
 BUILD, DIST = HERE / "build", HERE / "dist"
 PYTHON = "https://www.python.org/ftp/python/3.15.3/python-3.15.3-amd64.zip"
 SHA256 = "dbc2e800084e725942726e67cc8d9e65574b3c8287f3f09bb89429a8ac284307"  # da windows-3.15.3.json, nella stessa cartella di python.org
@@ -37,9 +40,7 @@ def iscc():
     return found
 
 
-def main(version):
-    if not re.fullmatch(r"\d+(\.\d+){1,3}", version):
-        raise SystemExit("versione non valida, per esempio 1.9")
+def main(version=release.NUMBER):
     compiler, source = iscc(), BUILD / "source"
     BUILD.mkdir(exist_ok=True)
     shutil.rmtree(source, ignore_errors=True)
@@ -55,6 +56,4 @@ def main(version):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit(__doc__)
-    main(sys.argv[1])
+    main()

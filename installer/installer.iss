@@ -68,6 +68,8 @@ Name: "{autodesktop}\{#Name}"; Filename: "{app}\python\pythonw.exe"; Parameters:
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.py"""; WorkingDir: "{%USERPROFILE}"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: postinstall nowait skipifsilent
+; Aggiornamento chiesto dalla pagina del launcher, che e' ancora aperta e si ricarica da sola
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.py"" --no-window"; WorkingDir: "{%USERPROFILE}"; Flags: nowait; Check: Reopen
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\python"
@@ -117,6 +119,11 @@ begin
     Result := CustomMessage('Taken')
   else if not CloseLauncher then
     Result := CustomMessage('Busy');
+end;
+
+function Reopen: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:riapri|0}') = '1');
 end;
 
 function InitializeUninstall: Boolean;
