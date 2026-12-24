@@ -72,6 +72,8 @@ Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\app\launcher.py"""; W
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\app\__pycache__"
+Type: dirifempty; Name: "{app}\app"
+Type: dirifempty; Name: "{app}"
 
 [Code]
 var
