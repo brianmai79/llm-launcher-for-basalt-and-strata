@@ -308,7 +308,8 @@ class CartellaTest(unittest.TestCase):
     def test_va_bene_anche_una_cartella_dentro(self):
         for given in (self.root, self.root / "strata-desktop.exe", self.root / "control", self.root / "control/bin"):
             self.assertEqual(strata.settle(given), self.root, given)
-        self.assertIn("non c'è Strata", strata.lacks(strata.settle(self.root.parent)))
+        for other in (self.root.parent, self.root / "altro/ancora"):
+            self.assertIn("non c'è Strata", strata.lacks(strata.settle(other)))
 
     def test_si_trova_dal_registro_di_windows(self):
         with mock.patch.object(strata, "USUAL", self.root / "manca"):

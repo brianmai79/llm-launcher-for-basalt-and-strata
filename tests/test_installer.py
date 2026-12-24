@@ -172,7 +172,11 @@ class PrerequisitesTest(unittest.TestCase):
             with mock.patch.object(basalt, "search", return_value=found), mock.patch.object(strata, "search", return_value=None):
                 prerequisites.find(Path(t), {})
                 self.assertEqual(basalt.ROOT, chosen)
-                (Path(t) / "settings.json").write_text(json.dumps({"homes": {"basalt": str(Path(t) / "sparita")}}))
+                gone = {"homes": {"basalt": str(Path(t) / "sparita")}}
+                (Path(t) / "settings.json").write_text(json.dumps(gone))
+                prerequisites.find(Path(t), {})
+                self.assertEqual(basalt.ROOT, Path(t) / "sparita")  # scelta a mano: neanche il launcher la cambia
+                (Path(t) / "settings.json").write_text(json.dumps({**gone, "auto": ["basalt"]}))
                 prerequisites.find(Path(t), {})
                 self.assertEqual(basalt.ROOT, found)
 

@@ -275,6 +275,13 @@ class CartellaTest(unittest.TestCase):
         version = self.root / "basalt-v0.10.0-windows-x64"
         for given in (self.root, version, version / "bin", version / "bin/basalt.exe"):
             self.assertEqual(basalt.settle(given), self.root, given)
+        for other in ("models", "basalt-v0.10.0-windows-x64/docs", "scritta/male"):
+            self.assertEqual(basalt.settle(self.root / other), self.root / other)
+        newer = self.root / "basalt-v0.11.0-windows-x64/bin"
+        newer.mkdir(parents=True)
+        (newer / "basalt.exe").touch()
+        with self.assertRaisesRegex(ValueError, "0.10.0"):  # version.txt dice l'altra
+            basalt.settle(newer)
         self.assertEqual(basalt.settle(self.root.parent / "altro"), self.root.parent / "altro")  # non e' Basalt: lo dice lacks
 
     def test_una_cartella_rinominata_lo_dice(self):

@@ -69,7 +69,7 @@ Se un motore non si trova, in alto nella pagina compare la sua cartella con tre 
 - sceglierlo con «Sfoglia…»;
 - premere «Cerca in questo PC», se l'hai appena installato o spostato.
 
-Quando il motore è a posto, la stessa casella sta in fondo alla pagina e puoi cambiarla. Il launcher non sostituisce mai una cartella che hai scelto tu, nemmeno se il suo disco è scollegato.
+Quando il motore è a posto, la stessa casella sta in fondo alla pagina e puoi cambiarla. Il launcher non sostituisce mai una cartella che hai scelto tu. Se il motore l'ha trovato lui e poi il disco è scollegato, aspetta che torni.
 
 ### 3. Il launcher
 

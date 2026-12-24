@@ -72,7 +72,7 @@ def lacks(folder):
 def settle(folder):
     """Chi sceglie control, bin o il programma intende la cartella che li contiene."""
     folder = Path(folder)
-    return next((p for p in (folder, *list(folder.parents)[:3]) if not lacks(p)), folder)
+    return next((p for p in folder.parents if not lacks(p) and folder.relative_to(p).as_posix() in ("strata-desktop.exe", "control", "control/bin", "control/bin/strata.cmd")), folder)
 
 
 def _registered():

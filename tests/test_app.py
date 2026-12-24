@@ -99,9 +99,9 @@ class AppTest(unittest.TestCase):
         app.move_engine({"engine": "basalt", "folder": str(old)})
         self.assertEqual(engine.FOLDERS, [old / "models", new / "models"])
 
-    def test_a_missing_engine_is_searched_unless_the_folder_was_chosen(self):
+    def lost(self, here, usual="solita"):
         class Lost(FakeEngine):
-            FOLDERS, here, searched = [], None, 0
+            FOLDERS, searched = [], 0
 
             def move(self, folder):
                 self.root, self.MODELS_DIR = Path(folder), Path(folder) / "models"
@@ -119,13 +119,56 @@ class AppTest(unittest.TestCase):
                 self.searched += 1
                 return self.here
 
-        def lost(here):
-            e = Lost([])
-            e.move(self.dir / "solita")
-            e.here = here
-            return e
+        e = Lost([])
+        e.move(self.dir / usual)
+        e.here = here
+        return e
 
-        state = lambda app: app.state({})["engines"]["basalt"]["home"]
+    def test_an_engine_on_a_detached_disk_is_not_replaced(self):
+        usual, other = self.dir / "solita", self.dir / "vecchia copia"
+        here = {self.dir.drive.upper(): {"free_gib": 88, "total_gib": 900}}
+        with mock.patch.dict(HW, {"disks": here}):
+            self.app(basalt=self.lost(usual), strata=FakeEngine([]))  # vista li' una volta
+        with mock.patch.dict(HW, {"disks": {}}):
+            e = self.lost(other)
+            self.app(basalt=e, strata=FakeEngine([]))
+        self.assertEqual((e.root, e.searched), (usual, 0))
+        with mock.patch.dict(HW, {"disks": here}):  # il disco c'e', il motore no: spostato
+            e = self.lost(other)
+            self.app(basalt=e, strata=FakeEngine([]))
+        self.assertEqual(e.root, other)
+
+    def test_settings_locked_at_start_are_not_rewritten(self):
+        file = self.dir / "data/settings.json"
+        file.parent.mkdir(exist_ok=True)
+        saved = json.dumps({"hf_user": "qualcuno", "seen": "1.9", "homes": {"basalt": str(self.dir / "mia")}})
+        file.write_text(saved)
+        read, path = Path.read_bytes, Path.read_text
+        locked = lambda real: lambda p, *a, **k: (_ for _ in ()).throw(PermissionError("occupato")) if p == file else real(p, *a, **k)
+        with mock.patch.object(Path, "read_bytes", locked(read)), mock.patch.object(Path, "read_text", locked(path)):
+            app = self.app(basalt=self.lost(self.dir / "altra"), strata=FakeEngine([]))
+        app.reread({})
+        self.assertEqual(file.read_text(), saved)
+
+    def test_strange_engine_settings_do_not_stop_the_launcher(self):
+        (self.dir / "data").mkdir(exist_ok=True)
+        for homes, auto in ((None, None), ({"basalt": None}, "basalt"), ({"basalt": str(self.dir / "a")}, None), ([], {})):
+            (self.dir / "data/settings.json").write_text(json.dumps({"homes": homes, "auto": auto}))
+            self.app(basalt=self.lost(self.dir / "altra"), strata=FakeEngine([]))
+
+    def test_a_job_started_during_the_search_keeps_its_folder(self):
+        e = self.lost(None)
+        app = self.app(basalt=e, strata=FakeEngine([]))
+        e.here = self.dir / "trovata"
+        with mock.patch.object(app.job, "state", side_effect=[{"running": False}, {"running": True}, {"running": True}]), self.assertRaisesRegex(ValueError, "altro lavoro"):
+            app.move_engine({"engine": "basalt", "search": True})
+        self.assertEqual(e.root, self.dir / "solita")
+
+    def test_a_missing_engine_is_searched_unless_the_folder_was_chosen(self):
+        lost, state = self.lost, lambda app: app.state({})["engines"]["basalt"]["home"]
+        disks = mock.patch.dict(HW, {"disks": {self.dir.drive.upper(): {"free_gib": 88, "total_gib": 900}}})
+        disks.start()
+        self.addCleanup(disks.stop)
         e = lost(None)
         app = self.app(basalt=e, strata=FakeEngine([]))
         self.assertEqual(state(app), {"path": str(self.dir / "solita"), "problem": "qui non c'è", "auto": False})

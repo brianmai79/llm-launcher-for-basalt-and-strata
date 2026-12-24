@@ -69,7 +69,7 @@ If an engine is not found, its folder appears at the top of the page and you hav
 - choose it with "Browse…";
 - press "Search this PC", if you have just installed or moved it.
 
-Once the engine is found, the same box is at the bottom of the page and you can change it. The launcher never replaces a folder you chose, even if its drive is disconnected.
+Once the engine is found, the same box is at the bottom of the page and you can change it. The launcher never replaces a folder you chose. If it found the engine itself and the drive is later disconnected, it waits for the drive to come back.
 
 ### 3. The launcher
 

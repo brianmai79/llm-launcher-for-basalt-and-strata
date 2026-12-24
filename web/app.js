@@ -435,6 +435,7 @@ async function refresh() {
   $('refresh').disabled = true;
   try {
     await api('refresh', {});
+    homeTry = null;
     await reload();
     live = await api('live');
     reread = S.read_at;

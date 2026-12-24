@@ -750,6 +750,7 @@ const EN = {
   "Cerca in questo PC": "Search this PC",
   "Non ce l'hai? Come installarlo ↗": "Don't have it? How to install it ↗",
   "la cartella {} è stata rinominata: ridalle il nome dell'archivio, basalt-v…-windows-x64": "folder {} was renamed: give it back the archive's name, basalt-v…-windows-x64",
+  "in {} è in uso Basalt {}: per usare la {} spostala in una cartella a parte": "{} is using Basalt {}: to use {}, move it to a folder of its own",
   "non l'ho trovato in questo PC: scrivi o scegli la sua cartella": "not found on this PC: type or choose its folder",
   "Cartella non cambiata: {}": "Folder not changed: {}",
   "in {} non c'è Basalt: manca {}": "{} doesn't contain Basalt, missing: {}",

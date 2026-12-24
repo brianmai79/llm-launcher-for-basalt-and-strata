@@ -288,10 +288,19 @@ class App:
         self.job, self.lock, self.errors = jobs.Job(), threading.Lock(), []
         self.refreshing, self.revision, self.tried, self.card = threading.Lock(), 0, None, None
         self.data.mkdir(parents=True, exist_ok=True)
+        self.blind = False  # impostazioni bloccate da un altro programma: quelle in memoria sono solo i default e non vanno salvate da sole
+        try:
+            (self.data / "settings.json").read_bytes()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            self.blind = True
         self.settings = {"check_days": WEEK, "hf_user": "", **read_json(self.data / "settings.json", {}), "lang": last_lang(self.data)}
         if not isinstance(self.settings["hf_user"], str) or not HF_USER.fullmatch(self.settings["hf_user"]):
             self.settings["hf_user"] = ""
-        for k in ("follow", "mute", "chosen"):  # seguiti da qui, profili da non mostrare, versioni scelte
+        homes = self.settings.get("homes")
+        self.settings["homes"] = {n: p for n, p in homes.items() if isinstance(p, str)} if isinstance(homes, dict) else {}
+        for k in ("follow", "mute", "chosen", "auto"):  # seguiti da qui, profili da non mostrare, versioni scelte, motori trovati da soli
             v = self.settings.get(k)
             self.settings[k] = v if isinstance(v, list) and all(isinstance(x, str) for x in v) else []
         if not isinstance(self.settings.get("seen"), str) or not release.TAG.fullmatch("v" + self.settings["seen"]):
@@ -310,7 +319,7 @@ class App:
         self.updates = read_json(self.data / "updates.json", {})
         self.updated = set()  # motori aggiornati da quando il launcher e' aperto
         self.params_file, self.browsing = self.data / "params.json", threading.Lock()
-        for n, path in self.settings.get("homes", {}).items():
+        for n, path in self.settings["homes"].items():
             if hasattr(self.engines.get(n), "move"):
                 self.engines[n].move(path)
         for n, paths in self.settings.get("folders", {}).items():
@@ -529,7 +538,7 @@ class App:
 
     def _own_find(self, n):
         """La cartella di questo motore non l'ha scelta l'utente: la segue il launcher."""
-        return n not in self.settings.get("homes", {}) or n in self.settings.get("auto", [])
+        return n not in self.settings["homes"] or n in self.settings["auto"]
 
     def _home(self, n):
         if not hasattr(self.engines[n], "home"):
@@ -538,14 +547,21 @@ class App:
         return {**h, "auto": not h["problem"] and self._own_find(n)}
 
     def _seek(self):
-        """Cerca i motori che non sono dove dovrebbero. Una cartella scelta a mano non si cambia: il suo disco puo' essere staccato."""
+        """Cerca i motori che non sono dove dovrebbero. Non cambia una cartella scelta a mano, ne' una su un disco staccato."""
         for n, e in self.engines.items():
-            if hasattr(e, "search") and self._own_find(n) and e.home()["problem"] and not self.job.state()["running"]:
-                try:
-                    if found := e.search(self.read_hw()["disks"]):
-                        self._move(n, found, True)
-                except OSError:  # impostazioni non scrivibili adesso: riprova il prossimo avvio
-                    pass
+            if self.blind or not hasattr(e, "search") or not self._own_find(n):
+                continue
+            h, known = e.home(), n in self.settings["homes"]
+            try:
+                if not h["problem"]:
+                    if not known:  # da ricordare: se un giorno manca il disco, non se ne prende un'altra
+                        self._move(n, h["path"], True)
+                    continue
+                disks = self.read_hw()["disks"]
+                if not (known and Path(h["path"]).drive.upper() not in disks) and (found := e.search(disks)):
+                    self._move(n, found, True)
+            except (OSError, ValueError):  # impostazioni non scrivibili o un lavoro in corso: riprova la prossima volta
+                pass
 
     def state(self, _):
         with self.lock:
@@ -1053,6 +1069,8 @@ class App:
 
     def _move(self, n, base, auto):
         e = self.engines[n]
+        if self.job.state()["running"]:  # anche se e' partito durante la ricerca
+            raise ValueError("c'è un altro lavoro in corso")
         with self.lock:
             old, back, before = e.MODELS_DIR, e.home()["path"], e.FOLDERS
             e.move(base)
@@ -1060,7 +1078,7 @@ class App:
             if any(old.glob("*.basalt*")) and old != e.MODELS_DIR:  # modelli e download a meta' rimasti dov'erano: si leggono ancora
                 read = [*(read or [e.MODELS_DIR]), old]
             e.FOLDERS = list(dict.fromkeys(read))
-            settings = {**self.settings, "homes": {**self.settings.get("homes", {}), n: str(base)}, "auto": [*(x for x in self.settings.get("auto", []) if x != n), *([n] if auto else [])], "folders": {**self.settings.get("folders", {}), n: [str(p) for p in e.FOLDERS]}}
+            settings = {**self.settings, "homes": {**self.settings["homes"], n: str(base)}, "auto": [*(x for x in self.settings["auto"] if x != n), *([n] if auto else [])], "folders": {**self.settings.get("folders", {}), n: [str(p) for p in e.FOLDERS]}}
             try:
                 write_json(self.data / "settings.json", settings)
             except OSError:  # non salvata = non cambiata

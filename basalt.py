@@ -69,7 +69,12 @@ def lacks(folder):
 def settle(folder):
     """Chi sceglie la cartella della versione, bin o basalt.exe intende quella che li contiene."""
     folder = Path(folder)
-    return next((p for p in (folder, *list(folder.parents)[:3]) if not lacks(p)), folder)
+    chosen = next((p for p, inside in zip((folder, *folder.parents), ("", "bin", "bin/basalt.exe")) if re.fullmatch(r"basalt-v\d[\w.-]*-windows-x64", p.name) and p / inside == folder), None)
+    if not chosen or lacks(chosen.parent):
+        return folder
+    if (v := _version(chosen.parent)) != chosen.name[8:-12]:
+        raise ValueError(f"in {chosen.parent} è in uso Basalt {v}: per usare la {chosen.name[8:-12]} spostala in una cartella a parte")
+    return chosen.parent
 
 
 def search(disks):

@@ -31,11 +31,14 @@ def card():
 
 
 def find(data, disks):
-    """Ogni motore dove dice la pagina o, se li' non c'e', dove si trova."""
-    homes = launcher.read_json(data / "settings.json", {}).get("homes")
+    """Ogni motore dove lo cercherebbe il launcher."""
+    settings = launcher.read_json(data / "settings.json", {})
+    homes, auto = settings.get("homes"), settings.get("auto")
     for name, engine in (("basalt", basalt), ("strata", strata)):
         if isinstance(homes, dict) and isinstance(homes.get(name), str):
             engine.move(homes[name])
+            if not isinstance(auto, list) or name not in auto:  # scelta a mano: non la cambia neanche il launcher
+                continue
         if engine.home()["problem"] and (found := engine.search(disks)):
             engine.move(found)
 
