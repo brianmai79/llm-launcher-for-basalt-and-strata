@@ -263,7 +263,7 @@ class CartellaTest(unittest.TestCase):
         self.assertEqual(basalt.home(), {"path": str(self.root), "problem": None, "fixed": False})
 
     def test_dice_cosa_manca(self):
-        self.assertIn("version.txt", basalt.lacks(self.root))
+        self.assertIn("basalt-v", basalt.lacks(self.root))
         (self.root / "version.txt").write_text("0.10.0", encoding="utf-8")
         self.assertIn("basalt.exe", basalt.lacks(self.root))
         (self.root / "version.txt").write_text("../../altro", encoding="utf-8")

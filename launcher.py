@@ -40,6 +40,7 @@ PORTS = range(47900, 47911)
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
 PAGE = {p.name: p.read_bytes() for p in WEB.iterdir()}  # letti una volta: una pagina piu' nuova del programma chiederebbe dati che lui non ha
 VERSION = hashlib.sha256(b"".join([*(p.read_bytes() for p in sorted(HERE.glob("*.py"))), *(PAGE[n] for n in sorted(PAGE))])).hexdigest()
+PLACE = hashlib.sha256(str(HERE).lower().encode()).hexdigest()  # la cartella da cui gira, per riconoscerlo quando i file sono gia' cambiati
 IDLE_SECONDS = 180  # i browser rallentano le pagine nascoste fino a un controllo al minuto
 
 
@@ -71,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "host non ammesso"})
         url = urlsplit(self.path)
         if url.path == "/ping":
-            return self._send(200, {"app": "engine-launcher", "version": VERSION, "busy": self.server.busy()})
+            return self._send(200, {"app": "engine-launcher", "version": VERSION, "place": PLACE, "busy": self.server.busy()})
         if url.path.startswith("/api/"):
             return self._api(url)
         name = "index.html" if url.path == "/" else url.path[1:]
@@ -143,6 +144,31 @@ def _replace(port, token):
     return None
 
 
+def close(ports=PORTS):
+    """Per l'installer: chiude il launcher aperto da questa cartella. 2 = resta aperto, perche' lavora o perche' non si puo' chiudere."""
+    for port in ports:
+        found = is_running(port) if _listening(port) else None
+        if not found or found.get("place") != PLACE:
+            continue
+        if found.get("busy"):
+            return 2
+        pid = runner.owner(port)
+        born = pid and runner.born(pid)
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except PermissionError:  # aperto come amministratore
+            return 2
+        except (OSError, TypeError):  # gia' chiuso da solo
+            continue
+        for _ in range(40):  # finche' vive tiene aperti i suoi file
+            if runner.born(pid) != born:
+                break
+            time.sleep(0.25)
+        else:
+            return 2
+    return 0
+
+
 def should_exit(now, last_seen, busy):
     return not busy and now - last_seen > IDLE_SECONDS
 
@@ -160,6 +186,8 @@ def start(ports=PORTS):
             srv = make_server(port, token, {})
         except OSError:  # si bussa solo alle porte occupate: su una chiusa Windows fa aspettare un secondo
             if not (found := is_running(port)):
+                continue
+            if found.get("place", PLACE) != PLACE:  # una copia in un'altra cartella ha i suoi dati: si apre accanto
                 continue
             srv = None if found.get("version") == VERSION or found.get("busy") else _replace(port, token)
             if not srv:
@@ -1176,6 +1204,8 @@ def _listening(port):
 
 
 def main():
+    if "--close" in sys.argv:
+        raise SystemExit(close())
     srv, running = start()
     port = running or srv.server_address[1]
     if "--no-window" not in sys.argv:
@@ -1183,7 +1213,7 @@ def main():
     if running:
         return
     app = App()
-    srv.api, srv.busy = app.api(), lambda: app.job.state()["running"]
+    srv.api, srv.busy = app.api(), lambda: app.job.state()["running"] or app.browsing.locked()  # la finestra delle cartelle e' un processo che gli sopravvive
     srv.ready.set()
     previous = time.monotonic()
     while not should_exit(now := time.monotonic(), srv.last_seen, app.job.state()["running"]):

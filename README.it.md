@@ -1,3 +1,5 @@
+<img src="docs/img/icon.svg" width="96" alt="">
+
 # LLM Launcher for Basalt and Strata
 
 [English](README.md) | Italiano
@@ -64,16 +66,26 @@ La pagina è in italiano e in inglese.
 ## Cosa serve
 
 - Windows 11 e una scheda NVIDIA con i suoi driver: il launcher legge la memoria video con `nvidia-smi`.
-- Python 3.15. Non ci sono pacchetti da installare.
-- Basalt, Strata o entrambi. Basalt si cerca in `D:\Basalt` e la cartella si cambia dalla pagina. Strata si trova da solo nella cartella della sua installazione.
-- `uv`, solo per aggiornare Basalt dal launcher.
+- Python 3.15, solo se avvii il launcher dal repository. L'installer ne ha già una copia.
+- Basalt, Strata o entrambi. Basalt si cerca in `D:\Basalt`, dove puoi estrarre il suo archivio per Windows e [prepararlo](https://github.com/jesdga95/basalt/blob/main/docs/install.md), e la cartella si cambia dalla pagina. Strata si trova da solo nella cartella della sua installazione.
+- `uv`, per preparare Basalt e aggiornarlo dal launcher.
 - Codex Desktop o Codex nel terminale, se vuoi usare il modello da lì. Senza Codex il launcher accende comunque il motore.
 
 La finestra si apre in Edge. Se Edge manca, si apre il browser predefinito.
 
 ## Avvio
 
-Scarica la versione 1.8:
+### Con l'installer
+
+Scarica `LLM-Launcher-…-windows-x64-setup.exe` dall'[ultima versione](https://github.com/brianmai79/llm-launcher-for-basalt-and-strata/releases/latest) e aprilo. Si installa solo per il tuo utente, quindi Windows non chiede i permessi di amministratore. L'ultima pagina elenca cosa c'è sul PC e cosa manca, con un tasto per ogni voce mancante.
+
+L'installer non è firmato e Windows può avvisare che l'autore è sconosciuto. Per continuare scegli «Ulteriori informazioni» e poi «Esegui comunque».
+
+Da lì in poi il launcher si apre dal menu Start. Per aggiornarlo, apri l'installer della versione nuova: impostazioni e storico delle prove restano.
+
+### Dal repository
+
+Servono Git e Python 3.15. Scarica la versione 1.8:
 
 ```powershell
 git clone --branch v1.8 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
@@ -85,6 +97,8 @@ Dalla cartella del repository, accendi il launcher:
 py -3.15 launcher.py
 ```
 
+### Quando è aperto
+
 Il launcher usa la porta 47900 o, se è occupata, la prima libera fino a 47910. Chiusa la finestra, si spegne da solo dopo circa 3 minuti. I motori accesi restano accesi.
 
 I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face dei loro autori. Per aggiungerne altri, scrivi un profilo o un repository in «Repository che segui». Se in fondo alla pagina scrivi il tuo nome utente di Hugging Face, il launcher legge anche i profili che segui lì e i tuoi «mi piace».
@@ -93,7 +107,7 @@ I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face 
 
 Il server ascolta solo su `127.0.0.1` e ogni azione richiede un codice casuale creato all'avvio.
 
-Impostazioni, storico delle prove e log stanno nella cartella `data`, esclusa da Git. La chiave API di Strata, se la imposti dal launcher, è cifrata da Windows e si legge solo con il tuo utente su questo PC. Per passarla a Codex, il launcher la scrive anche in `.codex\.env`, dove è in chiaro.
+Impostazioni, storico delle prove e log stanno nella cartella `data`, esclusa da Git. Con l'installer la cartella è `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app\data`, e la disinstallazione la conserva se non scegli di cancellarla. La chiave API di Strata, se la imposti dal launcher, è cifrata da Windows e si legge solo con il tuo utente su questo PC. Per passarla a Codex, il launcher la scrive anche in `.codex\.env`, dove è in chiaro.
 
 Accanto a `config.toml` e a `.env` il launcher tiene una copia con le impostazioni che avevi prima di usarlo: il nome finisce in `.backup-engine-launcher`. I profili di Strata si leggono soltanto: il motore parte da una copia.
 
@@ -108,3 +122,9 @@ py -3.15 -m unittest
 ```
 
 I test della pagina richiedono Node; senza, vengono saltati.
+
+Questo crea l'installer in `installer/dist`. Richiede [Inno Setup 6](https://jrsoftware.org/isinfo.php) e la prima volta scarica Python:
+
+```powershell
+py -3.15 installer/build.py 1.9
+```

@@ -100,4 +100,6 @@ The launcher never downloads or updates anything by itself. When a new engine ve
 | Codex uses another model | Press "Align Codex", then close and reopen Codex. |
 | "Start" is disabled | The reason is written below it: the model has to be downloaded, is too big for the PC, or needs a newer engine. |
 | The model doesn't load | Open "Details" in the job panel. The full log is in `data\basalt.log` or `data\strata.log`. |
+| The installer says the launcher is still working | Wait for the download or test to finish, or cancel it in the launcher window, then run the installer again. |
+| "Update" for Basalt fails because `uv` is missing | Install `uv` from the last page of the installer, or with `winget install --id astral-sh.uv --exact`. Then close the launcher window and reopen it after about 3 minutes, once it has shut down. |
 | No Basalt models in the list | Check "Basalt folder" at the bottom of the page. |

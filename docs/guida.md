@@ -100,4 +100,6 @@ Niente si scarica o si aggiorna da solo. Quando esce una versione nuova di un mo
 | Codex usa un altro modello | Premi «Allinea Codex», poi chiudi e riapri Codex. |
 | «Avvia» è spento | Il motivo è scritto sotto: modello da scaricare, troppo grande per il PC o motore da aggiornare. |
 | Il modello non si carica | Apri «Dettagli» nel riquadro del lavoro. Il registro completo è in `data\basalt.log` o `data\strata.log`. |
+| L'installer dice che il launcher sta ancora lavorando | Aspetta la fine del download o della prova, oppure annulla dalla finestra del launcher, poi riapri l'installer. |
+| «Aggiorna» per Basalt non riesce perché manca `uv` | Installa `uv` dall'ultima pagina dell'installer o con `winget install --id astral-sh.uv --exact`. Poi chiudi la finestra del launcher e riaprila dopo circa 3 minuti, quando si è spento. |
 | Nessun modello Basalt in elenco | Controlla «Cartella di Basalt» in fondo alla pagina. |

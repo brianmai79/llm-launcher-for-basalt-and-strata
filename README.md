@@ -1,3 +1,5 @@
+<img src="docs/img/icon.svg" width="96" alt="">
+
 # LLM Launcher for Basalt and Strata
 
 English | [Italiano](README.it.md)
@@ -64,16 +66,26 @@ The page is in English and Italian.
 ## Requirements
 
 - Windows 11 and an NVIDIA card with its drivers: the launcher reads video memory with `nvidia-smi`.
-- Python 3.15. There are no packages to install.
-- Basalt, Strata or both. The launcher looks for Basalt in `D:\Basalt`, and you can change the folder from the page. It finds Strata in its installation folder.
-- `uv`, only to update Basalt from the launcher.
+- Python 3.15, only if you run the launcher from the repository. The installer brings its own copy.
+- Basalt, Strata or both. The launcher looks for Basalt in `D:\Basalt`, where you can extract its Windows archive and [set it up](https://github.com/jesdga95/basalt/blob/main/docs/install.md), and you can change the folder from the page. It finds Strata in its installation folder.
+- `uv`, to set up Basalt and to update it from the launcher.
 - Codex Desktop or Codex in the terminal, if you want to use the model from there. The launcher can start the engine without Codex.
 
 The window opens in Edge, or in your default browser if Edge is missing.
 
 ## Getting started
 
-Download version 1.8:
+### With the installer
+
+Download `LLM-Launcher-…-windows-x64-setup.exe` from the [latest release](https://github.com/brianmai79/llm-launcher-for-basalt-and-strata/releases/latest) and open it. It installs for your user only, so Windows doesn't ask for administrator rights. The last page lists what the PC has and what is missing, with a button for each missing item.
+
+The installer is not signed, so Windows may say the publisher is unknown. To go ahead, choose "More info" and then "Run anyway".
+
+Later you open the launcher from the Start menu. To update it, run the installer of the new version: your settings and test history stay.
+
+### From the repository
+
+You need Git and Python 3.15. Download version 1.8:
 
 ```powershell
 git clone --branch v1.8 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
@@ -85,6 +97,8 @@ From the repository folder, start the launcher:
 py -3.15 launcher.py
 ```
 
+### Once it is open
+
 The launcher uses port 47900 or, if that is taken, the first free one up to 47910. About 3 minutes after you close the window, it shuts itself down. Running engines stay on.
 
 The models listed come from the engines' catalogues and their authors' Hugging Face profiles. To add others, type a profile or a repository in "Repositories you follow". If you write your Hugging Face user name at the bottom of the page, the launcher also reads the profiles you follow there and your likes.
@@ -93,7 +107,7 @@ The models listed come from the engines' catalogues and their authors' Hugging F
 
 The server only listens on `127.0.0.1`, and every action needs a random code created at startup.
 
-Settings, test history and logs are in the `data` folder, which Git ignores. If you set the Strata API key in the launcher, Windows encrypts it and only your user on this PC can read it. To pass it to Codex, the launcher also writes it to `.codex\.env`, where it is in plain text.
+Settings, test history and logs are in the `data` folder, which Git ignores. With the installer the folder is `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app\data`, and uninstalling keeps it unless you choose to delete it. If you set the Strata API key in the launcher, Windows encrypts it and only your user on this PC can read it. To pass it to Codex, the launcher also writes it to `.codex\.env`, where it is in plain text.
 
 Next to `config.toml` and `.env` the launcher keeps a copy with the settings you had before using it. The name ends in `.backup-engine-launcher`. Strata profiles are never changed: the engine starts from a copy.
 
@@ -108,3 +122,9 @@ py -3.15 -m unittest
 ```
 
 The page tests need Node and are skipped without it.
+
+This one creates the installer in `installer/dist`. It needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) and downloads Python the first time:
+
+```powershell
+py -3.15 installer/build.py 1.9
+```

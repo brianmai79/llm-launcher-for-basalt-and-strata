@@ -44,14 +44,21 @@ def move(folder):
     MODELS_DIR = ROOT / "models"
 
 
+def _version(folder):
+    """version.txt lo scrive l'aggiornamento del launcher; con gli archivi estratti a mano vale la cartella piu' nuova tra quelle pronte (uv sync crea .venv)."""
+    try:
+        return (Path(folder) / "version.txt").read_text(encoding="utf-8-sig").split()[0]
+    except (OSError, IndexError, UnicodeDecodeError):
+        found = [p.parent.parent for p in Path(folder).glob("basalt-v[0-9]*-windows-x64/bin/basalt.exe")]
+        best = max(found, key=lambda d: ((d / ".venv").is_dir(), [int(n) for n in re.findall(r"\d+", d.name)]), default=None)
+        return best and best.name[8:-12]
+
+
 def lacks(folder):
     """Perche' questa cartella non e' quella di Basalt, None se lo e'."""
-    try:
-        v = (Path(folder) / "version.txt").read_text(encoding="utf-8-sig").split()[0]
-    except (OSError, IndexError, UnicodeDecodeError):
-        v = ""
-    if not re.fullmatch(r"\d[\w.-]*", v):
-        return f"in {folder} non c'è Basalt: manca version.txt"
+    v = _version(folder)
+    if not re.fullmatch(r"\d[\w.-]*", v or ""):
+        return f"in {folder} non c'è Basalt: manca {'version.txt' if v else 'basalt-v…-windows-x64'}"
     exe = f"basalt-v{v}-windows-x64\\bin\\basalt.exe"
     return None if (Path(folder) / exe).is_file() else f"in {folder} non c'è Basalt: manca {exe}"
 
@@ -61,10 +68,7 @@ def home():
 
 
 def version():
-    try:
-        return (ROOT / "version.txt").read_text(encoding="utf-8-sig").split()[0]
-    except (OSError, IndexError):
-        return None
+    return _version(ROOT)
 
 
 def _docs():
@@ -495,6 +499,9 @@ def update(job, fetch=_get, run=None):
         raise ValueError(f"la cartella {target} esiste già: spostala e riprova")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir()
+    pinned = old and not (ROOT / "version.txt").is_file()
+    if pinned:  # se no la cartella nuova varrebbe subito, prima dei controlli
+        (ROOT / "version.txt").write_text(old, encoding="ascii")
     done = False
     try:
         if not files.fetch(job, asset["browser_download_url"], asset["size"], sha.group(1), tmp / "pacchetto.part", asset["name"]):
@@ -526,4 +533,6 @@ def update(job, fetch=_get, run=None):
     finally:
         if not done:
             shutil.rmtree(target, ignore_errors=True)
+            if pinned and not target.exists():
+                (ROOT / "version.txt").unlink(missing_ok=True)
         shutil.rmtree(tmp, ignore_errors=True)  # per ultima: dice di chi e' la cartella nuova

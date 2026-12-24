@@ -133,7 +133,7 @@ class TraduzioneTest(unittest.TestCase):
         self.assertEqual(len(self.missing(new)), len(new))
 
     def test_ogni_messaggio_del_programma(self):
-        texts = [t for p in sorted(HERE.glob("*.py")) for t in python_texts(p) if " " in t or t[:1].isupper()]
+        texts = [t for p in sorted(HERE.glob("*.py")) if p.name != "prerequisites.py" for t in python_texts(p) if " " in t or t[:1].isupper()]  # prerequisites.py parla all'installer e ha gia' le due lingue
         self.assertEqual(self.missing(texts), [])
 
     def test_ogni_testo_della_pagina(self):
