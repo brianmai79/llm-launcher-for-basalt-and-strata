@@ -85,10 +85,10 @@ Da lì in poi il launcher si apre dal menu Start. Per aggiornarlo, apri l'instal
 
 ### Dal repository
 
-Servono Git e Python 3.15. Scarica la versione 1.8:
+Servono Git e Python 3.15. Scarica la versione 1.9:
 
 ```powershell
-git clone --branch v1.8 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.9 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 Dalla cartella del repository, accendi il launcher:
