@@ -29,11 +29,11 @@ console.log(JSON.stringify(vm.runInContext('list.map(tr)', ctx)));
 ITALIAN = re.compile(r"[àèéìòù]|\b(il|lo|la|gli|le|un|una|uno|di|del|dello|della|dei|degli|delle|dal|dalla|nel|nella|sul|sulla|al|alla|e|o|non|che|chi|con|senza|sono|ha|si|se|da|su|ma|poi|questo|questa|altri|altre"
                      r"|modello|modelli|motore|motori|scheda|disco|prova|prove|contesto|visione|accesa|acceso|spenta|spento|risposte|circa|nuovo|nuova|nessun|nessuna|versione|parametri|lento|profilo|profili|usati|liberi|misurato|misurare)\b", re.I)
 # mai mostrati, oppure mandati ai modelli: cambiarli renderebbe le prove non confrontabili
-HIDDEN = re.compile(r"\\[bsdwS(|]|^import sys|https?:|default-src|^You are Codex| is:issue |^Software|^(Che cosa vedi|Spiegami in|Scrivi in Python|Scrivi l'inizio)|^(name|base_url|env_key|wire_api) = |^Bearer |^PID eq| OR ")
+HIDDEN = re.compile(r"^data-go=|\\[bsdwS(|]|^import sys|https?:|default-src|^You are Codex| is:issue |^Software|^(Che cosa vedi|Spiegami in|Scrivi in Python|Scrivi l'inizio)|^(name|base_url|env_key|wire_api) = |^Bearer |^PID eq| OR ")
 SAME = {"e", "o", "il 7"}  # pezzi di codice, mai un testo da soli
 # uguali nelle due lingue, o scritti nella lingua giusta dal programma. Una frase o una parola con la maiuscola che resta uguale e non e' qui manca in en.js.
 # shortcut: una parola sola minuscola non si distingue da un nome del codice: la ferma solo ITALIAN
-NAMES = {"Basalt", "Strata", "Strata Control", "Drafter", "Harness", "Codex Desktop", "Eng", "English", "Ita", "Italiano", "LLM Launcher for Basalt and Strata", "Hugging Face", "NVIDIA GeForce", "3. Harness", "Packages", 'cmd.exe /s /k ""7""',
+NAMES = {"Basalt", "Strata", "Strata Control", "Drafter", "Harness", "Codex Desktop", "Eng", "English", "Ita", "Italiano", "LLM Launcher for Basalt and Strata", "Hugging Face", "Hugging Face 7", "NVIDIA GeForce", "3. Harness", "Packages", 'cmd.exe /s /k ""7""',
          "Balanced", "Compact", "Ultra", "Help", "Guess", "Bypass", "Authorization", "Range", "Host", "Ciao", "Eff", "Fit", "Gib", "Need", "Only", "Opt", "Par", "Spec", "Vis", "UkisAI", "NemoChonk Nano 95B", "DFlash 2",
          "Where to save the model", "Where the engine is", "gate and up differ in type", "off, dynamic", "stream_idle_timeout_ms = 600000", "model_catalog_json = 7", "tg conv", "tg prose", "tg struct", "as JSON:", ", default", "default 7", ",| and", "use strict", "; charset=utf-8",
          "Strata: 7", "7 UkisAI 7", "Local engine 7"} | set(codex.EFFORTS_EN.values())

@@ -4,7 +4,7 @@ import tempfile
 import time
 import unittest
 import urllib.error
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -193,6 +193,13 @@ class BugsTest(unittest.TestCase):
         def net(url):
             raise urllib.error.HTTPError(url, 403, "rate limit exceeded", {}, io.BytesIO())
         self.assertIn("riprova tra un minuto", bugs.scan(self.file, STRATA, [], net, NOW)[0])
+
+    def test_checks_close_together_ask_the_engines_once(self):
+        nets = [Net(), Net(), Net()]
+        for net, minutes in zip(nets, (0, 1, 5)):  # seguire tre profili di fila vuol dire tre controlli
+            self.assertEqual(bugs.scan(self.file, STRATA, ["a/b"], net, NOW + timedelta(minutes=minutes)), [])
+        self.assertEqual([any("api.github" in u for u in net.asked) for net in nets], [True, False, True])
+        self.assertTrue(all(any("a/b" in u for u in net.asked) for net in nets))
 
     def test_nothing_personal_is_sent(self):
         net = Net()

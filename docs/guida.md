@@ -19,7 +19,7 @@ In alto trovi la memoria usata e libera di scheda video e RAM, «Aggiorna», che
 Nel [Cruscotto](http://127.0.0.1:47900/) la colonna a sinistra ha tre passi:
 
 1. Motore: Basalt o Strata.
-2. Modello: prima quelli sul PC, poi quelli che entrano, quelli lenti e quelli che non entrano.
+2. Modello: prima quelli sul PC, poi le versioni spuntate in «Repository che segui». «Tutto il resto» apre gli altri. Ogni riga mostra il suo motore, e scegliere un modello passa anche a quel motore.
 3. Harness, cioè il programma che userà il modello: Codex Desktop o Codex nel terminale.
 
 Quando si può partire, «Avvia» lampeggia in verde. Sotto al tasto c'è l'elenco di quello che farà: spegnere il motore acceso, caricare il modello, allineare `config.toml`, aprire l'harness. I passi già fatti non compaiono. Se deve interrompere un motore o chiudere Codex Desktop, il launcher chiede conferma. Le sessioni di Codex nel terminale non le chiude mai.
@@ -27,6 +27,14 @@ Quando si può partire, «Avvia» lampeggia in verde. Sotto al tasto c'è l'elen
 Durante il caricamento la linea a sinistra diventa verde un passo alla volta. Alla fine il tasto resta verde e dice «Avviato».
 
 Per liberare la memoria usa «Spegni». Chiudere la finestra del launcher non spegne il motore.
+
+## Seguire profili e repository
+
+Apri «Repository che segui», in alto nel Cruscotto, con «Mostra». Scegli un profilo a sinistra per vedere a destra i suoi repository: la freccia apre le versioni, e quelle che spunti vanno nell'elenco dei modelli e nella Mappa. Il nome di un repository porta alla sua pagina su Hugging Face.
+
+Per aggiungerne uno scrivi il nome in «Segui un profilo o un repository», per esempio `ukisai` o `ukisai/Swift-Qwen4-35B-A3B-GGUF`, oppure incolla il link alla sua pagina. «Smetti di seguire» toglie dagli elenchi i modelli di quel profilo, tranne quelli che hai sul PC. Sono scelte che restano nel launcher: nel tuo account Hugging Face non cambia niente.
+
+In fondo ci sono i repository che Basalt e Strata non sanno caricare, con il formato di ognuno. Gli autori dei cataloghi dei due motori si leggono sempre e non si possono togliere.
 
 ## Cambiare i parametri
 
@@ -80,7 +88,7 @@ In fondo alla vista, «Misura il disco» legge la velocità dell'SSD dove sta il
 
 Il launcher controlla ogni settimana i modelli pubblicati dagli autori dei motori e dai profili che segui, i cataloghi e le versioni di Basalt e Strata e le segnalazioni aperte nei loro repository e in quelli dei modelli. La frequenza si cambia in fondo alla pagina con «Controlla da solo»; «Cerca novità» fa partire il controllo subito. «Cosa è cambiato» elenca le differenze trovate.
 
-Per vedere anche i modelli dei profili che segui e dei tuoi «mi piace», scrivi il tuo nome utente in «Utente Hugging Face», accanto a quella voce. Il launcher legge solo il tuo profilo pubblico e non chiede password né chiavi. Se lo lasci vuoto, vedi i modelli degli autori dei motori.
+Se segui già dei profili su Hugging Face, non serve aggiungerli uno per uno. Per vedere i loro modelli e i tuoi «mi piace», scrivi il tuo nome utente in «Utente Hugging Face», accanto a quella voce. Il launcher legge solo il tuo profilo pubblico e non chiede password né chiavi. Se lo lasci vuoto, vedi i modelli degli autori dei motori e dei profili aggiunti da te.
 
 Niente si scarica o si aggiorna da solo. Quando esce una versione nuova di un motore compare un avviso giallo con «Aggiorna», che chiede conferma. Anche il tasto Basalt o Strata lo segnala, e diventa verde quando l'aggiornamento è finito. La versione nuova di Basalt si usa solo se supera i controlli, e la vecchia resta sul disco.
 

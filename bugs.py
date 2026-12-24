@@ -5,7 +5,7 @@ import json
 import re
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -90,7 +90,12 @@ def _talks(repo, fetch):
 
 def scan(cache, engines, repos, fetch=hf._fetch, now=None):
     """Rilegge le segnalazioni e le salva. Cio' che non risponde resta com'era, con la data di allora."""
-    at, errors, saved = (now or datetime.now(timezone.utc)).isoformat(), [], load(cache)
+    now = now or datetime.now(timezone.utc)
+    at, errors, saved = now.isoformat(), [], load(cache)
+
+    def recent(r):  # GitHub accetta dieci domande al minuto: due controlli di fila le supererebbero
+        got = saved["engines"].get(r)
+        return got if got and timedelta(0) < now - datetime.fromisoformat(got["at"]) < timedelta(minutes=2) else None
 
     def read(how, where, repo):
         try:
@@ -102,7 +107,7 @@ def scan(cache, engines, repos, fetch=hf._fetch, now=None):
             errors.append(f"segnalazioni aperte di {repo}: risposta incompleta o inattesa")
         return where.get(repo)
 
-    fresh = {"engines": {r: read(_issues, saved["engines"], r) for r in engines.values()}}
+    fresh = {"engines": {r: recent(r) or read(_issues, saved["engines"], r) for r in engines.values()}}
     with ThreadPoolExecutor(6) as pool:
         fresh["repos"] = dict(zip(repos, pool.map(lambda r: read(_talks, saved["repos"], r), repos)))
     fresh = {k: {r: x for r, x in v.items() if x} for k, v in fresh.items()} | {"names": engines, "v": FORMAT}

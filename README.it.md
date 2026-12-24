@@ -19,9 +19,15 @@ Nella stessa pagina ci sono i parametri del motore: in viola i default, in bianc
 
 ![Cruscotto con i tre passi a sinistra, la memoria usata dal modello al centro e i parametri del motore a destra](docs/img/it/dashboard.png)
 
+### Seguire i repository su Hugging Face
+
+«Repository che segui», in alto nel Cruscotto, elenca i repository di ogni profilo con il modello di partenza, il motore che lo fa girare e il link alla sua pagina. Spunta le versioni che ti interessano: compaiono nell'elenco dei modelli e nella Mappa. I repository che nessuno dei due motori sa caricare stanno a parte, con il loro formato.
+
+![Repository che segui, con i profili a sinistra e i repository di un profilo a destra, due versioni spuntate](docs/img/it/follow.png)
+
 ### Vedere cosa entra in memoria
 
-La Mappa elenca i modelli del motore scelto con la memoria della scheda video, la RAM e l'SSD che richiedono, e separa quelli che entrano da quelli lenti e da quelli che non girano. Per i modelli mai avviati sono stime.
+La Mappa mette in un elenco solo i modelli di Basalt e di Strata, ognuno con il suo motore e con la memoria della scheda video, la RAM e l'SSD che richiede. Si apre sui modelli che hai sul PC e sulle versioni spuntate. «Tutti» aggiunge gli altri, divisi tra quelli che entrano, quelli lenti e quelli che non girano. Per i modelli mai avviati sono stime.
 
 ![Mappa dei modelli, con una barra per ognuno divisa tra scheda video, RAM e SSD](docs/img/it/map.png)
 
@@ -81,7 +87,7 @@ py -3.15 launcher.py
 
 Il launcher usa la porta 47900 o, se è occupata, la prima libera fino a 47910. Chiusa la finestra, si spegne da solo dopo circa 3 minuti. I motori accesi restano accesi.
 
-I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face dei loro autori. Per aggiungere i profili che segui e i tuoi «mi piace», scrivi il tuo nome utente di Hugging Face in fondo alla pagina.
+I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face dei loro autori. Per aggiungerne altri, scrivi un profilo o un repository in «Repository che segui». Se in fondo alla pagina scrivi il tuo nome utente di Hugging Face, il launcher legge anche i profili che segui lì e i tuoi «mi piace».
 
 ## Dati e sicurezza
 

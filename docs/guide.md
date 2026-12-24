@@ -19,7 +19,7 @@ At the top you can see how much graphics card memory and RAM is used and free. "
 The left column of the [Dashboard](http://127.0.0.1:47900/) has three steps:
 
 1. Engine: Basalt or Strata.
-2. Model: the ones on the PC come first, then those that fit, the slow ones and those that don't fit.
+2. Model: the ones on the PC come first, then the versions you ticked in "Repositories you follow". "Everything else" opens the rest. Each row shows its engine, and picking a model also switches to that engine.
 3. Harness, the program that will use the model: Codex Desktop or Codex in the terminal.
 
 "Start" blinks green when everything is ready to go. Under the button is the list of what it will do: stop the running engine, load the model, align `config.toml`, open the harness. Steps that are already done are left out. If it has to interrupt an engine or close Codex Desktop, the launcher asks first. It never closes Codex sessions in the terminal.
@@ -27,6 +27,14 @@ The left column of the [Dashboard](http://127.0.0.1:47900/) has three steps:
 While the model loads, the line on the left turns green one step at a time. At the end the button stays green and says "Started".
 
 Use "Stop" to free the memory. Closing the launcher window does not stop the engine.
+
+## Follow profiles and repositories
+
+Open "Repositories you follow" at the top of the Dashboard with "Show". Pick a profile on the left to see its repositories on the right: the arrow opens the versions, and the ones you tick go into the model list and the Map. A repository's name links to its page on Hugging Face.
+
+To add one, type its name in "Follow a profile or a repository", for example `ukisai` or `ukisai/Swift-Qwen4-35B-A3B-GGUF`, or paste the link to its page. "Stop following" takes a profile's models off the lists, except the ones you have on the PC. The launcher keeps these choices to itself: nothing changes in your Hugging Face account.
+
+At the bottom are the repositories that Basalt and Strata can't load, with the format of each one. The authors of the two engines' catalogues are always read and can't be removed.
 
 ## Change the parameters
 
@@ -80,7 +88,7 @@ At the bottom of the view, "Measure the drive" reads the speed of the SSD the mo
 
 Every week the launcher checks the models published by the engine authors and by the profiles you follow, the Basalt and Strata catalogues and versions, and the open issues in the engine and model repositories. You can change how often with "Check automatically" at the bottom of the page, or run it now with "Check for updates". "What changed" lists the differences.
 
-To see models from the profiles you follow and from your likes, write your Hugging Face user name in "Hugging Face user", next to that setting. The launcher only reads your public profile and needs no password or key. If you leave it empty, you see the models of the engine authors.
+If you already follow profiles on Hugging Face, you don't have to add them one by one. To see their models and your likes, write your Hugging Face user name in "Hugging Face user", next to that setting. The launcher only reads your public profile and needs no password or key. If you leave it empty, you see the models of the engine authors and of the profiles you added yourself.
 
 The launcher never downloads or updates anything by itself. When a new engine version is out, a yellow notice appears with an "Update" button that asks you to confirm. The Basalt or Strata button is marked too, and turns green once the update is done. A new version of Basalt is only used if it passes the checks, and the old one stays on the drive.
 

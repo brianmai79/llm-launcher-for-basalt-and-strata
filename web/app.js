@@ -28,16 +28,16 @@ async function api(path, body) {
 }
 
 // ---------- scelta: motore, modello e vista stanno nell'indirizzo ----------
-function groups() {
-  const by = new Map();
-  for (const m of S.engines[sel.engine].models) by.has(m.group) ? by.get(m.group).push(m) : by.set(m.group, [m]);
-  return [...by.values()].map(list => {
-    const rank = m => VERDICT[m.fit.v][2];
-    // prima quella sul PC, poi la più adatta: tra quelle che entrano la più grande, altrimenti la più leggera
-    const best = [...list].sort((a, b) => !!b.path - !!a.path || rank(b) - rank(a) || (rank(a) > 2 ? b.gib - a.gib : a.gib - b.gib))[0];
+const rank = m => VERDICT[m.fit.v][2];
+// prima quella sul PC, poi la più adatta: tra quelle che entrano la più grande, altrimenti la più leggera
+const bestOf = list => [...list].sort((a, b) => !!b.path - !!a.path || rank(b) - rank(a) || (rank(a) > 2 ? b.gib - a.gib : a.gib - b.gib))[0];
+function groupsOf(models) {
+  return [...Map.groupBy(models, m => m.engine + m.group).values()].map(list => {
+    const best = bestOf(list);
     return { list, best, installed: list.some(m => m.path), fresh: list.some(m => m.is_new) };
   }).sort((a, b) => b.installed - a.installed || VERDICT[b.best.fit.v][2] - VERDICT[a.best.fit.v][2] || a.best.name.localeCompare(b.best.name));
 }
+const groups = () => groupsOf(S.engines[sel.engine].models);
 const current = () => S.engines[sel.engine].models.find(m => m.id === sel.id);
 
 function readHash() {
@@ -80,13 +80,6 @@ const tags = g => (doubtful(g.list.find(m => m.id === sel.id) || g.best) ? '<spa
 const parts = f => PARTS.map(([k]) => [k, f[k] || 0]).filter(p => p[1] > 0);
 const legend = () => `<div class="legend">${PARTS.map(([k, t]) => `<span><i class="${k}"></i>${t}</span>`).join('')}</div>`;
 const tip = m => m.fit.vram == null ? 'ripartizione non calcolata' : parts(m.fit).map(([k, n]) => `${PARTS.find(p => p[0] === k)[1]} ${num(n)}`).join(', ') + ' GiB';
-const byLine = m => `${VERDICT[m.fit.v][0]} · ${esc(m.author)}`;
-
-function pick(g) {
-  const m = g.best, on = g.list.some(x => x.id === sel.id);
-  return `<li><button class="pick ${m.fit.v}" data-go="${esc(m.id)}" data-k="m:${esc(m.group)}" aria-pressed="${on}">${icon(m.fit.v)}
-    <span class="t"><span class="n">${esc(m.name)}</span><span class="small muted">${byLine(m)}</span></span>${tags(g)}</button></li>`;
-}
 
 const repoLink = (m, text) => `<a href="${m.repo ? `https://huggingface.co/${esc(encodeURI(m.repo))}` : `https://huggingface.co/models?search=${esc(encodeURIComponent(m.version || m.name))}`}" target="_blank" rel="noreferrer">${esc(m.repo ? text || m.repo : 'Cerca il repository su Hugging Face')}</a>`;
 
@@ -265,32 +258,15 @@ function sectioned(all) {
 const VIEW = {
   cruscotto: (gs, m) => `<section class="panel guide" aria-label="Tre passi e avvio">
       <div class="step"><div class="rail" id="g-rail0"></div><div><h2>1. Motore</h2><div id="g-engine"></div></div></div>
-      <div class="step"><div class="rail" id="g-rail1"></div><div><h2>2. Modello</h2><div class="list" id="g-list" tabindex="0" role="region" aria-label="Modelli">${sectioned(gs).map(([t, l]) => `<h3>${t}</h3><ul>${l.map(pick).join('')}</ul>`).join('')}</div></div></div>
+      <div class="step"><div class="rail" id="g-rail1"></div><div><h2>2. Modello</h2><div class="list" id="g-list" tabindex="0" role="region" aria-label="Modelli">${sideList()}</div></div></div>
       <div class="step"><div class="rail" id="g-rail2"></div><div><h2>3. Harness</h2><div id="g-harness"></div></div></div>
       <div class="launch" id="g-start"></div></section>
     <div class="mid">${detail(m)}${scoreCard(m)}</div><div class="side">${paramPanel(m)}<section class="panel" id="config" aria-label="File di configurazione"></section></div>`,
 
-  mappa(gs, m) {
-    const w = n => pct(100 * n / AXIS), cap = w(S.hw.vram_gib || 0);
-    const row = g => {
-      const x = g.list.find(v => v.id === sel.id) || g.best, f = x.fit;
-      let used = 0, cut = false;
-      const bars = (f.vram == null ? [['table', x.gib || 0]] : parts(f)).map(([k, n]) => {
-        const fits = Math.min(n, Math.max(0, AXIS - used)); used += n; cut ||= used > AXIS;
-        return `<i class="${k}" style="width:${w(fits)}"></i>`;
-      }).join('');
-      return `<li><button class="maprow" data-go="${esc(x.id)}" data-k="m:${esc(x.group)}" aria-pressed="${x.id === sel.id}" title="${esc(tip(x))}">
-        <span class="name">${icon(f.v)}<span>${esc(x.name)}</span>${tags(g)}</span>
-        <span class="track">${bars}${cut ? '<svg class="cut" viewBox="0 0 22 28" aria-hidden="true"><path d="M4 28L12 0h7L11 28z" fill="var(--panel)"/></svg>' : ''}<span class="cap" style="left:${cap}"></span></span><b>${num(x.gib)}</b></button></li>`;
-    };
-    return `<section class="panel" aria-label="Mappa della memoria"><h2>Cosa gira su questo PC</h2>${legend()}
-      <p class="small muted">Valori in GiB. ${sel.engine === 'basalt' ? 'Circa 3 GiB della scheda restano al contesto.' : 'Nei conti di Strata entrano anche contesto e tabella n-gram.'} Le barre oltre ${AXIS} GiB sono tagliate.</p>
-      ${sectioned(gs).map(([t, l]) => `<div><h3>${t}</h3><ul>${l.map(row).join('')}</ul></div>`).join('')}
-      ${S.hw.vram_gib ? `<div class="maprow foot" aria-hidden="true"><span></span><span class="track"><span style="left:${cap}">La tua scheda: ${num(S.hw.vram_gib)}</span></span><span></span></div>` : ''}</section>
+  mappa: (gs, m) => `${mapList()}
       <section class="panel" aria-label="Modello scelto"><div class="head"><div><h2>${esc(m.name)}</h2></div><p class="where muted">${where(m)}</p></div>${versions(m)}${actions(m)}${whyLine(m)}
       ${params.length ? `<dl class="tiles">${params.map(p => `<div class="tile ${p.value === p.default ? 'is-default' : ''}"><dt>${esc(p.key)}</dt><dd>${esc(p.value)}<small>${p.value === p.default ? 'default' : `default ${esc(p.default)}`}</small></dd></div>`).join('')}</dl>
-        <p class="small muted">Si cambiano nel Cruscotto.</p>` : ''}</section>`;
-  },
+        <p class="small muted">Si cambiano nel Cruscotto.</p>` : ''}</section>`,
 
   banco(gs, m) {
     const s = m.path && standings(S.history).find(x => x.engine === m.engine && x.model === m.version), r = s && (runOf(s, true) || runOf(s, false));
@@ -366,7 +342,7 @@ function foot() {
     ${homeBox(e.home)}
     <label class="version" title="Il launcher legge i profili che segui e i tuoi «mi piace», che sono pubblici. Vuoto: solo gli autori dei motori."><span class="muted">Utente Hugging Face</span><input id="hf-user" data-k="hf-user" value="${esc(S.settings.hf_user)}" maxlength="96" autocomplete="off" spellcheck="false" translate="no"></label>
     <label class="version"><span class="muted">Controlla da solo</span><select id="days" data-k="days">${[...new Set([1, 7, 14, 30, 0, S.settings.check_days])].map(d => `<option value="${d}" ${d === S.settings.check_days ? 'selected' : ''}>${EVERY[d] || `ogni ${d} giorni`}</option>`).join('')}</select></label>
-    <span class="muted small" id="checked">${S.checked_at ? `Ultimo controllo: ${day(S.checked_at)}` : 'Nessun controllo riuscito'}</span><button class="btn" id="scan" title="Controlla su Internet nuovi modelli, versioni di Basalt e Strata e segnalazioni aperte. Non scarica modelli e non installa niente." data-k="scan">Cerca novità</button>
+    <span class="muted small" id="checked">${S.checked_at ? `Ultimo controllo: ${day(S.checked_at)}` : 'Nessun controllo riuscito'}</span><button class="btn" data-scan="1" title="Controlla su Internet nuovi modelli, versioni di Basalt e Strata e segnalazioni aperte. Non scarica modelli e non installa niente." data-k="scan">Cerca novità</button>
     <details class="changes" ${changesOpen ? 'open' : ''}><summary data-k="changes">Cosa è cambiato${S.changes.length ? ` (${S.changes.length})` : ''}</summary>
       ${S.changes.length ? `<ul>${S.changes.slice(0, 40).map(c => `<li><span class="muted">${day(c.date)}</span> ${esc(c.text)}</li>`).join('')}</ul>${S.changes.length > 40 ? `<p class="small muted">Le prime 40 di ${S.changes.length}.</p>` : ''}` : '<p class="muted">Ancora niente. Qui compaiono versioni, default, modelli, file, profili e scheda che cambiano.</p>'}</details>`;
   document.querySelector('.changes').addEventListener('toggle', ev => { changesOpen = ev.target.open; });
@@ -429,6 +405,7 @@ function paintLive() {
   if (S?.errors.length) lines.push(`Non hanno risposto: ${S.errors.map(esc).join('; ')}. Per questi vedi l'elenco dell'ultimo controllo riuscito.`);
   put($('notice'), lines.map(l => `<p>${l}</p>`).join(''));
   if (S) {
+    followPanel();
     routeBar();
     updateBar();
     const n = Object.values(S.engines).flatMap(e => e.models).filter(x => x.path).length, on = Object.keys(ENGINES).filter(k => live?.on[k]).map(k => ENGINES[k]);
@@ -436,7 +413,7 @@ function paintLive() {
     put($('read'), text);
   }
   jobPanel();
-  if ($('scan')) $('scan').disabled = !!run;
+  for (const b of document.querySelectorAll('[data-scan]')) b.disabled = !!run;
   // durante un download un motore si può spegnere; durante il suo avvio c'è Annulla
   const free = { align: true, stop: !/^(Avvio|Aggiornamento|Prova) /.test(live?.job.name) };
   for (const b of document.querySelectorAll('[data-act]')) b.disabled = lost || acting || b.dataset.off === '1' || (!!run && !free[b.dataset.act]);
@@ -502,7 +479,7 @@ document.addEventListener('click', async ev => {
     paintLive();
   } else if (d.engine) go({ engine: d.engine, id: '' });
   else if (d.view) go({ view: d.view });
-  else if (d.go) go({ id: d.go });
+  else if (d.go) go({ engine: d.on || sel.engine, id: d.go });
   else if (d.help) { open = open === d.help ? '' : d.help; render(); }
   else if (d.default) save({ [d.default]: 'default' });
   else if (b.id === 'key-off') saveKey('');
@@ -510,7 +487,7 @@ document.addEventListener('click', async ev => {
   else if (b.id === 'use-def') save(Object.fromEntries(params.map(p => [p.key, 'default'])));
   else if (b.id === 'home-browse') moveHome();
   else if (b.dataset.hush) { hushed.add(b.dataset.hush); paintLive(); }
-  else if (b.id === 'scan') { await api('scan', {}); live = await api('live'); paintLive(); }
+  else if (d.scan) { await api('scan', {}); live = await api('live'); paintLive(); }
 });
 document.addEventListener('submit', ev => {
   if (ev.target.id !== 'key-form') return;

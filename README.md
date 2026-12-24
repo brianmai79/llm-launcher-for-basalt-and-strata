@@ -19,9 +19,15 @@ The same page has the engine parameters. Defaults are purple, changed values are
 
 ![Dashboard with the three steps on the left, the memory used by the model in the middle and the engine parameters on the right](docs/img/en/dashboard.png)
 
+### Follow repositories on Hugging Face
+
+"Repositories you follow", at the top of the Dashboard, lists the repositories of each profile with the original model, the engine that runs it and a link to its page. Tick the versions you are interested in and they appear in the model list and in the Map. Repositories that neither engine can load are listed separately with their format.
+
+![Repositories you follow, with the profiles on the left and the repositories of one profile on the right, two versions ticked](docs/img/en/follow.png)
+
 ### See what fits in memory
 
-The Map lists the chosen engine's models with the graphics card memory, RAM and SSD it needs, and separates the ones that fit from the slow ones and those that won't run. For models you have not run yet these are estimates.
+The Map puts the Basalt and Strata models in one list, with the engine that runs each one and the graphics card memory, RAM and SSD it needs. It opens on the models you have on the PC and the versions you ticked. "All" adds the others, divided into those that fit, the slow ones and those that won't run. For models you have not run yet these are estimates.
 
 ![Map of the models, with a bar for each one split between graphics card, RAM and SSD](docs/img/en/map.png)
 
@@ -81,7 +87,7 @@ py -3.15 launcher.py
 
 The launcher uses port 47900 or, if that is taken, the first free one up to 47910. About 3 minutes after you close the window, it shuts itself down. Running engines stay on.
 
-The models listed come from the engines' catalogues and their authors' Hugging Face profiles. To add the profiles you follow and your likes, write your Hugging Face user name at the bottom of the page.
+The models listed come from the engines' catalogues and their authors' Hugging Face profiles. To add others, type a profile or a repository in "Repositories you follow". If you write your Hugging Face user name at the bottom of the page, the launcher also reads the profiles you follow there and your likes.
 
 ## Data and security
 

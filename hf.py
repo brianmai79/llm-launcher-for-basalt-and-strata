@@ -117,7 +117,9 @@ def scan(user, cache, follow=(), fetch=_fetch, now=None):
     following = get(f"users/{quote(user)}/following", "profili seguiti", lambda j: [f["user"] for f in j]) if user else []
     if following is None:  # utente sbagliato o senza risposta: si rileggono gli autori gia' noti
         following = old["authors"]
-    authors = list(dict.fromkeys([*OFFICIAL, *following, *(f for f in follow if "/" not in f)]))
+    # un nome scritto con altre maiuscole e' lo stesso profilo
+    known = {a.lower(): a for a in [*(f for f in follow if "/" not in f), *(r["author"] for r in old["rows"]), *following]}
+    authors = list(dict.fromkeys(known.get(a.lower(), a) for a in [*OFFICIAL, *following, *(f for f in follow if "/" not in f)]))
     likes = get(f"users/{quote(user)}/likes", "mi piace", lambda j: [x["repo"]["name"] for x in j if x["repo"].get("type") == "model"]) if user else []
     asked = {f for f in follow if "/" in f}
     repos.update(likes or [], asked)
