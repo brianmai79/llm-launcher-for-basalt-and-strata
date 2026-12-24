@@ -9,7 +9,7 @@ from pathlib import Path
 
 import files
 
-NUMBER = "1.11"  # il tag della release e' v + questo numero
+NUMBER = "1.12"  # il tag della release e' v + questo numero
 HERE = Path(__file__).resolve().parent
 REPO = "brianmai79/llm-launcher-for-basalt-and-strata"
 SOURCE = f"https://github.com/{REPO}.git"
