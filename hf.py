@@ -14,8 +14,8 @@ OFFICIAL = ["jesdga", "strata-engine"]  # i cataloghi dei due motori, anche se n
 # file di servizio: tabella n-gram, bozze, lettore immagini, statistiche. Non sono modelli da caricare.
 COMPANION = re.compile(r"mmproj|imatrix|[-_](PLE|MTP|Vision|Engram|DMTP\d*|DFlash2?)([-_.]|$)", re.I)
 SHARD = re.compile(r"-(\d{5})-of-(\d{5})$")
-# architetture GGUF che Strata carica anche se il file e' di un altro autore (qwen4exp e qwen35moe)
-STRATA_GGUF = re.compile(r"qwen4-35b-a3b|qwen3\.8-flash-next|qwen3\.6-35b-a3b", re.I)
+# modelli che Strata carica in GGUF anche se il file e' di un altro autore; si cercano nel nome del repository e in quello del modello di partenza
+STRATA_GGUF = re.compile(r"qwen4-35b-a3b|qwen3\.8-flash-next|qwen3\.6-35b-a3b|inkling-2-mini", re.I)
 
 
 def _fetch(url):
@@ -24,24 +24,42 @@ def _fetch(url):
         return json.load(r)
 
 
-def _engine(path, repo):
+def _engine(path, repo, base):
     if COMPANION.search(Path(path).name) or COMPANION.search(path.split("/")[0] if "/" in path else ""):
         return None
     ext = path.rsplit(".", 1)[-1].lower()
     if ext in ("basalt", "strata"):
         return ext
-    return "strata" if ext == "gguf" and STRATA_GGUF.search(repo) else None
+    return "strata" if ext == "gguf" and STRATA_GGUF.search(f"{repo} {base}") else None
 
 
-def _versions(info):
+def _brief(info):
+    """Quello che serve per dire se un repository gira qui: file, formato e modello di partenza (nelle fusioni quello col nome piu' corto)."""
+    tags, paths = info.get("tags") or [], [s["rfilename"] for s in info.get("siblings") or []]
+    bases = [t.split(":", 1)[1] for t in tags if t.count(":") == 1 and t.startswith("base_model:")]
+    exts = {p.rsplit(".", 1)[-1].lower() for p in paths}
+    return {"repo": info["id"], "paths": paths, "base": min(bases, key=lambda b: len(b.split("/")[-1]), default=""),
+            "kind": "MLX" if "mlx" in tags else next((k for k in ("GGUF", "safetensors", "ONNX") if k.lower() in exts), "altro")}
+
+
+def _root(repo, bases):
+    """Il modello da cui parte tutto: una versione compressa indica quella intera, che indica l'originale."""
+    seen = set()
+    while bases.get(repo) and repo not in seen:
+        seen.add(repo)
+        repo = bases[repo]
+    return repo if seen else ""
+
+
+def _versions(info, base=""):
     """I file di un repository raccolti per versione: le parti di un file diviso contano come una."""
     found = {}
     for s in info["siblings"]:
-        engine = _engine(s["rfilename"], info["id"])
+        engine = _engine(s["rfilename"], info["id"], base)
         if not engine:
             continue
         version = SHARD.sub("", Path(s["rfilename"]).name.rsplit(".", 1)[0])
-        r = found.setdefault(version, {"repo": info["id"], "author": info["id"].split("/")[0], "engine": engine, "version": version,
+        r = found.setdefault(version, {"repo": info["id"], "author": info["id"].split("/")[0], "engine": engine, "version": version, "base": base,
                                        "files": [], "created": info["createdAt"], "updated": info["lastModified"]})
         r["files"].append({"path": s["rfilename"], "bytes": s["size"], "sha256": (s.get("lfs") or {}).get("sha256")})
     for r in found.values():
@@ -53,7 +71,7 @@ def _versions(info):
 
 def fresh(row, fetch=_fetch):
     """I file di una riga com'e' pubblicata adesso."""
-    now = next((r for r in _versions(fetch(API + f"models/{quote(row['repo'])}?blobs=true")) if r["files"][0]["path"] == row["files"][0]["path"]), None)
+    now = next((r for r in _versions(fetch(API + f"models/{quote(row['repo'])}?blobs=true"), row.get("base", "")) if r["files"][0]["path"] == row["files"][0]["path"]), None)
     if not now:
         raise ValueError("l'autore ha tolto questo file")
     return now["files"]
@@ -70,10 +88,6 @@ def renew(cache, row, files):
             tmp.replace(cache)
 
 
-def _wanted(info):
-    return any(_engine(s["rfilename"], info["id"]) for s in info.get("siblings") or [])
-
-
 def load(cache):
     try:
         saved = json.loads(Path(cache).read_text(encoding="utf-8"))
@@ -84,8 +98,9 @@ def load(cache):
     return {"rows": [], "checked_at": None, "authors": [], "seen": {}}
 
 
-def scan(user, cache, fetch=_fetch, now=None):
-    """Elenco aggiornato e salvato; senza utente legge solo gli autori dei motori. Cio' che non risponde resta com'era nell'ultimo controllo riuscito."""
+def scan(user, cache, follow=(), fetch=_fetch, now=None):
+    """Elenco aggiornato e salvato; senza utente legge gli autori dei motori e `follow`, i profili e i repository aggiunti nel launcher.
+    Cio' che non risponde resta com'era nell'ultimo controllo riuscito."""
     now = now or datetime.now(timezone.utc)
     old = load(cache)
     errors, repos, failed = [], set(), set()
@@ -102,27 +117,42 @@ def scan(user, cache, fetch=_fetch, now=None):
     following = get(f"users/{quote(user)}/following", "profili seguiti", lambda j: [f["user"] for f in j]) if user else []
     if following is None:  # utente sbagliato o senza risposta: si rileggono gli autori gia' noti
         following = old["authors"]
-    authors = list(dict.fromkeys(OFFICIAL + following))
+    authors = list(dict.fromkeys([*OFFICIAL, *following, *(f for f in follow if "/" not in f)]))
     likes = get(f"users/{quote(user)}/likes", "mi piace", lambda j: [x["repo"]["name"] for x in j if x["repo"].get("type") == "model"]) if user else []
-    repos.update(likes or [])
+    asked = {f for f in follow if "/" in f}
+    repos.update(likes or [], asked)
+    bases, listed = {}, []
     with ThreadPoolExecutor(8) as pool:
-        for a, found in zip(authors, pool.map(lambda a: get(f"models?author={quote(a)}&full=true&limit=200", a, lambda j: [m["id"] for m in j if _wanted(m)]), authors)):
+        for a, found in zip(authors, pool.map(lambda a: get(f"models?author={quote(a)}&full=true&limit=200", a, lambda j: [_brief(m) for m in j]), authors)):
             if found is None:
                 failed.add(a)
             else:
-                repos.update(found)
+                listed += found
         if failed.issuperset(authors):  # niente rete: l'elenco resta quello, con la sua data
             return {**old, "errors": errors}
+        bases.update({b["repo"]: b["base"] for b in listed})
+        repos.update(b["repo"] for b in listed if any(_engine(p, b["repo"], _root(b["repo"], bases)) for p in b["paths"]))
+
+        def read(info):
+            b = _brief(info)
+            b["base"] = _root(b["repo"], {b["repo"]: b["base"], **bases})
+            return b, _versions(info, b["base"])
         repos = sorted(repos)
         rows, fresh = [], set()
-        for repo, versions in zip(repos, pool.map(lambda r: get(f"models/{quote(r)}?blobs=true", r, _versions), repos)):
-            if versions is None:
+        for repo, got in zip(repos, pool.map(lambda r: get(f"models/{quote(r)}?blobs=true", r, read), repos)):
+            if got is None:
                 failed.add(repo)
             else:
                 fresh.add(repo)
-                rows += versions
+                rows += got[1]
+                if not got[1] and repo in asked:
+                    listed.append(got[0])
     rows += [r for r in old["rows"] if r["repo"] not in fresh
              and (r["author"] in failed or r["repo"] in failed or (likes is None and r["author"] not in authors))]
+
+    here = {r["repo"] for r in rows} | failed
+    hidden = {b["repo"]: {"repo": b["repo"], "author": b["repo"].split("/")[0], "base": _root(b["repo"], bases) or b["base"], "kind": b["kind"]} for b in listed if b["repo"] not in here}
+    hidden = {**{h["repo"]: h for h in old.get("hidden", []) if h["author"] in failed or h["repo"] in failed}, **hidden}
 
     # di un profilo mai letto prima i modelli non sono novita': vale la data in cui sono nati
     seen, known = dict(old["seen"]), {*old["authors"], *("/".join(k.split("/")[:2]) for k in old["seen"])}
@@ -131,7 +161,7 @@ def scan(user, cache, fetch=_fetch, now=None):
         first = seen.setdefault(key, now.isoformat() if r["author"] in known or r["repo"] in known else r["created"])
         r["is_new"] = now - datetime.fromisoformat(first) < NEW_FOR
     rows.sort(key=lambda r: (r["repo"].lower(), r["version"].lower()))
-    out = {"rows": rows, "checked_at": now.isoformat(), "authors": authors, "seen": seen}
+    out = {"rows": rows, "checked_at": now.isoformat(), "authors": authors, "hidden": list(hidden.values()), "seen": seen}
     Path(cache).parent.mkdir(parents=True, exist_ok=True)
     tmp = Path(cache).with_suffix(".tmp")
     tmp.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")

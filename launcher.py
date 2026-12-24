@@ -179,6 +179,7 @@ def open_window(port):
     webbrowser.open(url)
 
 
+FOLLOW = re.compile(r"\w[\w.-]{0,95}(/\w[\w.-]{0,95})?", re.ASCII)  # un profilo o un repository di Hugging Face
 HF_USER = re.compile(r"[\w.-]{0,96}", re.ASCII)  # vuoto = solo gli autori dei motori
 WEEK = 7
 LANGS = ("it", "en")
@@ -248,6 +249,9 @@ class App:
         self.settings = {"check_days": WEEK, "hf_user": "", **read_json(self.data / "settings.json", {}), "lang": last_lang(self.data)}
         if not isinstance(self.settings["hf_user"], str) or not HF_USER.fullmatch(self.settings["hf_user"]):
             self.settings["hf_user"] = ""
+        for k in ("follow", "mute", "chosen"):  # seguiti da qui, profili da non mostrare, versioni scelte
+            v = self.settings.get(k)
+            self.settings[k] = v if isinstance(v, list) and all(isinstance(x, str) for x in v) else []
         self.rescan = False  # utente cambiato mentre c'era un altro lavoro
         self.updates = read_json(self.data / "updates.json", {})
         self.updated = set()  # motori aggiornati da quando il launcher e' aperto
@@ -288,12 +292,18 @@ class App:
                 found[name] = {"models": engine.list_models(now, cached["rows"], **({"remote_known": engine.catalog(self.data)} if hasattr(engine, "catalog") else {})), "error": None}
             except Exception as e:  # un motore illeggibile non deve nascondere l'altro
                 found[name] = {"models": [], "error": str(e) or type(e).__name__}
-        events = changes.record(self.data / "changes.json", self._snapshot(found, versions, now, cached["rows"]), datetime.now(timezone.utc).isoformat())
+        for n, f in found.items():  # di un profilo non piu' seguito resta quello che e' sul PC
+            f["models"] = [m for m in f["models"] if m["path"] or not self._muted(m.get("repo")) or self._rest(n, m)]
+        events = changes.record(self.data / "changes.json", self._snapshot(found, versions, now, [r for r in cached["rows"] if not self._muted(r.get("repo"))]), datetime.now(timezone.utc).isoformat())
         reports = bugs.load(self.data / "bugs.json")
         mine = {n: {"versions": [versions[n], *getattr(e, "engine_versions", list)()], "gpu": now.get("gpu")} for n, e in self.engines.items()}
         with self.lock:
             self.reports, self.mine = reports, mine
-            self.found, self.hw, self.checked_at, self.authors, self.versions = found, now, cached["checked_at"], cached["authors"], versions
+            self.found, self.hw, self.checked_at, self.versions = found, now, cached["checked_at"], versions
+            self.authors = [a for a in cached["authors"] if a not in hf.OFFICIAL and not self._muted(a)]
+            self.authors = [*(a for a in hf.OFFICIAL if a in cached["authors"]), *self.authors] or cached["authors"]
+            self.hidden = [h for h in cached["hidden"] if not self._muted(h["repo"])] if "hidden" in cached else None
+            self.bases = {r["repo"]: r["base"] for r in cached["rows"] if r.get("base")}
             self.events, self.revision, self.read_at = events, self.revision + 1, datetime.now(timezone.utc).isoformat()
 
     def reread(self, _):
@@ -305,7 +315,9 @@ class App:
 
     def _snapshot(self, found, versions, now, rows):
         out = {"PC": {"scheda video": now.get("gpu"), "driver": now.get("driver"), "RAM": now.get("ram_gib") and f"{basalt.num(now['ram_gib'])} GiB"},
-               "Hugging Face": {f"{r['repo']}/{r['version']}": "".join(f["sha256"] or "" for f in r["files"]) for r in rows if r.get("files")}}
+               # un'area per profilo: seguirne uno o lasciarlo non e' un cambiamento dei suoi modelli
+               **{f"Hugging Face {a}": {f"{r['repo'].split('/')[1]}/{r['version']}": "".join(f["sha256"] or "" for f in r["files"]) for r in rows if r.get("files") and r["repo"].split("/")[0] == a}
+                  for a in {r["repo"].split("/")[0] for r in rows if r.get("files")}}}
         for n, e in self.engines.items():
             areas = e.snapshot(found[n]["models"], self.data) if hasattr(e, "snapshot") else {"": {"versione": versions[n]}}
             out.update({TITLES.get(n, n) + area: values for area, values in areas.items()})
@@ -336,7 +348,7 @@ class App:
         if self.rescan:
             self.rescan = not self.start_scan({})["started"]
         waited = self.tried is None or time.monotonic() - self.tried > RETRY_SECONDS
-        due = check_due(datetime.now(timezone.utc), self.checked_at, self.settings["check_days"]) or (self.settings["check_days"] and self._repos() and not self.reports["engines"])
+        due = check_due(datetime.now(timezone.utc), self.checked_at, self.settings["check_days"]) or (self.settings["check_days"] and (self.hidden is None or self._repos() and not self.reports["engines"]))
         if waited and due and self.start_scan({})["started"]:
             self.tried = time.monotonic()
 
@@ -357,6 +369,46 @@ class App:
         if changed:
             self.rescan = not self.start_scan({})["started"]
         return {"settings": settings}
+
+    def _muted(self, name):
+        """Un profilo, o un repository, che hai smesso di seguire qui. Un repository aggiunto a mano vale piu' del suo profilo."""
+        name = (name or "").lower()
+        mute, follow = ([x.lower() for x in self.settings[k]] for k in ("mute", "follow"))
+        return name.split("/")[0] in mute and name not in follow
+
+    def _save(self, **more):
+        with self.lock:
+            settings = {**self.settings, **more}
+            write_json(self.data / "settings.json", settings)
+            self.settings = settings
+        return {"settings": settings}
+
+    def follow(self, a):
+        """Segue o lascia un profilo o un repository. Vale solo qui: su Hugging Face non cambia niente."""
+        name = a.get("name")
+        name = re.sub(r"^(https?://)?(www\.)?huggingface\.co/", "", name.strip()) if isinstance(name, str) else ""
+        name = "/".join(name.strip("/").split("/")[:2])
+        if not FOLLOW.fullmatch(name):
+            raise ValueError("scrivi il nome di un profilo o di un repository di Hugging Face, per esempio ukisai")
+        low = name.lower()
+        if low in hf.OFFICIAL and not a.get("on"):
+            raise ValueError("i cataloghi dei motori si leggono sempre")
+        # il profilo porta con se' i suoi repository
+        follow, mute = ([x for x in self.settings[k] if x.lower() != low and x.lower().split("/")[0] != low] for k in ("follow", "mute"))
+        if a.get("on"):
+            got = self._save(follow=[*follow, name], mute=mute)
+            self.rescan = not self.start_scan({})["started"]
+        else:
+            got = self._save(follow=follow, mute=[*mute, name])
+        self.refresh()
+        return got
+
+    def choose(self, a):
+        """Una versione che interessa: resta nell'elenco dei modelli e nella Mappa anche se non e' sul PC."""
+        i = a.get("id")
+        if a.get("on") and not any(m["id"] == i for f in self.found.values() for m in f["models"]):
+            raise ValueError("modello non in elenco")
+        return self._save(chosen=[x for x in self.settings["chosen"] if x != i] + ([i] if a.get("on") else []))
 
     def _repos(self):
         return {n: e.REPO for n, e in self.engines.items() if hasattr(e, "REPO")}
@@ -412,7 +464,7 @@ class App:
         with self.lock:
             engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self.engines[n].home() if hasattr(self.engines[n], "home") else None, "update": self._update_for(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
                            "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files"))} for m in f["models"]]} for n, f in self.found.items()}
-            return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "errors": self.errors, "engines": engines,
+            return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "hidden": self.hidden, "bases": self.bases, "errors": self.errors, "engines": engines,
                     "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
 
     def live(self, _):
@@ -1080,7 +1132,9 @@ class App:
     def start_scan(self, _):
         def work(job):
             job.update(None, "Leggo i modelli su Hugging Face")
-            errors = self.scan(self.settings["hf_user"], self.data / "hf.json")["errors"]
+            # i repository dei file sul PC si leggono anche se il profilo non e' piu' seguito: servono per il link e per le nuove versioni
+            mine = {m["repo"] for f in self.found.values() for m in f["models"] if m["path"] and self._muted(m.get("repo"))}
+            errors = self.scan(self.settings["hf_user"], self.data / "hf.json", [*self.settings["follow"], *sorted(mine)])["errors"]
             job.update(None, "Controllo cataloghi e versioni dei motori")
             for name, engine in self.engines.items():
                 for what, ask in (("catalogo", lambda: getattr(engine, "fetch_catalog", lambda folder: None)(self.data)), ("aggiornamenti", lambda: self._ask_update(name, engine))):
@@ -1105,7 +1159,7 @@ class App:
             write_json(self.data / "updates.json", self.updates)
 
     def api(self):
-        return {"choices": self.choices, "results": self.results, "bench": self.bench, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
+        return {"follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
 
 
 def _listening(port):

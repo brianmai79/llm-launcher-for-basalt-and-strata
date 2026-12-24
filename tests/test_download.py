@@ -514,6 +514,14 @@ class RealStrata(unittest.TestCase):
         self.assertEqual(got["family"], q)
         self.assertNotIn(got["model"], ("Compact", "Balanced", "Ultra"))  # un GGUF non si carica come .strata
         self.assertIsNone(m("x", "Sconosciuto-7B", "gguf", 5))
+        self.assertEqual(m("ukisai", "Swift-Inkling-2-Mini-IQ2_S", "gguf", 8.4), {"family": "inkling-2-mini", "model": "UD-Q2_K_XL"})
+
+    def test_inkling_of_another_author_is_sized_by_its_weight(self):
+        rows = [{"repo": "ukisai/Swift-Inkling-2-GSQ-RCO-GGUF", "author": "ukisai", "engine": "strata", "version": f"Swift-Inkling-2-GSQ-RCO-{q}", "base": "thinkingmachines/Inkling-2-Mini", "gib": g,
+                 "files": [{"path": f"{q}.gguf", "bytes": int(g * 1024 ** 3), "sha256": SHA}], "is_new": False, "updated": ""} for q, g in (("IQ3_S", 10.6), ("BF16", 48.6))]
+        small, big = (m["fit"] for m in strata.list_models({"vram_gib": 15.9, "ram_gib": 31.8}, rows, install_dir="nessuna"))
+        self.assertEqual((small["v"], big["v"], big["source"]), ("ok", "lento", "stima"))
+        self.assertGreater(big["ssd"], 5)
 
 
 if __name__ == "__main__":

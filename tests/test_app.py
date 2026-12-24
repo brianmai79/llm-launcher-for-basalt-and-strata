@@ -42,7 +42,7 @@ class AppTest(unittest.TestCase):
     def app(self, scan=None, **engines):
         engines = engines or {"basalt": FakeEngine([model("a/q/NVFP4")]), "strata": FakeEngine([])}
         return launcher.App(data=self.dir / "data", engines=engines, read_hw=lambda: HW, old_params=self.old, codex=self.dir / "config.toml",
-                            scan=scan or (lambda user, cache: {"rows": [], "checked_at": "2026-12-22T12:00:00+00:00", "errors": [], "authors": ["x"]}))
+                            scan=scan or (lambda user, cache, follow: {"rows": [], "checked_at": "2026-12-22T12:00:00+00:00", "errors": [], "authors": ["x"]}))
 
     def finish(self, app):
         for _ in range(300):
@@ -164,7 +164,7 @@ class AppTest(unittest.TestCase):
     def test_scan_runs_in_the_background_and_updates_the_list(self):
         e = FakeEngine([])
 
-        def scan(user, cache):  # come hf.scan: salva l'elenco e restituisce anche gli errori
+        def scan(user, cache, follow):  # come hf.scan: salva l'elenco e restituisce anche gli errori
             self.assertEqual(user, "")  # nessun utente finche' non lo scrive chi usa il launcher
             got = {"rows": [{"engine": "basalt"}], "checked_at": "2026-12-22T13:00:00+00:00", "authors": [], "seen": {}}
             cache.write_text(json.dumps(got), encoding="utf-8")
@@ -251,7 +251,7 @@ class AppTest(unittest.TestCase):
     def test_periodic_check_starts_by_itself_and_does_not_insist_offline(self):
         calls = []
 
-        def offline(user, cache):
+        def offline(user, cache, follow):
             calls.append(1)
             return {"errors": ["rete"]}
         app = self.app(scan=offline)
@@ -347,7 +347,7 @@ class AppTest(unittest.TestCase):
     def test_hugging_face_user_is_chosen_in_the_page(self):
         asked = []
 
-        def scan(user, cache):
+        def scan(user, cache, follow):
             asked.append(user)
             return {"rows": [], "checked_at": "2026-12-22T13:00:00+00:00", "authors": [], "seen": {}, "errors": []}
         app = self.app(scan=scan, basalt=FakeEngine([]), strata=FakeEngine([]))
@@ -366,7 +366,7 @@ class AppTest(unittest.TestCase):
     def test_hugging_face_user_changed_during_another_job_is_read_afterwards(self):
         asked, go = [], threading.Event()
         self.addCleanup(go.set)
-        def scan(user, cache):
+        def scan(user, cache, follow):
             asked.append(user)
             return {"rows": [], "checked_at": "2026-12-22T13:00:00+00:00", "authors": [], "seen": {}, "errors": []}
         app = self.app(scan=scan, basalt=FakeEngine([]), strata=FakeEngine([]))
@@ -383,6 +383,90 @@ class AppTest(unittest.TestCase):
         app.watch()
         self.finish(app)
         self.assertEqual(asked, ["qualcuno"])
+
+    def followed(self):
+        """Un launcher con i modelli di due profili, uno anche sul PC, e l'elenco di quello che e' stato chiesto a Hugging Face."""
+        asked, repo = [], lambda author, path=None: {**model(f"{author}/Q-GGUF/Q-IQ3"), "path": path, "author": author, "repo": f"{author}/Q-GGUF"}
+        rows = [{"repo": f"{a}/Q-GGUF", "author": a, "version": "Q-IQ3", "engine": "basalt", "base": "Qwen/Q", "files": [{"path": "q", "bytes": 1, "sha256": "a"}]} for a in ("uno", "due")]
+        got = {"rows": rows, "checked_at": "2026-12-22T13:00:00+00:00", "authors": ["jesdga", "strata-engine", "uno", "due"], "seen": {},
+               "hidden": [{"repo": "due/MLX", "author": "due", "base": "Qwen/Q", "kind": "MLX"}]}
+
+        def scan(user, cache, follow):
+            asked.append(list(follow))
+            launcher.write_json(cache, got)
+            return {**got, "errors": []}
+        e = FakeEngine([repo("uno"), repo("due"), {**repo("due", "x"), "id": "due/Q-GGUF/Q-IQ4"}])
+        app = self.app(scan=scan, basalt=e, strata=FakeEngine([]))
+        app.start_scan({})
+        self.finish(app)
+        return app, asked
+
+    def names(self, app):
+        return [m["id"] for m in app.state({})["engines"]["basalt"]["models"]]
+
+    def test_following_a_profile_from_the_launcher(self):
+        app, asked = self.followed()
+        for typed, name in (("ukisai", "ukisai"), (" https://huggingface.co/ukisai/Swift-GGUF/tree/main ", "ukisai/Swift-GGUF"), ("huggingface.co/altro/", "altro")):
+            app.follow({"name": typed, "on": True})
+            self.finish(app)
+            self.assertIn(name, asked[-1])
+        app.follow({"name": "UkisAI", "on": True})  # maiuscole diverse: lo stesso profilo
+        self.finish(app)
+        self.assertEqual(asked[-1], ["altro", "UkisAI"])  # il profilo comprende i suoi repository
+        for bad in ("", "a b", "../x", "a/../b", "x" * 97, 3, None, ["a"]):
+            with self.assertRaisesRegex(ValueError, "profilo"):
+                app.follow({"name": bad, "on": True})
+        self.assertEqual(self.app().settings["follow"], ["altro", "UkisAI"])
+
+    def test_no_longer_followed_leaves_only_what_is_on_the_pc(self):
+        app, asked = self.followed()
+        n = len(asked)
+        app.follow({"name": "due", "on": False})
+        self.assertEqual(self.names(app), ["uno/Q-GGUF/Q-IQ3", "due/Q-GGUF/Q-IQ4"])  # subito, senza rete
+        s = app.state({})
+        self.assertEqual((s["authors"], s["hidden"], len(asked)), (["jesdga", "strata-engine", "uno"], [], n))
+        app.start_scan({})
+        self.finish(app)
+        self.assertEqual(asked[-1], ["due/Q-GGUF"])  # il repository di un file sul PC si legge ancora
+        app.follow({"name": "due", "on": True})
+        self.finish(app)
+        self.assertEqual((len(self.names(app)), len(app.state({})["hidden"])), (3, 1))
+        with self.assertRaisesRegex(ValueError, "cataloghi"):
+            app.follow({"name": "jesdga", "on": False})
+
+    def test_following_and_leaving_do_not_fill_the_list_of_changes(self):
+        app, _ = self.followed()
+        app.follow({"name": "due", "on": False})
+        app.follow({"name": "due", "on": True})
+        self.finish(app)
+        self.assertEqual([c["text"] for c in app.state({})["changes"] if "Hugging" in c["text"]], [])
+
+    def test_chosen_versions_are_remembered(self):
+        app, _ = self.followed()
+        app.choose({"id": "uno/Q-GGUF/Q-IQ3", "on": True})
+        app.choose({"id": "due/Q-GGUF/Q-IQ3", "on": True})
+        self.assertEqual(app.choose({"id": "uno/Q-GGUF/Q-IQ3", "on": False})["settings"]["chosen"], ["due/Q-GGUF/Q-IQ3"])
+        self.assertEqual(self.app().state({})["settings"]["chosen"], ["due/Q-GGUF/Q-IQ3"])
+        with self.assertRaises(ValueError):
+            app.choose({"id": "mai/visto/x", "on": True})
+
+    def test_a_list_saved_by_an_older_launcher_is_read_again(self):
+        app, asked = self.followed()
+        app.start_scan({}), self.finish(app)
+        saved = launcher.read_json(self.dir / "data/hf.json", {})
+        launcher.write_json(self.dir / "data/hf.json", {k: v for k, v in saved.items() if k != "hidden"} | {"checked_at": launcher.datetime.now(launcher.timezone.utc).isoformat()})
+        app.refresh()
+        self.assertIsNone(app.state({})["hidden"])
+        n = len(asked)
+        app.watch(), self.finish(app)
+        self.assertEqual(len(asked), n + 1)
+
+    def test_broken_saved_choices_are_ignored(self):
+        self.app()
+        for bad in (3, "x", {"a": 1}, [1, None]):
+            launcher.write_json(self.dir / "data/settings.json", {"follow": bad, "mute": bad, "chosen": bad})
+            s = self.app().state({})["settings"]
+            self.assertEqual((s["follow"], s["mute"], s["chosen"]), ([], [], []))
 
     def test_broken_saved_hugging_face_user_is_ignored(self):
         for bad in (3, None, ["a"], "a/../b"):

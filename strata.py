@@ -116,6 +116,11 @@ def family_of(name):
     return next((f for key, f in FAMILY if key in n), None)
 
 
+def _family(row):
+    """Dal nome del file, poi da quello del repository, poi dal modello di partenza."""
+    return family_of(row["version"]) or family_of(row["repo"]) or family_of(row.get("base"))
+
+
 def fits(hw, items, python=None):
     """{id: Fit} per tutti i modelli con una sola chiamata al Python di Strata."""
     def unknown(why):
@@ -223,9 +228,9 @@ def list_models(hw, remote, install_dir=None, fits=None):
                         "ctx": int(ctx) if str(ctx).isdigit() else None, "kv": f.get("kv") if isinstance(f.get("kv"), str) else None})
     for r in remote:
         m = {"id": f"{r['repo']}/{r['version']}", "engine": "strata", "group": r["repo"], "name": re.sub(r"(-Preview)?-(Strata|GGUF)$", "", r["repo"].split("/")[1]), "version": r["version"], "author": r["author"],
-             "repo": r["repo"], "gib": r["gib"], "path": None, "note": "", "is_new": r["is_new"], "updated": r["updated"], "needs_update": False, "fit": None, "profile": None, "files": r["files"]}
+             "repo": r["repo"], "gib": r["gib"], "path": None, "note": "", "is_new": r["is_new"], "updated": r["updated"], "needs_update": False, "fit": None, "profile": None, "files": r["files"], "base": r.get("base")}
         out.append(m)
-        family = family_of(r["version"]) or family_of(r["repo"])
+        family = _family(r)
         # nei GGUF di Qwen4 la seconda parte e' la tabella n-gram, che il calcolo conta a parte
         parts = [f["bytes"] for f in r["files"]]
         size, ple = (parts[0], sum(parts[1:])) if family == "qwen4" else (sum(parts), 0)
@@ -493,7 +498,7 @@ def verdict(facts, version, refuses=True):
 def check(model, folder, read=hub.head):
     """Il verdetto sul formato, None se non serve. L'intestazione si scarica una volta per file; il verdetto segue la versione di Strata."""
     f = _converted(model)
-    if not f or (family_of(model["version"]) or family_of(model["repo"])) != "qwen4":  # solo di questi si conoscono le regole
+    if not f or _family(model) != "qwen4":  # solo di questi si conoscono le regole
         return None
     store = Path(folder) / "formati.json"
     try:
@@ -516,7 +521,7 @@ def match(model):
     """Con che nome Strata installa questo file: {family, model} tra i suoi, il piu' vicino se e' di un altro autore. None se non lo carica."""
     f = model["files"][0]
     ask = json.dumps({"match": {"name": model["version"], "repo": model["repo"], "strata": f["path"].endswith(".strata"), "bytes": f["bytes"],
-                                "family": family_of(model["version"]) or family_of(model["repo"])}}).encode()
+                                "family": _family(model)}}).encode()
     try:
         r = subprocess.run([str(PYTHON), "-B", "-X", "utf8", str(HERE / "strata_fit.py"), str(CONTROL)], input=ask, capture_output=True, timeout=60, creationflags=NO_WINDOW)
         return json.loads(r.stdout)

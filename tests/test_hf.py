@@ -91,6 +91,47 @@ class ScanTest(unittest.TestCase):
         repos = {r["repo"] for r in self.scan()["rows"]}
         self.assertFalse([r for r in repos if "Ornith" in r or "Bonsai" in r or "3.8-27" in r or "GLM" in r])
 
+    def test_a_gguf_is_recognised_by_the_model_it_comes_from(self):
+        def fetch(url):
+            if "models/ukisai/Swift-Inkling-2-" in url:  # nel nome del primo non c'e' "Mini": lo dice il modello di partenza
+                return {"id": url.split("models/")[1].split("?")[0], "createdAt": "2026-12-01T00:00:00+00:00", "lastModified": "2026-12-01T00:00:00+00:00",
+                        "siblings": [{"rfilename": "Swift-Inkling-2-GSQ-RCO-IQ3_S.gguf", "size": 2 ** 30, "lfs": {"sha256": "a" * 64}}]}
+            return fake(url)
+        got = self.versions(self.scan(fetch)["rows"], "ukisai/Swift-Inkling-2-GSQ-RCO-GGUF")["Swift-Inkling-2-GSQ-RCO-IQ3_S"]
+        self.assertEqual((got["engine"], got["base"]), ("strata", "thinkingmachines/Inkling-2-Mini"))
+        self.assertEqual(hf.fresh(got, fetch=fetch), got["files"])
+
+    def test_every_row_says_which_model_it_comes_from(self):
+        base = {r["repo"]: r["base"] for r in self.scan()["rows"]}
+        for repo in ("ukisai/Swift-Qwen4-35B-A3B-GGUF", "Yanyun233/Qwen4-35B-A3B-Pi-Agent-v5-Basalt", "Yanyun233/Qwen4-35B-A3B-Ultra-Pi-Agent-v3", "jesdga/Qwen4-35B-A3B-Basalt"):
+            self.assertEqual(base[repo], "Qwen/Qwen4-35B-A3B", repo)
+
+    def test_repositories_no_engine_can_run_are_listed_apart(self):
+        got = self.scan()
+        hidden = {h["repo"]: h for h in got["hidden"]}
+        self.assertEqual(hidden["ukisai/Swift-Bonsai-2-GGUF"], {"repo": "ukisai/Swift-Bonsai-2-GGUF", "author": "ukisai", "base": "prism-ml/Ternary-Bonsai-2-27B-gguf", "kind": "GGUF"})
+        self.assertEqual(hidden["ukisai/Swift-Qwen4-35B-A3B-MLX-4bit"]["kind"], "MLX")
+        self.assertEqual(hidden["ukisai/Swift-Qwen4-35B-A3B-FP8"]["base"], "Qwen/Qwen4-35B-A3B")
+        self.assertFalse({r["repo"] for r in got["rows"]} & set(hidden))
+
+        def fetch(url):
+            if "author=ukisai" in url:
+                raise OSError("tempo scaduto")
+            return fake(url)
+        self.assertEqual({h["repo"] for h in self.scan(fetch)["hidden"]}, set(hidden))  # chi non risponde resta com'era
+
+    def test_profiles_and_repositories_added_in_the_launcher(self):
+        follow = ["Yanyun233", "ukisai/Swift-Qwen4-35B-A3B-Basalt", "ukisai/solo-pesi"]
+
+        def fetch(url):
+            if "ukisai/solo-pesi" in url:
+                return {"id": "ukisai/solo-pesi", "createdAt": "", "lastModified": "", "tags": ["base_model:a/b"], "siblings": [{"rfilename": "x.safetensors", "size": 1}]}
+            return fake(url)
+        got = hf.scan("", self.cache, follow, fetch=fetch, now=NOW)
+        self.assertEqual(got["authors"], [*hf.OFFICIAL, "Yanyun233"])
+        self.assertEqual({r["repo"] for r in got["rows"] if r["author"] == "ukisai"}, {"ukisai/Swift-Qwen4-35B-A3B-Basalt"})
+        self.assertIn({"repo": "ukisai/solo-pesi", "author": "ukisai", "base": "a/b", "kind": "safetensors"}, got["hidden"])
+
     def test_liked_and_followed_repo_appears_once(self):
         def fetch(url):
             if url.endswith("/likes"):

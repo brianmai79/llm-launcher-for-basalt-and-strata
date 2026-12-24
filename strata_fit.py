@@ -96,6 +96,14 @@ def nemochonk(i, card, ram):
     return result("motore", min(p["vram_use_gib"], card), min(p["ram_use_gib"], ram), ssd, p["vram_use_gib"] + p["ram_use_gib"] + ssd, why)
 
 
+def gguf_sizes(module):
+    return {k: b["file_gb"] * 1e9 for k, b in module.BUILDS.items() if b["format"] == "gguf"}
+
+
+def nearest(sizes, size):
+    return min(sizes, key=lambda k: abs(sizes[k] - size))
+
+
 def _compute(module, name, i, card, ram):
     if not name:
         return None
@@ -106,7 +114,14 @@ def _compute(module, name, i, card, ram):
 
 def inkling(i, card, ram):
     from strata_control import inkling_fit as f
-    return _compute(f, known(i["name"].replace("SQv2", "SQ"), f.build_names()), i, card, ram)
+    name, size = known(i["name"].replace("SQv2", "SQ"), f.build_names()), i.get("bytes")
+    if i.get("strata") or not size or (name and round(f.BUILDS[name]["file_gb"], 1) == round(size / 1e9, 1)):
+        return _compute(f, name, i, card, ram)
+    # GGUF di un altro autore: come fa Strata, la taglia piu' vicina portata al peso vero del file
+    from strata_control import custom_models
+    with custom_models.temporary_build(f, name or nearest(gguf_sizes(f), size), size) as build:
+        got = _compute(f, build, i, card, ram)
+    return {**got, "source": "stima", "why": got["why"] + " Stima dal peso del file."}
 
 
 def hy4(i, card, ram):
@@ -158,10 +173,13 @@ def match(i):
             native = dict(qwen4_fit.BUILD_BYTES)
             sizes = {k: v for k, v in native.items() if k in sizes} if i.get("strata") else \
                 {k: q.GGUF_QUANTS.get(k, {}).get("shard1", (0, 0))[1] for k in sizes if k not in native and not k.startswith("UkisAI")}
+        elif family == "inkling-2-mini" and not i.get("strata"):
+            from strata_control import inkling_fit
+            sizes = {k: v for k, v in gguf_sizes(inkling_fit).items() if k in sizes}
     else:
         return None
     weighed = {k: v for k, v in sizes.items() if v}
-    model = known(name, sizes) or (min(weighed, key=lambda k: abs(weighed[k] - size)) if weighed and size else None)
+    model = known(name, sizes) or (nearest(weighed, size) if weighed and size else None)
     return model and {"family": family, "model": model}
 
 
