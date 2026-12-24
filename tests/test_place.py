@@ -157,10 +157,23 @@ class Folders(Temp):
             self.assertEqual(mod.folder_for(m, two), two / sub)
             self.assertEqual(len(mod.leftover(m)), 1)
 
+    def test_strata_drafter_already_here_weighs_nothing(self):
+        d = {"how": "down", "name": "MTP", "file": "d.strata", "family": "fam", "bytes": 1}
+        self.swap(strata, "_ask_drafter", lambda m, hw: dict(d))
+        self.assertEqual(strata.drafter({"author": strata.OFFICIAL, "repo": "s/q"}, {}, self.dir)["bytes"], 1)
+        (self.dir / "fam").mkdir()
+        (self.dir / "fam/d.strata").write_bytes(b"x")
+        self.assertEqual(strata.drafter({"author": strata.OFFICIAL, "repo": "s/q"}, {}, self.dir)["bytes"], 0)
+        self.assertEqual(strata.drafter({"author": "tizio", "repo": "t/q"}, {}, self.dir)["bytes"], 1)
+
     def test_strata_makes_its_copy_on_its_own_disk(self):
         m = gguf_model(size=GIB)
+        self.swap(strata, "LOCAL", self.dir)
         (size, where), = strata.copies(m)
-        self.assertEqual(where, strata.LOCAL)
+        self.assertEqual(where, self.dir)
+        (self.dir / "Strata").mkdir()
+        (self.dir / "Strata/app-settings.json").write_text('{"data_dir": "E:\\\\dati"}', encoding="utf-8")
+        self.assertEqual(strata.copies(m)[0][1], Path("E:/dati"))
         self.assertGreater(size, GIB)
         self.assertEqual(strata.copies({**m, "author": strata.OFFICIAL}), [])
         self.assertEqual(strata.copies(gguf_model(ext="strata")), [])
@@ -242,6 +255,23 @@ class FromTheApp(Temp):
         self.assertEqual((d["C:"]["folder"], d["E:"]["folder"]), ("C:\\solita", "E:\\llm-models\\Strata"))
         self.assertTrue(d["E:"]["removable"])
         self.assertIsNone(got["problem"])
+
+    def test_the_drafter_counts_in_the_space(self):
+        app = self.app()
+        self.engine.drafter = lambda m, hw, base=None: {"how": "down", "name": "MTP", "bytes": 5 * GIB}
+        got = app.place({"engine": "strata", "id": "a", "folder": "D:\\llm"})
+        d = next(x for x in got["drives"] if x["name"] == "D:")
+        self.assertEqual((d["download"], d["after"], got["drafter"]["name"]), (15, 5, "MTP"))
+        self.assertIsNone(app.format({"engine": "strata", "id": "a"})["drafter"])
+        self.engine.FAR = True  # si legge da Internet: la finestra non lo aspetta
+        self.assertIsNone(app.place({"engine": "strata", "id": "a", "folder": "D:\\llm"})["drafter"])
+        self.assertEqual(app.format({"engine": "strata", "id": "a"})["drafter"]["name"], "MTP")
+
+    def test_a_drafter_strata_prepares_weighs_on_its_disk(self):
+        app = self.app()
+        self.engine.drafter = lambda m, hw, base=None: {"how": "make", "name": "MTP", "bytes": 5 * GIB}
+        d = {x["name"]: x for x in app.place({"engine": "strata", "id": "a", "folder": "D:\\llm"})["drives"]}
+        self.assertEqual((d["D:"]["download"], d["C:"]["copy"]), (10, 6))
 
     def test_a_disk_too_small_is_told_before(self):
         self.assertIn("D:", self.app(files=[{"path": "a.gguf", "bytes": 16 * GIB, "sha256": "a" * 64}]).place({"engine": "strata", "id": "a", "folder": "D:\\llm"})["problem"])

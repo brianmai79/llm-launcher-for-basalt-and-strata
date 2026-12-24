@@ -12,7 +12,7 @@ const meters = h => meter((h.gpu || 'Scheda video').replace(/^NVIDIA GeForce /, 
 // ogni riga: [stato, titolo, spiegazione]; ok = fatto, busy = in corso, warn = tocca a te, wait = non ancora
 function motorRow(k) {
   const on = live.on[k], job = live.job.running && live.job.engine === k ? live.job.name : '';
-  if (job.startsWith('Prova di ')) return ['busy', job.slice(9), 'Acceso solo per la prova'];
+  if (job.startsWith('Prova di ')) return ['busy', live.job.plan?.runs.find(r => r.combos.some(c => c.state === 'run'))?.name || job.slice(9), 'Acceso solo per la prova'];
   if (job.startsWith('Avvio di ') && !(on && live.job.text.startsWith('Carico '))) return ['busy', job.slice(9), 'Si sta caricando'];
   if (!on) return ['wait', 'Nessun modello acceso', `${ENGINES[k]} è spento`];
   if (!on.slug) return ['wait', `${ENGINES[k]} è acceso`, on.mine ? 'Non è ancora pronto' : 'Il modello non si legge da qui'];

@@ -1,4 +1,5 @@
 """Basalt: modelli, dove stanno in memoria e parametri con i default dichiarati dalla versione installata."""
+import http.client
 import json
 import os
 import re
@@ -240,12 +241,16 @@ def is_whole(path):
 
 
 def sections(path):
-    """Le parti dentro un .basalt, dall'indice in testa; vuoto se non si legge (altra versione, file a pezzi)."""
+    """Le parti dentro un .basalt; vuoto se non si legge (altra versione, file a pezzi)."""
     try:
         with open(path, "rb") as f:
-            head = f.read(65536)
+            return parts(f.read(65536))
     except OSError:
         return set()
+
+
+def parts(head):
+    """Le parti dichiarate dall'indice in testa a un .basalt."""
     if head[:8] != b"BASALTMF" or int.from_bytes(head[8:12], "little") != 2:
         return set()
     names = (head[64 + 128 * i:128 + 128 * i].split(b"\0")[0] for i in range(min(int.from_bytes(head[12:16], "little"), 511)))
@@ -492,6 +497,36 @@ def base_for(model):
 
 def folder_for(model, base=None):
     return Path(base or base_for(model))
+
+
+FAR = True  # il drafter si legge dal file pubblicato: serve Internet
+INSIDE = {"mtp": "MTP", "dflash2": "DFlash 2", "dspark": "DSpark", "dfly": "DFly2"}  # le parti di un .basalt che sono un drafter
+_seen = {}
+
+
+def _drafter_in(model, found):
+    if not found:
+        return {"how": "?"}
+    names = [name for part, name in INSIDE.items() if part in found] or [n for n in [ONE_DRAFTER.get(model["model_id"])] if n]
+    return {"how": "in", "name": ", ".join(names), "bytes": 0} if names else {"how": "none"}
+
+
+def drafter(model, hw, base=None):
+    """Il drafter del file pubblicato, che in Basalt sta gia' dentro il modello. Si legge solo l'inizio, una volta per file."""
+    f = model["files"][0]
+    if f["sha256"] not in _seen:
+        try:
+            found = parts(files.head(model["repo"], f["path"])(65536))
+        except (OSError, http.client.HTTPException):
+            found = set()
+        if not found:
+            return {"how": "?"}
+        _seen[f["sha256"]] = found
+    return _drafter_in(model, _seen[f["sha256"]])
+
+
+def drafted(model):
+    return _drafter_in(model, sections(model["path"]))["how"] == "in"
 
 
 def download(job, model, base=None):

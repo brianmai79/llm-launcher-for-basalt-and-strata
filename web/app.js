@@ -165,6 +165,7 @@ async function act(name, engine, id, more) {
     live = await api('live');
     jobSeen = name === 'stop' ? jobId(live.job) : ''; // spento: «acceso in 50 secondi» non vale più
     if (live.revision !== S.revision) await reload();
+    return got.started;
   } catch (e) { warning = upgrading() ? '' : `Non riuscito: ${e.message}`; } finally {
     acting = false;
     render(); // anche dopo un «Annulla»: i pulsanti si riaccendono
@@ -397,6 +398,7 @@ function jobPanel() {
   const bar = $('job-bar');
   bar.hidden = over;
   if (j.pct == null) bar.removeAttribute('value'); else bar.value = j.pct;
+  paintPlan(j);
   const log = $('job-log'), text = j.log.join('\n'), end = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
   if (log.shown !== text) { log.textContent = log.shown = text; if (end) queueMicrotask(() => { log.scrollTop = log.scrollHeight; }); } // dopo la traduzione, che può cambiare le righe
   log.parentElement.hidden = !text;

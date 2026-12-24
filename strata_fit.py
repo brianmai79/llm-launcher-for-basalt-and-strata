@@ -183,11 +183,46 @@ def match(i):
     return model and {"family": family, "model": model}
 
 
+def published(name, file, repo, path, pin, family):
+    return {"how": "down", "name": name, "file": file, "repo": repo, "path": path, "bytes": pin[0], "sha256": pin[1], "family": family}
+
+
+def drafter(i):
+    """Il drafter che Strata usa con questo file: in = dentro il modello, down = un file in piu', make = lo scarica a pezzi e lo prepara, none = su questa scheda non lo usa, ? = non si sa."""
+    got = match(i) or {}
+    build, family = got.get("model"), got.get("family")
+    if i.get("family") == "qwen4" and build:
+        from strata_control import qwen4_family as fam
+        from strata_control import qwen4_fit as q
+        if not q.mtp_auto_on(i.get("vram"), False, build, i.get("gpu"), "cuda"):
+            return {"how": "none"}
+        if i.get("strata"):
+            return published("MTP", fam.MTP_FILE, fam.HF_REPO, fam.REMOTE_NAMES.get(fam.MTP_FILE, fam.MTP_FILE), fam.FILES[fam.MTP_FILE], family)
+        fetch = q.gguf_mtp_fetch_bytes(build)
+        return {"how": "make", "name": "MTP", "bytes": fetch} if fetch else {"how": "in", "name": "MTP", "bytes": 0}
+    if i.get("family") == "nemochonk" and i.get("strata"):
+        from strata_control import nemochonk_family as n
+        if not n.default_dmtp5("cuda", {"vendor": "nvidia", "name": i.get("gpu")}, vram_gib=i.get("vram")):
+            return {"how": "none"}
+        return published("DMTP 5", n.DMTP5_FILE, n.HF_REPO, n.DMTP5_FILE, n.FILES[n.DMTP5_FILE], family)
+    if i.get("family") == "inkling" and build:
+        from strata_control import inkling_family as k
+        return published("DFlash 2", k.DFLASH2_FILE, k.DFLASH2_REPO, k.DFLASH2_Q_FILE, k.DFLASH2_Q_PIN, family)
+    return {"how": "in", "name": "DFly 2", "bytes": 0} if i.get("family") == "hy4" else {"how": "?"}
+
+
 if __name__ == "__main__":
     newest(sys.argv[1])
     ask = json.loads(sys.stdin.buffer.read())
     if "match" in ask:
         sys.stdout.buffer.write(json.dumps(match(ask["match"])).encode())
+        sys.exit()
+    if "drafter" in ask:
+        try:
+            got = drafter(ask["drafter"])
+        except Exception:  # nomi cambiati con un aggiornamento: il modello si scarica lo stesso
+            got = {"how": "?"}
+        sys.stdout.buffer.write(json.dumps(got).encode())
         sys.exit()
     answers = {i["id"]: one(i, ask["vram"], ask["ram"]) for i in ask["items"]}
     sys.stdout.buffer.write(json.dumps(answers).encode())

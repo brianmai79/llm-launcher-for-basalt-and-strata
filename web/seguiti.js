@@ -48,13 +48,16 @@ const target = m => `data-go="${esc(m.id)}" data-on="${m.engine}" data-k="m:${m.
 
 function pickModel(m, on) {
   return `<li><button class="pick ${m.fit.v}" ${target(m)} aria-pressed="${on}">${icon(m.fit.v)}
-    <span class="t"><span class="n">${esc(m.name)}</span><span class="small muted">${about(m)}</span><span class="small muted">${VERDICT[m.fit.v][0]}${m.gib ? ` · ${num(m.gib)} GiB` : ''}</span></span><span class="ends">${pill(m.engine)}${marks(m)}${!m.path && isChosen(m) ? star : ''}</span></button></li>`;
+    <span class="t"><span class="n">${esc(m.name)}</span><span class="small muted">${about(m)}</span><span class="small muted">${VERDICT[m.fit.v][0]}${m.gib ? ` · ${num(m.gib)} GiB` : ''}</span></span><span class="ends">${marks(m)}${!m.path && isChosen(m) ? star : ''}</span></button></li>`;
 }
-function sideList() {
-  const { mine, chosen, rest } = shelves(), on = lit([...mine, ...chosen]), some = mine.length || chosen.length, all = restOpen || !on || !some;
+function sideList() { // solo i modelli del motore scelto; di quelli scaricati per l'altro resta la strada per vederli
+  const own = m => m.engine === sel.engine, s = shelves(), mine = s.mine.filter(own), chosen = s.chosen.filter(own), rest = s.rest.filter(g => own(g.best));
+  const on = lit([...mine, ...chosen]), some = mine.length || chosen.length, all = restOpen || !on || !some, other = Object.keys(ENGINES).find(k => k !== sel.engine), n = s.mine.length - mine.length;
   const part = (title, rows, lit) => rows.length ? `<h3>${title}</h3><ul>${rows.map(m => pickModel(m, m.id === lit)).join('')}</ul>` : '';
-  return part('Sul PC', mine, on) + part('Scelti dai repository che segui', chosen, on)
-    + (rest.length && some && on ? `<button class="link" data-rest="1" data-k="rest" aria-expanded="${all}">${all ? 'Nascondi il resto' : `Tutto il resto (${rest.length})`}</button>` : '')
+  return part(`Scaricati · ${mine.length}`, mine, on)
+    + (n ? `<button class="pick otherside" data-engine="${other}" data-k="otherside"><span class="t"><b>${n === 1 ? `1 modello scaricato per ${ENGINES[other]}` : `${n} modelli scaricati per ${ENGINES[other]}`}</b><span class="small muted">${n === 1 ? `Passa a ${ENGINES[other]} per vederlo` : `Passa a ${ENGINES[other]} per vederli`}</span></span>${pill(other)}</button>` : '')
+    + part('Scelti dai repository che segui', chosen, on)
+    + (rest.length && some && on ? `<button class="link" data-rest="1" data-k="rest" aria-expanded="${all}">${all ? 'Nascondi il resto' : `Tutto il resto per ${ENGINES[sel.engine]} (${rest.length})`}</button>` : '')
     + (all ? sectioned(rest).map(([t, l]) => part(t, l.map(g => g.list.find(m => m.id === sel.id) || g.best), sel.id)).join('') : '');
 }
 

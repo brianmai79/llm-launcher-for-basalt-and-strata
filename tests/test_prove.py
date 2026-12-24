@@ -371,6 +371,22 @@ class Commands(unittest.TestCase):
             time.sleep(0.3)
             self.assertIsNone(runner.born(int(out)), "il figlio è ancora acceso")
 
+    def test_the_lines_of_strata_move_the_phases(self):
+        def run(job, argv, env=None, line=None):
+            for x in ("[1/22] warmup-1 (up to 9 tokens)", "[2/22] perf-1", "    completed: prompt", "[11/22] sanity-I1", "[12/22] sanity-I2"):
+                line(x)
+            return 1, "", "basta"
+        with mock.patch.object(runner, "run", run), mock.patch.object(strata, "check_running"), self.assertRaises(ValueError):
+            strata.measure(self.job, {}, {}, {}, self.dir)
+        self.assertEqual([c.args for c in self.job.phase.call_args_list], [("Velocità", "1 su 10"), ("Velocità", "2 su 10"), ("Domande", "1 su 12"), ("Domande", "2 su 12")])
+
+    def test_run_tells_every_line_as_it_comes(self):
+        seen, begin = [], time.monotonic()
+        code, out, err = runner.run(mock.Mock(cancelled=False), [sys.executable, "-u", "-c", "import sys,time;print('uno');print('due',file=sys.stderr);time.sleep(1);print('tre')"], line=lambda x: seen.append((x, time.monotonic() - begin)))
+        self.assertEqual((code, out, err), (0, "uno\ntre\n", "due\n"))
+        self.assertEqual({x for x, _ in seen}, {"uno", "due", "tre"})
+        self.assertGreater(dict(seen)["tre"] - dict(seen)["uno"], 0.7)
+
     def test_run_stops_when_cancelled_and_after_the_limit(self):
         begin = time.monotonic()
         self.assertNotEqual(runner.run(self.job, [sys.executable, "-c", "import time;time.sleep(30)"], seconds=1)[0], 0)
@@ -379,6 +395,120 @@ class Commands(unittest.TestCase):
         self.assertLess(time.monotonic() - begin, 10)
         self.assertEqual(basalt._run(mock.Mock(cancelled=False), [sys.executable, "-c", "import sys;print(1);sys.exit(5)"]), (5, "1"))  # un controllo che fallisce subito non e' superato
         self.assertEqual(runner.run(mock.Mock(cancelled=False), [sys.executable, "-c", "import sys;print(1);print(2,file=sys.stderr);sys.exit(5)"]), (5, "1\n", "2\n"))
+
+
+class DrafterAssente(unittest.TestCase):
+    def test_un_profilo_senza_file_del_drafter_prova_solo_senza(self):
+        with tempfile.TemporaryDirectory() as d:
+            p, rows = Path(d) / "strata-qwen4-35b-a3b-x.json", [{"key": "drafting", "value": "off"}]
+            offered = lambda: [x["id"] for x in strata.choices({"version": "qwen4-35b-a3b-x", "path": str(p), "profile": json.loads(p.read_text())}, rows, {})["drafters"]]
+            p.write_text(json.dumps({"model_name": "qwen4-35b-a3b-x", "args": []}))
+            self.assertEqual(offered(), ["off"])
+            (Path(d) / "mtp.strata").write_bytes(b"x")
+            p.write_text(json.dumps({"model_name": "qwen4-35b-a3b-x", "args": ["--mtp", str(Path(d) / "mtp.strata")]}))
+            self.assertEqual(offered(), ["mtp", "dflash2", "off"])
+
+
+class PiuModelli(Base):
+    """Una prova sola con modelli dei due motori: uno alla volta, ognuno con le sue combinazioni."""
+    def app(self):
+        self.fast = Bencher(alone=True)
+        self.addCleanup(lambda: runner.kill(p) if (p := runner.owner(self.fast.PORT)) else None)
+        app = super().app()
+        app.engines["basalt"] = self.fast
+        app.refresh()
+        return app
+
+    def ask(self, *more, **top):
+        one = lambda engine, *drafters: {"engine": engine, "id": "a", "drafters": list(drafters), "contexts": [32768], "visions": [False]}
+        return {"models": [one("basalt", "mtp", "off"), one("strata", "mtp"), *more], **top}
+
+    def end(self, app):
+        end = time.monotonic() + 40
+        while app.job.state()["running"]:
+            self.assertLess(time.monotonic(), end, app.job.state())
+            time.sleep(0.05)
+        return app.job.state()
+
+    def test_one_after_the_other_each_with_its_drafters(self):
+        app = self.app()
+        self.assertEqual(app.bench(self.ask()), {"started": True})
+        s = self.end(app)
+        rows = history.load(self.dir / "data/history.json")
+        self.assertEqual([(r["engine"], r["drafter"]) for r in rows], [("basalt", "mtp"), ("basalt", "off"), ("strata", "mtp")])
+        self.assertIsNone(s["error"])
+        self.assertIn("3 combinazioni su 3", s["text"])
+        self.assertEqual(s["name"], "Prova di 2 modelli")
+        self.assertEqual([[c["state"] for c in r["combos"]] for r in s["plan"]["runs"]], [["ok", "ok"], ["ok"]])
+        first = s["plan"]["runs"][0]
+        self.assertEqual((first["engine"], first["id"], first["name"], first["minutes"]), ("basalt", "a", "Finto", 3))
+        self.assertEqual((first["combos"][0]["label"], first["combos"][0]["right"]), ("MTP, contesto 32K", 12))
+        self.assertGreater(first["combos"][0]["speed"], 0)
+
+    def test_the_page_can_follow_every_phase(self):
+        app, seen = self.app(), []
+        self.engine.during = lambda: seen.append(app.job.state())
+        self.fast.during = lambda: seen.append(app.job.state())
+        app.bench(self.ask())
+        self.end(app)
+        a, b = seen[0], seen[-1]
+        self.assertEqual((a["engine"], b["engine"]), ("basalt", "strata"))
+        self.assertEqual([p["name"] for p in a["plan"]["phases"]], ["Velocità", "Carica il modello", "Domande", "Testi del confronto"])
+        self.assertEqual([(p["name"], p["state"]) for p in b["plan"]["phases"]], [("Carica il modello", "ok"), ("Velocità", "run"), ("Domande", "wait"), ("Testi del confronto", "wait")])
+        self.assertEqual([[c["state"] for c in r["combos"]] for r in b["plan"]["runs"]], [["ok", "ok"], ["run"]])
+        self.assertLessEqual(b["plan"]["begun"], time.time())
+
+    def test_the_next_one_is_shown_while_the_card_gets_free(self):
+        app, seen = self.app(), []
+        app._settled = lambda: seen.append([c["state"] for r in app.job.state()["plan"]["runs"] for c in r["combos"]]) or app.read_hw()
+        app.bench(self.ask())
+        self.end(app)
+        self.assertTrue(seen)
+        for states in seen:
+            self.assertIn("run", states)
+
+    def test_a_model_can_be_skipped_without_losing_the_others(self):
+        app = self.app()
+        self.fast.during = lambda: app.skip({"run": 0})
+        app.bench(self.ask())
+        s = self.end(app)
+        self.assertEqual([r["engine"] for r in history.load(self.dir / "data/history.json")], ["strata"])
+        self.assertIsNone(s["error"])
+        self.assertEqual([[c["state"] for c in r["combos"]] for r in s["plan"]["runs"]], [["skip", "skip"], ["ok"]])
+        self.assertIn("1 combinazione su 3", s["text"])
+
+    def test_skipping_the_last_one_is_not_a_cancelled_job_and_a_late_click_does_nothing(self):
+        app = self.app()
+        self.engine.during = lambda: (app.skip({"run": 0}), app.skip({"run": 1}))
+        app.bench(self.ask())
+        s = self.end(app)
+        self.assertEqual(([[c["state"] for c in r["combos"]] for r in s["plan"]["runs"]], s["error"]), ([["ok", "ok"], ["skip"]], None))
+
+    def test_cancel_stops_every_model(self):
+        app = self.app()
+        self.fast.during = lambda: (app.skip({"run": 0}), app.cancel({}))
+        app.bench(self.ask())
+        s = self.end(app)
+        self.assertEqual((s["error"], history.load(self.dir / "data/history.json")), ("annullato", []))
+        self.assertEqual([[c["state"] for c in r["combos"]] for r in s["plan"]["runs"]], [["skip", "skip"], ["skip"]])
+
+    def test_one_that_fails_leaves_the_others(self):
+        app = self.app()
+        self.fast.fail = {"mtp": "memoria finita", "off": "memoria finita"}
+        app.bench(self.ask())
+        s = self.end(app)
+        self.assertIsNone(s["error"])
+        self.assertIn("memoria finita", s["text"])
+        self.assertEqual([[c["state"] for c in r["combos"]] for r in s["plan"]["runs"]], [["no", "no"], ["ok"]])
+        self.assertIn("memoria finita", s["plan"]["runs"][0]["combos"][0]["why"])
+
+    def test_wrong_requests_start_nothing(self):
+        app = self.app()
+        for bad in ({"models": []}, {"models": "a"}, {"models": [1]}, self.ask({"engine": "strata", "id": "a", "drafters": ["mtp"], "contexts": [32768], "visions": [False]}),
+                    self.ask({"engine": "strata", "id": "z", "drafters": ["mtp"], "contexts": [32768], "visions": [False]}), {"models": [{"engine": "strata", "id": "a", "drafters": ["x"], "contexts": [32768], "visions": [False]}]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                app.bench(bad)
+        self.assertFalse(app.job.state()["running"])
 
 
 if __name__ == "__main__":

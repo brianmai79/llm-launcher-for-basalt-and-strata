@@ -13,8 +13,8 @@ async function loadPlace(both) {
   const p = P, asked = p.asked = (p.asked || 0) + 1, q = `engine=${p.engine}&id=${encodeURIComponent(p.id)}`;
   const fresh = () => P === p && p.asked === asked; // una risposta lenta non deve finire sotto un'altra scelta
   if (both) {
-    p.format = undefined;
-    api(`format?${q}`).then(r => r.format, e => ({ v: '?', why: `Formato non controllato: ${e.message}` })).then(f => { if (P === p && q.endsWith(encodeURIComponent(p.id))) { p.format = f; renderPlace(); } });
+    p.format = p.inside = undefined;
+    api(`format?${q}`).catch(e => ({ format: { v: '?', why: `Formato non controllato: ${e.message}` }, drafter: { how: '?' } })).then(r => { if (P === p && q.endsWith(encodeURIComponent(p.id))) { p.format = r.format; p.inside = r.drafter; renderPlace(); } });
   }
   p.busy = true;
   renderPlace();
@@ -29,6 +29,18 @@ function formatBox(f) {
   if (f === null) return '';
   const [v, title] = f ? FORMAT[f.v] : ['?', 'Controllo il formato…'];
   return `<div class="box why" role="status">${icon(v)}<p><b>${title}</b> <span class="muted">${f ? esc(f.why) : "Leggo solo l'intestazione del file, senza scaricarlo."}</span></p></div>`;
+}
+// il drafter si scarica con il modello: qui si dice da dove arriva e quanto pesa
+function partsBox(m, d) {
+  const basalt = P.engine === 'basalt', gib = d?.bytes ? `+ ${num(d.bytes / 2 ** 30)} GiB` : '', last = 'Alla fine il launcher controlla che ci sia.';
+  const [v, title, text, tag] = !d ? ['?', 'Drafter', basalt ? "Leggo l'inizio del file su Hugging Face…" : 'Chiedo a Strata…', '']
+    : d.how === 'in' ? ['ok', `Drafter: ${esc(d.name)}, già dentro il file`, `${basalt ? "Letto dall'inizio del file su Hugging Face" : 'Strata lo prende dal file del modello'}: non c'è altro da scaricare.`, 'Incluso']
+    : d.how === 'none' ? ['?', 'Senza drafter', basalt ? 'Questo file non ne ha uno.' : 'Su questa scheda Strata non lo usa.', '']
+    : d.how === '?' ? ['?', 'Drafter da verificare', basalt ? "L'inizio del file non si è letto: lo controllo dopo il download." : "Strata non dice prima se c'è e quanto pesa. Se serve, lo scarica durante l'installazione.", '']
+    : !gib ? ['ok', `Drafter: ${esc(d.name)}, già sul PC`, 'Non si scarica di nuovo.', 'Già qui']
+    : ['ok', `Drafter: ${esc(d.name)}, scaricato insieme al modello`, d.how === 'make' ? `Strata lo scarica e lo prepara. ${last}` : last, gib];
+  const part = (v, title, text, tag) => `<div class="part">${icon(v)}<span class="t"><b>${title}</b><span class="small muted">${text}</span></span><b>${tag}</b></div>`;
+  return `<h3>Cosa scarico</h3><div class="parts" role="status">${part('ok', 'Modello', esc(m.version), `${num(m.gib)} GiB`)}${part(v, title, text, tag)}</div>`;
 }
 function driveRow(d, fixed) {
   const w = n => pct(100 * n / d.total), size = `${num(Math.round(d.total))} GiB`;
@@ -53,6 +65,7 @@ function renderPlace() {
   $('place').innerHTML = `<div class="head"><div><h2 id="place-title">Scarica ${esc(m.name)}</h2><p class="muted">${ENGINES[P.engine]} · ${esc(m.author)} · ${repoLink(m, 'pagina del repository')}</p></div>
       ${list.length > 1 ? `<label class="version"><span class="muted">Versione</span><select id="place-version" data-k="place-version">${list.map(x => `<option value="${esc(x.id)}" ${x === m ? 'selected' : ''}>${esc(x.version)} · ${num(x.gib)} GiB</option>`).join('')}</select></label>` : `<p class="muted">${esc(m.version)} · ${num(m.gib)} GiB</p>`}</div>
     ${formatBox(P.format)}${doubtBox(m)}
+    ${partsBox(m, P.inside || at.drafter)}
     <h3>Dove lo salvo</h3>
     ${at.fixed ? '<p class="muted">Prende il posto della versione che hai già, nella stessa cartella.</p>' : `<div class="folder"><label><span class="muted">Cartella</span><input id="place-folder" data-k="place-folder" value="${esc(P.folder)}" autocomplete="off" spellcheck="false"></label>
       <button class="btn" id="place-browse" data-k="place-browse">Sfoglia…</button><button class="btn" id="place-usual" data-k="place-usual">Cartella solita</button></div>

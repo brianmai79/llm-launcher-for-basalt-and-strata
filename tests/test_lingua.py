@@ -33,7 +33,7 @@ HIDDEN = re.compile(r"^data-go=|\\[bsdwS(|]|^import sys|https?:|default-src|^You
 SAME = {"e", "o", "il 7"}  # pezzi di codice, mai un testo da soli
 # uguali nelle due lingue, o scritti nella lingua giusta dal programma. Una frase o una parola con la maiuscola che resta uguale e non e' qui manca in en.js.
 # shortcut: una parola sola minuscola non si distingue da un nome del codice: la ferma solo ITALIAN
-NAMES = {"Basalt", "Strata", "Strata Control", "Drafter", "Harness", "Codex Desktop", "Eng", "English", "Ita", "Italiano", "LLM Launcher for Basalt and Strata", "Hugging Face", "Hugging Face 7", "NVIDIA GeForce", "3. Harness", "Packages", 'cmd.exe /s /k ""7""',
+NAMES = {"DFly 2", "DMTP 5", "+ 7 GiB", "token/s · 7", "Basalt", "Strata", "Strata Control", "Drafter", "Harness", "Codex Desktop", "Eng", "English", "Ita", "Italiano", "LLM Launcher for Basalt and Strata", "Hugging Face", "Hugging Face 7", "NVIDIA GeForce", "3. Harness", "Packages", 'cmd.exe /s /k ""7""',
          "Balanced", "Compact", "Ultra", "Help", "Guess", "Bypass", "Authorization", "Range", "Host", "Ciao", "Eff", "Fit", "Gib", "Need", "Only", "Opt", "Par", "Spec", "Vis", "UkisAI", "NemoChonk Nano 95B", "DFlash 2",
          "Where to save the model", "Where the engine is", "gate and up differ in type", "off, dynamic", "stream_idle_timeout_ms = 600000", "model_catalog_json = 7", "tg conv", "tg prose", "tg struct", "as JSON:", ", default", "default 7", ",| and", "use strict", "; charset=utf-8",
          "Strata: 7", "7 UkisAI 7", "Local engine 7"} | set(codex.EFFORTS_EN.values())
@@ -188,6 +188,9 @@ class TraduzioneTest(unittest.TestCase):
             "Il disco E: non c'è.": "Drive E: not found.",  # la pagina mette maiuscola e punto agli errori
         }.items():
             self.assertEqual(english([it]), [en])
+
+    def test_l_avanzamento_di_una_prova(self):
+        self.assertEqual(english(["Conversazione, giro 1 su 3", "Prova di 2 modelli", "7 su 12", "2 combinazioni", "1 combinazione"]), ["Conversation, round 1 of 3", "Test of 2 models", "7 of 12", "2 combinations", "1 combination"])
 
     def test_la_fine_dell_avvio_si_traduce_tutta(self):
         self.assertEqual(english(["M acceso in 42 secondi. Codex allineato. Codex Desktop è aperto."]), ["M running after 42 seconds. Codex aligned. Codex Desktop is open."])

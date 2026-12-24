@@ -16,6 +16,7 @@ import webbrowser
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from statistics import mean
 from urllib.parse import parse_qsl, urlsplit
 
 import basalt
@@ -821,12 +822,13 @@ class App:
     def choices(self, a):
         """Cio' che si puo' provare, e quanto dura una combinazione secondo le prove gia' fatte."""
         n, m = a.get("engine"), self._model(a)
-        slow = self._fit(n, m)["v"] == "lento"
+        return {**self._offered(n, m), "minutes": self._lasts(n, m, False), "quick": self._lasts(n, m, True)}
 
-        def lasts(short, guess):
-            took = [r["seconds"] for r in self._tried(n, m) if r.get("seconds") and bool(r.get("short")) == short][-6:]
-            return max(1, round(sum(took) / len(took) / 60)) if took else guess
-        return {**self._offered(n, m), "minutes": lasts(False, 30 if slow else 3), "quick": lasts(True, 3 if slow else 1)}
+    def _lasts(self, n, m, short):
+        """Minuti di una combinazione: la media delle ultime, o una stima se non ce ne sono."""
+        took = [r["seconds"] for r in self._tried(n, m) if r.get("seconds") and bool(r.get("short")) == short][-6:]
+        slow = self._fit(n, m)["v"] == "lento"
+        return max(1, round(sum(took) / len(took) / 60)) if took else (3 if slow else 1) if short else 30 if slow else 3
 
     def results(self, a):
         rows = self._tried(a.get("engine"), self._model(a))
@@ -839,7 +841,20 @@ class App:
         return f"{want['name']}, contesto {f'{k / 1024:g}M' if k >= 1024 else f'{k:g}K'}" + (", visione accesa" if want["vision"] else "")
 
     def bench(self, a):
-        """Prova ogni combinazione chiesta. Ognuna si salva appena finita."""
+        """Prova ogni combinazione chiesta di uno o piu' modelli, uno alla volta. Ognuna si salva appena finita."""
+        asked, short = a.get("models", [a]), a.get("short") is True
+        if not isinstance(asked, list) or not asked or not all(isinstance(x, dict) for x in asked):
+            raise ValueError("scegli almeno un modello")
+        runs = [self._wanted(x, short) for x in asked]
+        if len({(n, m["id"]) for n, m, _ in runs}) < len(runs):
+            raise ValueError("lo stesso modello è chiesto due volte")
+        busy, question = self._clear(a, "Per la prova lo spengo: le richieste in corso si interrompono. Alla fine resta spento.", "la prova può fallire e i numeri si possono falsare. Meglio chiuderli prima.",
+                                     " ".join(f"{m['name']}. {d}" if len(runs) > 1 else d for n, m, _ in runs if (d := self._doubt(n, m))))
+        name = runs[0][1]["name"] if len(runs) == 1 else f"{len(runs)} modelli"
+        return question or {"started": self.job.start(f"Prova di {name}", lambda job: self._bench(job, name, runs, busy), runs[0][0])}
+
+    def _wanted(self, a, short):
+        """(motore, modello, combinazioni) di una richiesta controllata."""
         n, m = a.get("engine"), self._model(a)
         if not m["path"]:
             raise ValueError("il modello non è sul PC")
@@ -850,41 +865,69 @@ class App:
             if not isinstance(a.get(k), list) or not a[k] or any(type(x) is not type(ok[0]) or x not in ok for x in a[k]):
                 raise ValueError("scegli almeno un drafter, un contesto e uno stato della visione tra quelli offerti")
         names = {d["id"]: d["name"] for d in offered["drafters"]}
-        todo = [{"drafter": d, "name": names[d], "lit": allowed["drafters"][0], "context": c, "vision": v, "short": a.get("short") is True} for c in sorted(set(a["contexts"])) for v in sorted(set(a["visions"])) for d in allowed["drafters"] if d in a["drafters"]]
-        busy, question = self._clear(a, "Per la prova lo spengo: le richieste in corso si interrompono. Alla fine resta spento.", "la prova può fallire e i numeri si possono falsare. Meglio chiuderli prima.", self._doubt(n, m))
-        return question or {"started": self.job.start(f"Prova di {m['name']}", lambda job: self._bench(job, n, m, todo, busy), n)}
+        return n, m, [{"drafter": d, "name": names[d], "lit": allowed["drafters"][0], "context": c, "vision": v, "short": short} for c in sorted(set(a["contexts"])) for v in sorted(set(a["visions"])) for d in allowed["drafters"] if d in a["drafters"]]
 
-    def _bench(self, job, n, m, todo, busy):
+    def skip(self, a):
+        """Salta il modello in prova: si passa al prossimo e quello che è salvato resta."""
+        if type(a.get("run")) is not int or not self.job.state()["plan"]:
+            raise ValueError("non c'è una prova in corso")
+        self.job.skip(a["run"])
+        return {}
+
+    def _phases(self, n, want):
+        load, quality, last = "Carica il modello", ["Domande"] if want["quality"] else [], ["Testi del confronto", *(["Immagini"] if want["vision"] and not want["short"] else [])]
+        return [load, *last] if want["short"] else ["Velocità", load, *quality, *last] if self.engines[n].ALONE else [load, "Velocità", "Domande", *last]
+
+    def _bench(self, job, name, runs, busy):
+        job.plan([{"engine": n, "id": m["id"], "name": m["name"], "minutes": self._lasts(n, m, todo[0]["short"]), "combos": [{"label": self._label(w), "state": "wait"} for w in todo]} for n, m, todo in runs])
         for w in busy:
             job.update(None, f"Spengo {TITLES.get(w['engine'], w['engine'])}")
             self._kill(w)
         if busy:
             self._settled()
-        saved, failed, quality = 0, [], {}  # il drafter non cambia le risposte: la qualita' si misura una volta per contesto
-        for i, want in enumerate(todo):
-            if job.cancelled:
+        saved, failed, total = 0, [], sum(len(todo) for *_, todo in runs)
+        steps = [(r, i, want) for r, (*_, todo) in enumerate(runs) for i, want in enumerate(todo)]
+        for at, (r, i, want) in enumerate(steps):
+            n, m, _ = runs[r]
+            if not i:
+                job.part(r)
+                quality = {}  # il drafter non cambia le risposte: la qualita' si misura una volta per contesto
+            if job.stopped:
                 break
-            if i:  # la scheda deve tornare libera: altrimenti il primo drafter e' sempre favorito
+            if job.cancelled:  # modello saltato
+                job.combo(i, state="skip")
+                continue
+            label = (f"{m['name']}, " if len(runs) > 1 else "") + self._label(want)
+            want = {**want, "quality": not want["short"] and want["context"] not in quality}
+            job.combo(i, self._phases(n, want), state="run")
+            job.update(100 * at / total, f"Combinazione {at + 1} di {total}: {label}")
+            if at:  # la scheda deve tornare libera: altrimenti il primo drafter e' sempre favorito
                 self._settled()
-            job.update(100 * i / len(todo), f"Combinazione {i + 1} di {len(todo)}: {self._label(want)}")
             try:
-                row = self._measure(job, n, m, {**want, "quality": not want["short"] and want["context"] not in quality})
+                row = self._measure(job, n, m, want)
                 if row:
                     quality.setdefault(want["context"], row["quality"])
                     if not row["quality"] and quality[want["context"]]:  # la stessa misura: nelle medie conta una volta
                         row.update(quality=quality[want["context"]], copied=True)
                     history.add(self.data / "history.json", row)
             except Exception as e:  # anche un formato cambiato con un aggiornamento: le altre combinazioni si provano lo stesso
-                failed.append(f"{self._label(want)}: {e}")
+                if job.cancelled:  # interrotta a meta': non e' un difetto del modello
+                    job.combo(i, state="skip")
+                    continue
+                failed.append(f"{label}: {e}")
+                job.combo(i, state="no", why=str(e))
                 job.log(f"Non salvata. {failed[-1]}")
                 continue
-            if row:
-                saved += 1
-                job.log(f"Salvata. {self._label(want)}: " + ", ".join(f"{t} {s['mean']}" for t, s in (row["speeds"] or row["common"]).items()) + f" token al secondo, {row['watt']} W")
-        text = f"{saved} {'combinazione' if saved == 1 else 'combinazioni'} su {len(todo)}"
+            if not row:
+                job.combo(i, state="skip")
+                continue
+            job.combo(i, state="ok", right=(row["quality"] or {}).get("right"), speed=history.speed([s["mean"] for s in (row["common"] or row["speeds"]).values()])["mean"])
+            saved += 1
+            job.log(f"Salvata. {label}: " + ", ".join(f"{t} {s['mean']}" for t, s in (row["speeds"] or row["common"]).items()) + f" token al secondo, {row['watt']} W")
+        text = f"{saved} {'combinazione' if saved == 1 else 'combinazioni'} su {total}"
         if failed and not saved and not job.cancelled:
             raise RuntimeError(failed[0])
-        job.update(100, f"{m['name']}, prova salvata: {text}." + "".join(f" Non riuscita {f.rstrip('.')}." for f in failed[:2]))
+        job.update(100, f"{name}, prova salvata: {text}." + "".join(f" Non riuscita {f.rstrip('.')}." for f in failed[:2]))
 
     def _measure(self, job, n, m, want):
         """Una riga dello storico, None se annullata. Alla fine il motore e' sempre spento. want["short"] = solo i testi comuni."""
@@ -898,6 +941,7 @@ class App:
         watts = bench.Watts(self.read_load)
         got, texts = {}, None
         if e.ALONE and not want["short"]:
+            job.phase("Velocità", "3 giri")
             with watts:
                 got = e.measure(job, m, plan, want, self.data, key)
         images = None
@@ -909,6 +953,7 @@ class App:
             except Exception as err:
                 job.log(f"{what}: da misurare, non riuscita. {err}")
         if got is not None and not job.cancelled:
+            job.phase("Carica il modello")
             proc = runner.launch(plan, log)
             self._remember(n, {"pid": proc.pid, "born": runner.born(proc.pid), "id": m["id"]})
             try:
@@ -921,10 +966,12 @@ class App:
                         texts = bench.common(job, e.PORT, key)
                     got = {"speeds": {}, "short": True}
                 elif not e.ALONE:
+                    job.phase("Velocità")
                     with watts:
                         got = e.measure(job, m, plan, want, self.data, key)
-                elif want["quality"] and (right := also("Domande", lambda: self.ask(job, e.PORT))):
-                    got["quality"] = {**got.get("quality", {}), **right}
+                elif want["quality"]:
+                    job.phase("Domande")
+                    got["quality"] = {**(got.get("quality") or {}), **(also("Domande", lambda: self.ask(job, e.PORT)) or {})} or None
                 if got and not want["short"] and not job.cancelled:
                     texts = also("Testi comuni", lambda: bench.common(job, e.PORT, key))
                 if want["vision"] and got and not want["short"] and not job.cancelled:
@@ -1020,7 +1067,13 @@ class App:
         except ValueError as err:
             problem, base = str(err), None
         need = [(base, sum(f["bytes"] for f in m["files"]) - sum(min(p.stat().st_size, f["bytes"]) for f in m["files"] for p in [files.part_of(e.folder_for(m, base), f)] if p.is_file()))] if base else []
+        draft = e.drafter(m, self.hw, base) if base and hasattr(e, "drafter") and not hasattr(e, "FAR") and m.get("files") else None
         extra = [(where, size) for size, where in (e.copies(m) if hasattr(e, "copies") else [])]
+        if draft and draft.get("bytes"):
+            if draft["how"] == "make" and extra:  # quello che Strata prepara sta con le sue copie
+                extra.append((extra[0][0], draft["bytes"]))
+            else:
+                need.append((base, draft["bytes"]))
         gib = lambda needs, d: round(sum(size for where, size in needs if Path(where).drive.upper() == d) / files.GIB, 1)
         if not problem:
             try:
@@ -1033,7 +1086,7 @@ class App:
             down, copy = gib(need, d), gib(extra, d)
             drives.append({"name": d, "label": x["label"], "removable": x["removable"], "total": x["total_gib"], "before": x["free_gib"], "download": down, "copy": copy,
                            "after": round(x["free_gib"] - down - copy, 1), "folder": str(known), "here": bool(base) and base.drive.upper() == d})
-        return {"folder": str(base) if base else a["folder"], "target": str(e.folder_for(m, base)) if base else None, "usual": str(e.MODELS_DIR), "fixed": fixed, "drives": drives, "problem": problem}
+        return {"folder": str(base) if base else a["folder"], "target": str(e.folder_for(m, base)) if base else None, "usual": str(e.MODELS_DIR), "fixed": fixed, "drives": drives, "problem": problem, "drafter": draft}
 
     def browse(self, a):
         """La finestra di Windows per scegliere una cartella, in un processo suo: tkinter non sopporta i thread del server."""
@@ -1088,9 +1141,9 @@ class App:
             self.settings = settings
 
     def format(self, a):
-        """Il motore accettera' il file? None se non c'e' niente da controllare."""
-        e = self.engines[a.get("engine")]
-        return {"format": e.check(self._model(a), self.data) if hasattr(e, "check") else None}
+        """Cio' che si legge dal file pubblicato: se il motore lo accettera' e il drafter che ha dentro. None se non c'e' niente da leggere."""
+        e, m = self.engines[a.get("engine")], self._model(a)
+        return {"format": e.check(m, self.data) if hasattr(e, "check") else None, "drafter": e.drafter(m, self.hw) if hasattr(e, "FAR") and m.get("files") else None}
 
     def _use_folder(self, n, base, keep):
         """keep = d'ora in poi si scarica qui; altrimenti la cartella si continua solo a leggere."""
@@ -1126,12 +1179,21 @@ class App:
                         raise ValueError(f"non scaricato. {got['why']}")
                 if base:
                     self._use_folder(n, base, a.get("keep") is True)
+                if hasattr(self.engines[n], "drafter"):
+                    new["drafter"] = self.engines[n].drafter(new, self.hw, base)
                 self.engines[n].download(job, new, **({"base": base} if base else {}))
-                if not job.cancelled:
-                    job.update(100, f"{m['name']} è sul PC")
             finally:
                 self.refresh()
+            if not job.cancelled:
+                job.update(100, f"{m['name']} è sul PC{self._drafted(n, m, new.get('drafter') or {})}")
         return {"started": self.job.start(f"Download di {m['name']}", work)}
+
+    def _drafted(self, n, m, promised):
+        """Il drafter annunciato prima del download c'e' davvero?"""
+        now = next((x for x in self.found.get(n, {}).get("models", []) if x["path"] and x.get("repo") == m.get("repo") and (x["version"] == m["version"] or [f["path"] for f in x["files"][:1]] == [f["path"] for f in m["files"][:1]])), None)  # Strata installa con un nome suo
+        if not now or not promised.get("name"):
+            return ""
+        return f", con il suo drafter ({promised['name']})" if self.engines[n].drafted(now) else f", ma il drafter manca ({promised['name']}): funziona lo stesso, più lento"
 
     def delete(self, a):
         n, m = a.get("engine"), self._model(a)
@@ -1329,7 +1391,7 @@ class App:
             write_json(self.data / "updates.json", self.updates)
 
     def api(self):
-        return {"upgrade": self.upgrade, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
+        return {"upgrade": self.upgrade, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "skip": self.skip, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
 
 
 def _listening(port):

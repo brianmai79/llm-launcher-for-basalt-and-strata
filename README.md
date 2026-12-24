@@ -25,7 +25,7 @@ A local Windows launcher that picks, downloads, starts and measures models for t
 3. The installer is not signed, so Windows may say the publisher is unknown. To go ahead, choose "More info" and then "Run anyway".
 4. Choose the language and the folder, then press "Install". It installs for your user only, so Windows doesn't ask for administrator rights.
 5. The last page lists what the PC has and what is missing. Most missing items have a button that downloads them or opens the instructions.
-6. Open "LLM Launcher for Basalt and Strata" from the Start menu.
+6. Open "LLM Launcher for Basalt and Strata" from the desktop icon or the Start menu.
 
 When a new version is out you update from the page, and your settings and test history stay. Version 1.9 doesn't have that button yet, so from there run the installer of the new version.
 
@@ -65,7 +65,7 @@ The numbers in the screenshots are made up: they show the page and are not bench
 
 ### Start a model and open Codex
 
-In the Dashboard you choose engine, model and harness, which for now is Codex. "Start" loads the model, writes it into `config.toml` and opens Codex, with each step turning green as it finishes. If another engine is running, the launcher asks before stopping it.
+In the Dashboard you choose engine, model and harness, which for now is Codex. The model list only shows what the chosen engine can run, with the models you already have at the top. "Start" loads the model, writes it into `config.toml` and opens Codex, with each step turning green as it finishes. If another engine is running, the launcher asks before stopping it.
 
 The same page has the engine parameters. Defaults are purple, changed values are white, and each name opens an explanation.
 
@@ -85,25 +85,29 @@ The Map puts the Basalt and Strata models in one list, with the engine that runs
 
 ### Download models
 
-Before a download you see the free space on each drive, now and afterwards, and you can change the folder. Interrupted downloads resume, and the launcher checks each file at the end. For Strata it also checks the format first, so you don't download a file the engine would refuse.
+Before a download you see the free space on each drive, now and afterwards, and you can change the folder. The window also lists what will be downloaded: the model and its drafter, the small model that makes it faster. A drafter may be inside the model file or come as a separate file, in which case its size is added to the total. Interrupted downloads resume, and at the end the launcher checks each file and whether the drafter is there. For Strata it also checks the format first, so you don't download a file the engine would refuse.
 
 If an open issue on GitHub or Hugging Face says that a model doesn't load, a warning appears before you download or start it.
 
-![Download window with the folder and the free space on two drives before and after](docs/img/en/download.png)
+![Download window with the model and its drafter, the folder and the free space on two drives before and after](docs/img/en/download.png)
 
 ### Test speed and answers
 
-You choose which drafters, contexts and vision settings to compare. Each combination runs three speed rounds, and the full test adds 12 questions with known answers. The launcher then says which combination works best, and you can save it for the next start.
+You choose one or more models, even from both engines, and which drafters, contexts and vision settings to compare. Models are tested one at a time. Each combination runs three speed rounds, and the full test adds 12 questions with known answers. The launcher then says which combination works best, and you can save it for the next start.
 
-![Test window with the choice of drafters, contexts and vision, and the estimated time](docs/img/en/run-test.png)
+![Test window with the choice of models, drafters, contexts and vision, and the estimated time](docs/img/en/run-test.png)
+
+While a test runs, the Test bench shows which model it is on, what it is measuring, the results so far and when it should finish. You can skip a model without stopping the others.
+
+![Test in progress, with the queue of models on the left and the steps of the current one on the right](docs/img/en/progress.png)
 
 ### Compare models and engines
 
-The Test bench puts correct answers and speed on one chart for both engines. The green zone starts at 10 correct answers out of 12 and 100 tokens per second.
+The Test bench puts correct answers and speed on one chart for both engines. The green zone starts at 10 correct answers out of 12 and 100 tokens per second. The model you select stands out from the others, here and in the second chart.
 
 ![Chart of correct answers against tokens per second, with the target zone in green](docs/img/en/answers.png)
 
-A second chart shows the tests in date order, and you can filter it by engine and model.
+The second chart shows the tests in date order, and you can filter it by engine and model.
 
 ![Chart of the tests over time, with checkboxes for engines and models](docs/img/en/over-time.png)
 

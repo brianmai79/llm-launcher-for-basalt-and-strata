@@ -5,6 +5,7 @@ import http.client
 import json
 import re
 import subprocess
+import threading
 import time
 from ctypes import wintypes
 
@@ -176,22 +177,30 @@ def _box():
     return h
 
 
-def run(job, argv, env=None, seconds=7200):
-    """Un comando fino in fondo: (codice, uscita, errori). Se si annulla, o dopo `seconds`, si ferma con tutto cio' che ha acceso."""
+def run(job, argv, env=None, seconds=7200, line=None):
+    """Un comando fino in fondo: (codice, uscita, errori). Se si annulla, o dopo `seconds`, si ferma con tutto cio' che ha acceso. `line` riceve ogni riga appena esce."""
     box = _box()
     p, end = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW), time.monotonic() + seconds
     _k32.AssignProcessToJobObject(box, int(p._handle))
+    texts = [[], []]
+
+    def drain(pipe, kept):
+        for x in pipe:
+            kept.append(x)
+            if line:
+                line(x.rstrip("\n"))
+    readers = [threading.Thread(target=drain, args=x, daemon=True) for x in zip((p.stdout, p.stderr), texts)]
     try:
         with p:
-            while True:
-                try:
-                    out, err = p.communicate(timeout=0.5)
-                    return p.returncode, out, err  # il codice esiste solo dopo communicate
-                except subprocess.TimeoutExpired:
+            for t in readers:
+                t.start()
+            for t in readers:
+                while t.join(0.5) or t.is_alive():
                     if job.cancelled or time.monotonic() > end:
                         kill(p.pid)
                     if p.poll() is not None:  # finito, ma un figlio tiene aperti i tubi
                         _k32.TerminateJobObject(box, 1)
+            return p.wait(), *("".join(x) for x in texts)
     finally:
         _k32.CloseHandle(box)
 
@@ -239,4 +248,5 @@ def wait(proc, port, log, job, name):
         if took > SLOW_SECONDS:
             text += f". Ci sta mettendo più di {round(SLOW_SECONDS / 60)} minuti: puoi aspettare o fermarlo"
         job.update(pct if isinstance(pct, (int, float)) else None, text)
+        job.phase("Carica il modello", f"{round(pct)}%" if isinstance(pct, (int, float)) else f"{round(took)} secondi")
         time.sleep(0.5)

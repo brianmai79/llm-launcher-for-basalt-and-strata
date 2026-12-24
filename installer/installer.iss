@@ -50,7 +50,7 @@ en.StateNo=Missing
 it.StateNo=Manca
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
 ; I file di una versione precedente che non esistono piu'. Impostazioni e storico stanno in app\data e non si toccano.
 [InstallDelete]

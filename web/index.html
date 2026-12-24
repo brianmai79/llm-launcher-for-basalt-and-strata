@@ -21,7 +21,9 @@
 <section id="file" class="panel" aria-label="config.toml" hidden></section>
 <section id="updates" aria-label="Aggiornamenti"></section>
 <section id="job" aria-label="Lavoro in corso" hidden>
-  <div class="line"><p id="job-text"></p><button class="btn" id="job-stop">Annulla</button></div>
+  <h2 id="job-title" hidden></h2>
+  <div class="line"><p id="job-text"></p><span class="actions"><button class="btn" id="job-skip" hidden>Salta questo modello</button><button class="btn" id="job-stop">Annulla</button></span></div>
+  <div id="job-plan" hidden></div>
   <progress id="job-bar" max="100" aria-labelledby="job-text"></progress>
   <details><summary>Dettagli</summary><pre id="job-log" tabindex="0" aria-label="Messaggi del lavoro"></pre></details>
 </section>

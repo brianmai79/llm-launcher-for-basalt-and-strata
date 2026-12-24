@@ -191,6 +191,28 @@ class ListTest(unittest.TestCase):
         self.assertIn("nuova versione", ms[0]["note"])
         self.assertEqual(ms[0]["local_bytes"], 200)
 
+    def test_drafter_is_read_from_the_header(self):
+        def head(*names, magic=b"BASALTMF"):
+            table = b"".join(n.encode().ljust(128, b"\0") for n in names)
+            return (magic + (2).to_bytes(4, "little") + len(names).to_bytes(4, "little")).ljust(64, b"\0") + table
+        m = lambda sha, mid="Qwen4-35B-A3B": {"model_id": mid, "path": None, "repo": "a/b", "files": [{"path": "x.basalt", "sha256": sha}]}
+        far = lambda body: mock.patch.object(basalt.files, "head", lambda repo, path: lambda n: body)
+        with far(head("model/a", "mtp/x", "dflash2/y")):
+            self.assertEqual(basalt.drafter(m("1"), {}), {"how": "in", "name": "MTP, DFlash 2", "bytes": 0})
+        with far(b"nessuno la rilegge"):
+            self.assertEqual(basalt.drafter(m("1"), {})["how"], "in")
+            self.assertEqual(basalt.drafter(m("2"), {})["how"], "?")
+        with far(head("model/a")):
+            self.assertEqual(basalt.drafter(m("3"), {})["how"], "none")
+            self.assertEqual(basalt.drafter(m("4", "Inkling-2-Mini"), {})["name"], "DSpark")  # sta tra i pesi, senza una parte sua
+        with mock.patch.object(basalt.files, "head", side_effect=OSError("rete")):
+            self.assertEqual(basalt.drafter(m("5"), {})["how"], "?")
+        (self.dir / "x.basalt").write_bytes(head("model/a", "dspark/x"))
+        here = {**m("6"), "path": str(self.dir / "x.basalt")}
+        self.assertTrue(basalt.drafted(here))
+        (self.dir / "x.basalt").write_bytes(head("model/a"))
+        self.assertFalse(basalt.drafted(here))
+
     def test_file_of_unknown_origin_is_listed(self):
         (self.dir / "Qwen4-35B-A3B-mio.basalt").write_bytes(b"1")
         m, = [m for m in self.models([]) if m["path"]]

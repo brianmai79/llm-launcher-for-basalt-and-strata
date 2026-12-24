@@ -25,7 +25,7 @@ Launcher locale per Windows che sceglie, scarica, avvia e misura i modelli dei m
 3. L'installer non è firmato e Windows può avvisare che l'autore è sconosciuto. Per continuare scegli «Ulteriori informazioni» e poi «Esegui comunque».
 4. Scegli lingua e cartella, poi premi «Installa». L'installazione vale solo per il tuo utente, quindi Windows non chiede i permessi di amministratore.
 5. L'ultima pagina elenca cosa c'è sul PC e cosa manca, con un tasto per scaricare quasi tutto quello che manca o per leggere le istruzioni.
-6. Apri «LLM Launcher for Basalt and Strata» dal menu Start.
+6. Apri «LLM Launcher for Basalt and Strata» dall'icona sul desktop o dal menu Start.
 
 Quando esce una versione nuova si aggiorna dalla pagina, e impostazioni e storico delle prove restano. Dalla 1.9, che non ha ancora il tasto, apri l'installer della versione nuova.
 
@@ -65,7 +65,7 @@ I numeri nelle schermate sono inventati: servono a mostrare la pagina e non sono
 
 ### Avviare un modello e aprire Codex
 
-Nel Cruscotto scegli motore, modello e harness, che per ora è Codex. «Avvia» carica il modello, lo scrive in `config.toml` e apre Codex; ogni passo diventa verde quando è finito. Se è acceso un altro motore, il launcher chiede prima di spegnerlo.
+Nel Cruscotto scegli motore, modello e harness, che per ora è Codex. L'elenco dei modelli mostra solo quelli del motore scelto, con in cima quelli che hai già. «Avvia» carica il modello, lo scrive in `config.toml` e apre Codex; ogni passo diventa verde quando è finito. Se è acceso un altro motore, il launcher chiede prima di spegnerlo.
 
 Nella stessa pagina ci sono i parametri del motore: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione.
 
@@ -85,25 +85,29 @@ La Mappa mette in un elenco solo i modelli di Basalt e di Strata, ognuno con il 
 
 ### Scaricare i modelli
 
-Prima di scaricare vedi lo spazio libero su ogni disco, adesso e dopo, e puoi cambiare cartella. Un download interrotto riprende da dove era arrivato, e alla fine il launcher controlla il file. Per Strata controlla prima anche il formato, così non scarichi un file che il motore rifiuterebbe.
+Prima di scaricare vedi lo spazio libero su ogni disco, adesso e dopo, e puoi cambiare cartella. La finestra elenca anche cosa si scarica: il modello e il suo drafter, il modello piccolo che lo rende più veloce. Il drafter può stare dentro il file del modello o essere un file a parte, e allora il suo peso si aggiunge al totale. Un download interrotto riprende da dove era arrivato, e alla fine il launcher controlla i file e se il drafter c'è. Per Strata controlla prima anche il formato, così non scarichi un file che il motore rifiuterebbe.
 
 Se una segnalazione aperta su GitHub o Hugging Face dice che un modello non si carica, un avviso compare prima di scaricarlo o avviarlo.
 
-![Finestra di download con la cartella e lo spazio libero su due dischi prima e dopo](docs/img/it/download.png)
+![Finestra di download con il modello e il suo drafter, la cartella e lo spazio libero su due dischi prima e dopo](docs/img/it/download.png)
 
 ### Provare velocità e risposte
 
-Scegli quali drafter, contesti e impostazioni della visione confrontare. Ogni combinazione fa tre giri di velocità, e la prova completa aggiunge 12 domande a risposta nota. Alla fine il launcher dice quale combinazione conviene, e puoi salvarla per il prossimo avvio.
+Scegli uno o più modelli, anche di tutti e due i motori, e quali drafter, contesti e impostazioni della visione confrontare. I modelli si provano uno alla volta. Ogni combinazione fa tre giri di velocità, e la prova completa aggiunge 12 domande a risposta nota. Alla fine il launcher dice quale combinazione conviene, e puoi salvarla per il prossimo avvio.
 
-![Finestra della prova con la scelta di drafter, contesti e visione e il tempo stimato](docs/img/it/run-test.png)
+![Finestra della prova con la scelta di modelli, drafter, contesti e visione e il tempo stimato](docs/img/it/run-test.png)
+
+Durante la prova il Banco prova mostra il modello in corso, cosa sta misurando, i risultati già arrivati e l'ora prevista per la fine. Puoi saltare un modello senza fermare gli altri.
+
+![Prova in corso, con la coda dei modelli a sinistra e i passi di quello attuale a destra](docs/img/it/progress.png)
 
 ### Confrontare modelli e motori
 
-Il Banco prova mette risposte giuste e velocità in un solo grafico, per tutti e due i motori. La zona verde parte da 10 risposte giuste su 12 e 100 token al secondo.
+Il Banco prova mette risposte giuste e velocità in un solo grafico, per tutti e due i motori. La zona verde parte da 10 risposte giuste su 12 e 100 token al secondo. Il modello che scegli risalta sugli altri, qui e nel secondo grafico.
 
 ![Grafico delle risposte giuste rispetto ai token al secondo, con la zona giusta in verde](docs/img/it/answers.png)
 
-Un secondo grafico mostra le prove in ordine di data, e si può filtrare per motore e modello.
+Il secondo grafico mostra le prove in ordine di data, e si può filtrare per motore e modello.
 
 ![Grafico delle prove nel tempo, con le caselle per motori e modelli](docs/img/it/over-time.png)
 

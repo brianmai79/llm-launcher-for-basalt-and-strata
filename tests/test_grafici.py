@@ -1,5 +1,6 @@
 """I conti dei grafici del Banco prova stanno nella pagina: qui girano con Node, se c'e'."""
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -97,7 +98,7 @@ const el = () => new Proxy({ dataset: {}, classList: {}, style: {} }, { get: (t,
 const document = { documentElement: { lang: 'it' }, querySelector: () => ({ content: '' }), querySelectorAll: () => [], getElementById: el, addEventListener() {} };
 const ctx = vm.createContext({ document, console, location: { hash: '' }, addEventListener() {}, setTimeout() {}, fetch: () => new Promise(() => {}) });
 ctx.window = ctx;
-for (const f of ['en', 'lingua', 'app', 'percorso', 'grafici', 'place', 'prova']) vm.runInContext(fs.readFileSync(`${web}/${f}.js`, 'utf8'), ctx);
+for (const f of ['en', 'lingua', 'app', 'seguiti', 'percorso', 'grafici', 'place', 'prova']) vm.runInContext(fs.readFileSync(`${web}/${f}.js`, 'utf8'), ctx);
 console.log(JSON.stringify(vm.runInContext(`S = ${state}; ${call}`, ctx)));
 """
 
@@ -166,6 +167,75 @@ class Pannelli(unittest.TestCase):
     def test_lo_stesso_drafter_ha_la_stessa_forma(self):
         got = self.draw("[shapeOf({drafter: 'on', name: 'MTP'}) === shapeOf({drafter: 'mtp', name: 'MTP'}), shapeOf({drafter: 'on', name: 'DFlash 2'}) === shapeOf({drafter: 'dflash2', name: 'DFlash 2'})].join()", [])
         self.assertEqual(got, "true,true")
+
+    def test_il_modello_scelto_risalta_e_gli_altri_mostrano_solo_il_nome(self):
+        rows = [row(1, "m-9b-q4", "mtp", 120, 11), row(2, "altro-9b-q8", "mtp", 90, 10)]
+        html = self.draw("mapPanel(M)", rows)
+        self.assertEqual((html.count(" mine"), html.count(" other")), (2, 2))  # il punto e il nome
+        self.assertIn("11 risposte giuste su 12, 120 token al secondo", html)
+        self.assertNotIn("10 su 12, 90 al secondo", html)
+        self.assertIn('class="name mine', self.draw("timePanel(M)", rows))
+
+    def test_due_nomi_vicini_in_fondo_a_sinistra_non_si_coprono(self):
+        html = self.draw("mapPanel(M)", [row(1, "altro-9b-q8", "off", 28, 11), row(2, "terzo-9b-q8", "off", 35, 11), row(3, "quarto-9b-q8", "off", 60, 11)])
+        self.assertEqual([" up" in c for c in re.findall(r'class="(tell[^"]*)"', html)].count(True), 1)  # si alternano: solo quello in mezzo sale
+
+    def test_un_modello_mai_provato_non_attenua_gli_altri(self):
+        rows = [row(2, "altro-9b-q8", "mtp", 90, 10)]
+        html = self.draw("mapPanel(M) + timePanel(M)", rows)
+        self.assertNotRegex(html, r'class="[^"]*\b(mine|other)\b')
+        self.assertIn("non è ancora nel grafico: va provato", html)
+        self.assertIn('data-trial="m"', html)
+        self.assertNotIn('data-trial="m"', self.draw("mapPanel(M)", rows, path=None))
+
+    MANY = """const add = (engine, id, path, name = id) => { const m = {engine, id, name, version: id, group: id, author: 'u', gib: 9, path, fit: {v: 'ok'}}; S.engines[engine].models.push(m); return m; };
+      add('basalt', 'b1', 'x'); add('strata', 's2', 'x'); add('basalt', 'b9', null); S.settings = {chosen: []};"""
+
+    def test_l_elenco_mostra_solo_il_motore_scelto_e_i_suoi_modelli_scaricati_in_cima(self):
+        html = self.draw(self.MANY + "sel = {engine: 'basalt', id: 'b1'}; restOpen = true; sideList()", [])
+        self.assertEqual([html.count(f'data-go="{x}"') for x in ("b1", "b9", "m", "s2")], [1, 1, 0, 0])
+        self.assertLess(html.index("Scaricati · 1"), html.index('data-go="b9"'))
+        self.assertIn("2 modelli scaricati per Strata", html)
+        self.assertIn('data-engine="strata"', html)
+
+    def test_il_download_dice_da_dove_arriva_il_drafter(self):
+        for engine, d, want in (("strata", {"how": "down", "name": "DFlash 2", "bytes": 2 ** 29}, "scaricato insieme al modello</b>.*\\+ 0,5 GiB"), ("strata", {"how": "down", "name": "MTP", "bytes": 0}, "già sul PC"),
+                                ("strata", {"how": "make", "name": "MTP", "bytes": 2 ** 30}, "lo scarica e lo prepara"), ("basalt", {"how": "in", "name": "MTP", "bytes": 0}, "MTP, già dentro il file</b>.*Incluso"),
+                                ("basalt", {"how": "none"}, "Senza drafter"), ("strata", {"how": "?", "name": None, "bytes": None}, "Drafter da verificare")):
+            self.assertRegex(self.draw(f"P = {{engine: '{engine}'}}; partsBox({{version: 'v', gib: 18}}, {json.dumps(d)})", []), want)
+
+    OFFERS = """T = {short: false, on: new Set(['strata|m', 'basalt|b1', 'strata|s2']), errors: {}, touched: false, offers: {
+        'strata|m': {drafters: [{id: 'mtp', name: 'MTP', default: true}, {id: 'dflash2', name: 'DFlash 2'}, {id: 'off', name: 'Senza drafter'}], contexts: [{tokens: 32768}, {tokens: 131072, default: true}], vision: [false, true], minutes: 6, quick: 2},
+        'basalt|b1': {drafters: [{id: 'on', name: 'MTP', default: true}, {id: 'off', name: 'Senza drafter'}], contexts: [{tokens: 131072}, {tokens: 262144, no: 'non entra'}], vision: [false], minutes: 5, quick: 1},
+        'strata|s2': {drafters: [{id: 'profile', name: 'Come nel profilo', default: true}], contexts: [{tokens: 131072}], vision: [false], minutes: 9, quick: 3}}};
+      const see = k => { const r = runsOf(k); return [r.drafters.map(d => d.id).join('+'), r.contexts.join('+'), r.visions.join('+'), r.n, r.minutes].join(' '); }, all = () => ['strata|m', 'basalt|b1', 'strata|s2'].map(see).join(' / ');"""
+
+    def test_piu_modelli_provano_solo_quello_che_hanno(self):
+        run = lambda more: self.draw(self.MANY + self.OFFERS + f"choose(); {more} all()", [])
+        self.assertEqual(run(""), "mtp+dflash2 131072 false 2 12 / on 131072 false 1 5 / profile 131072 false 1 9")
+        # visione e contesto a cui uno solo arriva: gli altri restano fuori da quella combinazione
+        self.assertEqual(run("T.pick = {drafters: ['MTP'], contexts: [32768, 262144], visions: [true]};"), "mtp 32768 true 1 6 / on   0 0 / profile   0 0")
+        self.assertEqual(run("T.short = true; T.pick.visions = [true];"), "mtp+dflash2 131072 false 2 4 / on 131072 false 1 1 / profile 131072 false 1 3")
+
+    def test_un_modello_solo_parte_dalle_sue_scelte(self):
+        self.assertEqual(self.draw(self.MANY + self.OFFERS + "T.on = new Set(['strata|m']); choose(); see('strata|m')", []), "mtp+off 131072 false 2 12")
+        # una scelta fatta a mano resta anche se aggiungi un modello
+        self.assertEqual(self.draw(self.MANY + self.OFFERS + "T.touched = true; T.pick = {drafters: ['Senza drafter'], contexts: [32768], visions: [false]}; choose(); see('strata|m')", []), "off 32768 false 1 6")
+
+    PLAN = """const plan = {started: 1000, begun: 1600, phases: [{name: 'Carica il modello', state: 'ok', text: ''}, {name: 'Velocità', state: 'run', text: 'giro 2 su 3'}, {name: 'Domande', state: 'wait', text: ''}],
+      runs: [{engine: 'basalt', id: 'b1', name: 'Uno', minutes: 10, combos: [{label: 'MTP, 128K', state: 'ok', speed: 171.2, right: 10}]}, {engine: 'strata', id: 'm', name: 'Due', minutes: 10, combos: [{label: 'MTP, 128K', state: 'run'}, {label: 'DFlash 2, 128K', state: 'wait'}]},
+             {engine: 'strata', id: 's2', name: 'Tre', minutes: 10, combos: [{label: 'MTP, 128K', state: 'no', why: 'memoria finita'}]}]};"""
+
+    def test_l_avanzamento_conta_i_minuti_e_mostra_i_risultati(self):
+        self.assertEqual(self.draw(self.PLAN + "const a = advance(plan, 1900); [a.pct, a.end, a.at].join()", []), "62,2800,1")
+        html = self.draw(self.PLAN + "planPanel({running: true, plan})", [])
+        for piece in ("<b>171,2</b> token/s · 10 su 12", "memoria finita", "non riuscita", "giro 2 su 3", "Adesso"):
+            self.assertIn(piece, html)
+        self.assertRegex(html, r'class="nowbox">.*<h3>Due</h3>')
+        self.assertNotIn("Adesso", self.draw(self.PLAN + "plan.runs[1].combos.forEach(c => c.state = 'skip'); planPanel({running: false, plan})", []))
+
+    def test_una_combinazione_piu_lenta_della_stima_non_arriva_alla_fine(self):
+        self.assertEqual(self.draw(self.PLAN + "String(advance(plan, 1e6).pct)", []), "73")
 
     def test_i_nomi_dei_file_non_entrano_come_html(self):
         bad = "m-9b-<img src=x onerror=1>\"'"

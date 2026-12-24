@@ -78,7 +78,7 @@ Quando il motore è a posto, la stessa casella sta in fondo alla pagina e puoi c
 3. Scegli la lingua e la cartella, poi premi «Installa». Non servono i permessi di amministratore. Se cambi cartella, scegline una vuota.
 4. Leggi la pagina «Cosa c'è su questo PC». «Manca» indica quello che va sistemato, «Facoltativo» quello di cui puoi fare a meno. I tasti scaricano la voce o aprono le istruzioni.
 
-Da lì in poi il launcher si apre dal menu Start. Per usare il modello in Codex, installa anche [Codex](https://openai.com/codex/).
+Da lì in poi il launcher si apre dall'icona sul desktop o dal menu Start. Se non vuoi l'icona, togli la spunta durante l'installazione. Per usare il modello in Codex, installa anche [Codex](https://openai.com/codex/).
 
 Se preferisci avviarlo dal repository con Python, segui il [README](../README.it.md#dal-repository).
 
@@ -101,7 +101,7 @@ Apri Impostazioni di Windows, poi App e App installate, e disinstalla «LLM Laun
 Nel [Cruscotto](http://127.0.0.1:47900/) la colonna a sinistra ha tre passi:
 
 1. Motore: Basalt o Strata.
-2. Modello: prima quelli sul PC, poi le versioni spuntate in «Repository che segui». «Tutto il resto» apre gli altri. Ogni riga mostra il suo motore, e scegliere un modello passa anche a quel motore.
+2. Modello: prima quelli sul PC, poi le versioni spuntate in «Repository che segui». «Tutto il resto» apre gli altri. L'elenco segue il motore scelto. Se hai modelli per l'altro motore, una riga dice quanti sono e ti ci porta.
 3. Harness, cioè il programma che userà il modello: Codex Desktop o Codex nel terminale.
 
 Quando si può partire, «Avvia» lampeggia in verde. Sotto al tasto c'è l'elenco di quello che farà: spegnere il motore acceso, caricare il modello, allineare `config.toml`, aprire l'harness. I passi già fatti non compaiono. Se deve interrompere un motore o chiudere Codex Desktop, il launcher chiede conferma. Le sessioni di Codex nel terminale non le chiude mai.
@@ -134,9 +134,18 @@ Codex legge il file quando parte. Se la pagina dice «Da riaprire», sta ancora 
 
 ## Scaricare ed eliminare
 
-Scegli un modello che non è sul PC e premi «Scarica». La finestra che si apre mostra i dischi con lo spazio libero prima e dopo, e ti lascia cambiare cartella. Per Strata controlla anche il formato del file, e rifiuta quelli che il motore non può caricare.
+Scegli un modello che non è sul PC e premi «Scarica». La finestra che si apre elenca cosa scarica, mostra i dischi con lo spazio libero prima e dopo, e ti lascia cambiare cartella. Per Strata controlla anche il formato del file, e rifiuta quelli che il motore non può caricare.
 
-Il download parte solo se dopo restano almeno 5 GiB liberi. Se lo interrompi, riprende da dove era arrivato. Alla fine il launcher verifica che il file sia integro. Strata può preparare anche una copia del modello, che sta sempre su C:.
+Molti modelli hanno un drafter, che li rende più veloci. La finestra dice da dove arriva:
+
+- «già dentro il file»: non c'è altro da scaricare. I drafter di Basalt sono sempre così.
+- «scaricato insieme al modello»: è un file a parte, e il suo peso è compreso nel totale. Se Strata deve prepararlo, la finestra lo scrive.
+- «Senza drafter»: il file non ne ha uno, oppure Strata non lo usa sulla tua scheda.
+- «Drafter da verificare»: prima del download non si può sapere.
+
+Alla fine del download il messaggio dice se il drafter c'è. Senza, il modello funziona lo stesso ma va più piano.
+
+Il download parte solo se dopo restano almeno 5 GiB liberi. Se lo interrompi, riprende da dove era arrivato. Alla fine il launcher verifica che il file sia integro. Strata può preparare anche una copia del modello, nella cartella dei dati scelta nella sua app.
 
 Se nei repository del motore o del modello c'è una segnalazione aperta che dice che non si carica, compare un avviso prima di scaricare o avviare.
 
@@ -144,9 +153,11 @@ Se nei repository del motore o del modello c'è una segnalazione aperta che dice
 
 ## Misurare un modello
 
-Premi «Prova…» nel Cruscotto o nel Banco prova, poi scegli i drafter, i contesti e la visione. Il drafter propone parole in anticipo e il modello le conferma: cambia la velocità, non le risposte. Prima di partire vedi il numero di combinazioni e il tempo stimato.
+Premi «Prova…» nel Cruscotto o nel Banco prova, poi scegli modelli, drafter, contesti e visione. Puoi spuntare più modelli, anche di tutti e due i motori: si provano uno alla volta, ognuno con i drafter che ha. Il drafter propone parole in anticipo e il modello le conferma: cambia la velocità, non le risposte. Prima di partire vedi il numero di combinazioni e il tempo stimato, per ogni modello e in tutto.
 
 Ogni combinazione fa 3 giri di velocità. La prova completa aggiunge 12 domande a risposta nota; «Solo confronto tra modelli» misura soltanto la velocità su tre testi uguali per tutti. Se annulli, le combinazioni finite restano salvate. La prova spegne il motore acceso, dopo una conferma, e alla fine lo lascia spento.
+
+Quando la prova parte, la pagina passa al Banco prova e mostra in alto l'avanzamento. A sinistra ci sono i modelli, con il risultato di ogni combinazione. A destra c'è quello in corso, con il passo a cui è arrivato: caricamento, velocità, domande, testi del confronto. L'ora di fine è una stima basata sulle prove precedenti. «Salta questo modello» passa al prossimo, «Annulla» ferma tutto. I risultati restano lì finché non premi «Chiudi».
 
 ### Leggere i risultati
 
@@ -160,7 +171,7 @@ Nel Cruscotto la barra delle risposte giuste ha tre colori:
 
 Con 12 domande, una in più o in meno può essere un caso.
 
-Nel Banco prova, «Risposte giuste e velocità» mette tutti i modelli provati in un grafico. La zona giusta parte da 10 risposte su 12 e 100 token al secondo. Il colore del bordo indica il motore, il riempimento il modello e la forma il drafter. «Prove nel tempo» mostra le stesse prove in ordine di data; con le caselle a sinistra scegli quali motori e modelli vedere.
+Nel Banco prova, «Risposte giuste e velocità» mette tutti i modelli provati in un grafico. La zona giusta parte da 10 risposte su 12 e 100 token al secondo. Il colore del bordo indica il motore, il riempimento il modello e la forma il drafter. «Prove nel tempo» mostra le stesse prove in ordine di data; con le caselle a sinistra scegli quali motori e modelli vedere. In tutti e due i grafici il modello scelto è più grande e ha l'etichetta bianca. Se non è ancora nel grafico, una riga lo dice e propone di provarlo.
 
 La tabella delle combinazioni dice quale conviene. «Usa questa combinazione» la salva per il prossimo avvio. Se i giri di due drafter si sovrappongono, il launcher non consiglia niente.
 

@@ -75,9 +75,10 @@ def images(job, port, key):
     out = {}
     for w, h in SIZES:
         runs = []
-        for _ in range(history.RUNS):
+        for i in range(history.RUNS):
             if job.cancelled:
                 return None
+            job.phase("Immagini", f"{w}x{h}, giro {i + 1} su {history.RUNS}")
             runs.append(_look(port, key, w, h))
         out[f"{w}x{h}"] = {"mean": round(sum(runs) / len(runs), 2), "min": round(min(runs), 2), "max": round(max(runs), 2)}
     return out
@@ -121,9 +122,10 @@ def common(job, port, key):
     out = {}
     for name, text in [(None, "Ciao"), *TEXTS.items()]:
         runs = []
-        for _ in range(history.RUNS if name else 1):
+        for i in range(history.RUNS if name else 1):
             if job.cancelled:
                 return None
+            job.phase("Testi del confronto", f"{name}, giro {i + 1} su {history.RUNS}" if name else "")
             try:
                 runs.append(_write(job, port, key, text))
             except ValueError:

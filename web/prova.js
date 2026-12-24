@@ -8,69 +8,146 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const lower = t => t[0].toLowerCase() + t.slice(1);
 
 // ---------- cosa provo ----------
-function preset(c) {
+// T = { short, on: modelli scelti, offers: cosa accetta ognuno, pick: { drafters: nomi, contexts, visions }, touched }
+const keyOf = m => `${m.engine}|${m.id}`;
+const triable = () => Object.values(S.engines).flatMap(e => e.models).filter(x => x.path && x.fit.v !== 'no' && !x.needs_update);
+const named = d => d.name;
+function preset(engine, c) {
   const free = c.contexts.filter(x => !x.no);
   // per il confronto: tutti i drafter, e lo stesso contesto per ogni modello
-  if (T.short) return { drafters: c.drafters.map(d => d.id), contexts: [(free.find(x => x.tokens === 131072) || free.at(-1)).tokens], visions: [false] };
+  if (T.short) return { drafters: c.drafters.map(named), contexts: [(free.find(x => x.tokens === 131072) || free.at(-1)).tokens], visions: [false] };
   const wide = free.filter(x => x.gib != null && [32768, 131072, 262144].includes(x.tokens));
-  const own = free.find(x => x.current) || free.find(x => x.default) || free[0], mine = T.engine === 'basalt' && wide.length ? wide : [own];
-  return { drafters: c.drafters.filter(d => d.default || d.current || d.id === 'off').map(d => d.id), contexts: mine.filter(Boolean).map(x => x.tokens), visions: [false] };
+  const own = free.find(x => x.current) || free.find(x => x.default) || free[0], mine = engine === 'basalt' && wide.length ? wide : [own];
+  return { drafters: c.drafters.filter(d => d.default || d.current || d.id === 'off').map(named), contexts: mine.filter(Boolean).map(x => x.tokens), visions: [false] };
 }
 function onlyDefaults(c) {
   const free = c.contexts.filter(x => !x.no);
-  return { drafters: [(c.drafters.find(d => d.default) || c.drafters[0]).id], contexts: [(free.find(x => x.default) || free.find(x => x.current) || free[0]).tokens], visions: [false] };
+  return { drafters: [(c.drafters.find(d => d.default) || c.drafters[0]).name], contexts: [(free.find(x => x.default) || free.find(x => x.current) || free[0]).tokens], visions: [false] };
 }
-async function openTrial(engine, id, short = false) {
-  T = { engine, id, short };
+// le scelte iniziali seguono i modelli, finché non tocchi un drafter o un contesto
+function choose() {
+  const keys = [...T.on], ready = keys.map(k => T.offers[k]).filter(Boolean);
+  if (T.touched && T.pick || !ready.length) return;
+  T.pick = keys.length === 1 ? preset(keys[0].split('|')[0], ready[0]) : { drafters: [...new Set(ready.flatMap(c => c.drafters.filter(d => d.id !== 'off').map(named)))], contexts: [131072], visions: [false] };
+}
+// cosa si prova di un modello: solo ciò che ha. Chi ha una scelta sola prova quella, se i modelli sono più d'uno
+function runsOf(key) {
+  const c = T.offers[key], p = T.pick;
+  if (!c || !p) return null;
+  const drafters = c.drafters.filter(d => p.drafters.includes(d.name) || (T.on.size > 1 && c.drafters.length === 1));
+  const contexts = c.contexts.filter(x => !x.no && p.contexts.includes(x.tokens)), visions = T.short ? [false] : c.vision.filter(v => p.visions.includes(v));
+  const n = drafters.length * contexts.length * visions.length;
+  return { drafters, contexts: contexts.map(x => x.tokens), visions, n, minutes: n * (T.short ? c.quick : c.minutes) };
+}
+function openTrial(engine, id, short = false) {
+  const t = T = { short, on: new Set([`${engine}|${id}`]), offers: {}, errors: {}, touched: false };
   if (!$('trial').open) $('trial').showModal();
   renderTrial();
-  const t = T;
-  try { t.offer = await api(`choices?engine=${engine}&id=${encodeURIComponent(id)}`); if (T === t) t.pick = preset(t.offer); } catch (e) { t.error = e.message; }
-  if (T === t) renderTrial();
+  return Promise.all(triable().map(async m => {
+    const k = keyOf(m);
+    try { t.offers[k] = await api(`choices?engine=${m.engine}&id=${encodeURIComponent(m.id)}`); } catch (e) { t.errors[k] = e.message; t.on.delete(k); }
+    if (T === t) { choose(); renderTrial(); }
+  }));
 }
 
 function renderTrial() {
   if (!T || !$('trial').open) return;
   if (trialLate = pressed) return;
-  const all = S.engines[T.engine].models, m = all.find(x => x.id === T.id), c = T.offer, p = T.pick, mine = all.filter(x => x.path && x.fit.v !== 'no' && !x.needs_update);
-  if (!m) return $('trial').close();
-  const active = document.activeElement?.dataset?.k;
-  const tag = x => x.default && x.current ? 'default, in uso' : x.default ? (T.engine === 'strata' && x.name ? 'scelto da Strata' : 'default') : x.current ? (T.engine === 'strata' ? 'il tuo profilo' : 'in uso') : '';
-  const tile = (kind, value, on, no, name, mark, text) => `<label class="opt ${no ? 'no' : ''}"><input type="checkbox" data-kind="${kind}" value="${value}" data-k="t:${kind}:${value}" ${on ? 'checked' : ''} ${no ? 'disabled' : ''}>
+  const all = triable(), on = all.filter(m => T.on.has(keyOf(m))), many = on.length > 1, p = T.pick, runs = on.map(m => [m, runsOf(keyOf(m))]);
+  const waiting = runs.some(([, r]) => !r), c = !many && on.length && T.offers[keyOf(on[0])], engine = on[0]?.engine;
+  const offers = on.map(m => T.offers[keyOf(m)]).filter(Boolean), active = document.activeElement?.dataset?.k;
+  const tag = x => many ? '' : x.default && x.current ? 'default, in uso' : x.default ? (engine === 'strata' && x.name ? 'scelto da Strata' : 'default') : x.current ? (engine === 'strata' ? 'il tuo profilo' : 'in uso') : '';
+  const tile = (kind, value, on, no, name, mark, text) => `<label class="opt ${no ? 'no' : ''}"><input type="checkbox" data-kind="${kind}" value="${esc(value)}" data-k="t:${kind}:${esc(value)}" ${on ? 'checked' : ''} ${no ? 'disabled' : ''}>
     <span><b>${esc(name)}</b> ${mark ? `<span class="def small">${mark}</span>` : ''}<span class="small muted">${esc(text)}</span></span></label>`;
+  const some = n => `${n} dei ${on.length} modelli scelti`, minutes = m => { const o = T.offers[keyOf(m)]; return T.errors[keyOf(m)] ? `Scelte non lette: ${T.errors[keyOf(m)]}` : o ? `${m.fit.v === 'lento' ? "Lento: legge dall'SSD · " : ''}${lasts(T.short ? o.quick : o.minutes)} per combinazione` : 'Leggo cosa accetta il modello…'; };
   const body = () => {
-    const nd = p.drafters.length, nc = p.contexts.length, nv = T.short ? 1 : p.visions.length, n = nd * nc * nv;
-    return `<section class="box line"><h3>Cosa misura</h3><div class="seg" role="group" aria-label="Cosa misura">${[['', 'Prova completa'], [1, 'Solo confronto tra modelli']].map(([k, t]) => `<button data-short="${k}" data-k="short:${k}" aria-pressed="${!!k === T.short}">${t}</button>`).join('')}</div>
-        <p class="muted">${T.short ? `Solo i tre testi uguali per tutti i modelli, ${lasts(c.quick)} per combinazione.` : `Velocità, qualità e i tre testi del confronto, ${lasts(c.minutes)} per combinazione.`}</p></section>
-      <section class="box"><h3>Drafter</h3><p class="muted">Propone parole in anticipo e il modello le conferma: cambia la velocità, non le risposte.</p>
-        <div class="opts">${c.drafters.map(d => tile('drafters', d.id, p.drafters.includes(d.id), false, d.name, tag(d), d.text)).join('')}</div></section>
-      <section class="box"><h3>Contesto</h3><p class="muted">Più contesto riservato, meno scheda libera per il modello. I GiB sono quelli della cache piena, stimati.</p>
-        <div class="opts small-ones">${c.contexts.map(x => tile('contexts', x.tokens, p.contexts.includes(x.tokens), x.no, size(x.tokens), tag(x), x.no || (x.gib == null ? 'scheda: da misurare' : `circa ${num(x.gib)} GiB di scheda`))).join('')}</div></section>
-      ${T.short ? '' : `<section class="box line"><h3>Visione</h3>${c.vision.length > 1 ? [[false, 'Spenta'], [true, 'Accesa, con prova immagini']].map(([v, t]) => `<label class="check"><input type="checkbox" data-kind="visions" value="${v}" data-k="t:visions:${v}" ${p.visions.includes(v) ? 'checked' : ''}>${t}</label>`).join('') : '<p class="muted">Questo modello legge solo testo.</p>'}</section>`}
-      <section class="box sum line"><div><p class="total" role="status">${n ? `${count(n, 'combinazione', 'combinazioni')}, ${lasts(n * (T.short ? c.quick : c.minutes))}` : 'Scegli almeno un drafter, un contesto e uno stato della visione'}</p>
-        <p class="muted">${n ? `${nd} drafter × ${count(nc, 'contesto', 'contesti')}${nv > 1 ? ' × 2 stati della visione' : ''}. Ogni combinazione finita resta salvata: se annulli, tieni le altre.` : 'La prova esegue tutte le combinazioni di queste scelte.'}</p></div>
-        <span class="actions"><button class="btn" id="trial-no" data-k="trial-no">Chiudi</button><button class="btn" id="trial-def" data-k="trial-def">Solo i default</button><button class="btn main" id="trial-go" data-k="trial-go" ${n ? '' : 'disabled'}>Avvia la prova</button></span></section>`;
+    const drafters = [...new Map(offers.flatMap(o => o.drafters).map(d => [d.name, d])).values()].sort((a, b) => (a.id === 'off') - (b.id === 'off'));
+    const contexts = [...new Map(offers.flatMap(o => o.contexts).sort((a, b) => !!b.no - !!a.no).map(x => [x.tokens, x])).values()].sort((a, b) => a.tokens - b.tokens); // se un modello lo accetta si può scegliere
+    const has = f => offers.filter(f).length, eyes = has(o => o.vision.length > 1);
+    return `<section class="box"><h3>Drafter</h3><p class="muted">Propone parole in anticipo e il modello le conferma: cambia la velocità, non le risposte. ${many ? 'Ogni modello prova solo quelli che ha.' : ''}</p>
+        <div class="opts">${drafters.map(d => tile('drafters', d.name, p.drafters.includes(d.name), false, d.name, tag(d), many ? some(has(o => o.drafters.some(x => x.name === d.name))) : d.text)).join('')}</div></section>
+      <section class="box"><h3>Contesto</h3><p class="muted">${many ? 'Lo stesso per tutti, così il confronto è alla pari.' : 'Più contesto riservato, meno scheda libera per il modello. I GiB sono quelli della cache piena, stimati.'}</p>
+        <div class="opts small-ones">${contexts.map(x => tile('contexts', x.tokens, p.contexts.includes(x.tokens), x.no, size(x.tokens), tag(x), x.no || (many ? some(has(o => o.contexts.some(y => y.tokens === x.tokens && !y.no))) : x.gib == null ? 'scheda: da misurare' : `circa ${num(x.gib)} GiB di scheda`))).join('')}</div></section>
+      ${T.short ? '' : `<section class="box line"><h3>Visione</h3>${eyes ? [[false, 'Spenta'], [true, 'Accesa, con prova immagini']].map(([v, t]) => `<label class="check"><input type="checkbox" data-kind="visions" value="${v}" data-k="t:visions:${v}" ${p.visions.includes(v) ? 'checked' : ''}>${t}</label>`).join('') + (many ? `<p class="muted">La hanno ${some(eyes)}.</p>` : '') : `<p class="muted">${many ? 'Questi modelli leggono solo testo.' : 'Questo modello legge solo testo.'}</p>`}</section>`}`;
   };
-  $('trial').innerHTML = `<div class="head"><div><h2 id="trial-title">Cosa provo</h2><p class="muted">Ogni combinazione fa 3 giri di velocità. La qualità si controlla con domande a risposta nota.</p></div>
-      <label class="version"><span class="muted">Modello</span><select id="trial-model" data-k="trial-model">${mine.map(x => `<option value="${esc(x.id)}" ${x === m ? 'selected' : ''}>${esc(x.name)}${x.name === x.version ? '' : ` · ${esc(x.version)}`}</option>`).join('')}</select></label></div>
-    ${T.error ? `<p role="alert">Scelte non lette: ${esc(T.error)}</p><div class="actions"><button class="btn" id="trial-no">Chiudi</button></div>` : c ? body() : '<p class="muted">Leggo cosa accetta il modello…</p>'}`;
+  const n = runs.reduce((a, [, r]) => a + (r?.n || 0), 0), min = runs.reduce((a, [, r]) => a + (r?.minutes || 0), 0), go = runs.filter(([, r]) => r?.n).length;
+  const recap = many && !waiting ? `<div class="recap">${runs.map(([m, r]) => `<div><span><b>${esc(m.name)}</b> <span class="muted">${ENGINES[m.engine]} · ${r.n ? r.drafters.map(d => esc(lower(d.name) === 'senza drafter' ? 'senza drafter' : d.name)).join(', ') : !r.drafters.length ? 'nessuno dei drafter scelti' : !r.contexts.length ? 'nessuno dei contesti scelti' : 'legge solo testo'}</span></span><b>${r.n ? count(r.n, 'combinazione', 'combinazioni') : 'non si prova'}</b><span class="muted">${r.n ? lasts(r.minutes) : ''}</span></div>`).join('')}</div>` : '';
+  const error = Object.values(T.errors)[0], short = offers.length === 1 && on.length === 1 ? lasts(T.short ? c.quick : c.minutes) : '';
+  $('trial').innerHTML = `<div class="head"><div><h2 id="trial-title">Cosa provo</h2><p class="muted">Ogni combinazione fa 3 giri di velocità. La qualità si controlla con domande a risposta nota. I modelli si provano uno alla volta.</p></div></div>
+    <section class="box"><div class="line"><h3>Modelli</h3><p class="muted">${on.length === 1 ? `1 scelto su ${all.length} scaricati` : `${on.length} scelti su ${all.length} scaricati`}</p>${on.length < all.length ? '<button class="link" id="trial-all" data-k="trial-all">Scegli tutti</button>' : ''}</div>
+      <div class="opts models">${all.map(m => tile('on', keyOf(m), T.on.has(keyOf(m)), !!T.errors[keyOf(m)], m.name, '', all.some(x => x !== m && x.engine === m.engine && x.name === m.name) ? `${m.version} · ${minutes(m)}` : minutes(m)).replace('</b> ', `</b> ${pill(m.engine)}`)).join('')}</div></section>
+    <section class="box line"><h3>Cosa misura</h3><div class="seg" role="group" aria-label="Cosa misura">${[['', 'Prova completa'], [1, 'Solo confronto tra modelli']].map(([k, t]) => `<button data-short="${k}" data-k="short:${k}" aria-pressed="${!!k === T.short}">${t}</button>`).join('')}</div>
+      <p class="muted">${T.short ? 'Solo i tre testi uguali per tutti i modelli' : 'Velocità, qualità e i tre testi del confronto'}${short && `, ${short} per combinazione`}.</p></section>
+    ${error && !on.length ? `<p role="alert">Scelte non lette: ${esc(error)}</p>` : !on.length ? '' : p && offers.length ? body() : '<p class="muted">Leggo cosa accetta il modello…</p>'}
+    <section class="box sum">${recap}<div class="line"><div><p class="total" role="status">${n ? `${count(n, 'combinazione', 'combinazioni')}, ${lasts(min)}` : !on.length ? 'Scegli almeno un modello' : waiting ? 'Leggo cosa accetta il modello…' : 'Scegli almeno un drafter, un contesto e uno stato della visione'}</p>
+      <p class="muted">${n ? "Quando parte si apre il Banco prova con l'avanzamento. Ogni combinazione finita resta salvata: se annulli, tieni le altre." : 'La prova esegue tutte le combinazioni di queste scelte.'}</p></div>
+      <span class="actions"><button class="btn" id="trial-no" data-k="trial-no">Chiudi</button>${many || !c ? '' : '<button class="btn" id="trial-def" data-k="trial-def">Solo i default</button>'}<button class="btn main" id="trial-go" data-k="trial-go" ${n && !waiting ? '' : 'disabled'}>${go > 1 ? `Prova ${go} modelli` : 'Avvia la prova'}</button></span></div></section>`;
   [...$('trial').querySelectorAll('[data-k]')].find(x => x.dataset.k === active)?.focus({ preventScroll: true });
 }
 $('trial').addEventListener('close', () => { T = null; });
 $('trial').addEventListener('change', ev => {
-  const t = ev.target;
-  if (t.id === 'trial-model') return openTrial(T.engine, t.value, T.short); // senza chiudere: l'evento close arriverebbe dopo e azzererebbe la scelta nuova
-  const list = T.pick[t.dataset.kind], v = t.dataset.kind === 'drafters' ? t.value : JSON.parse(t.value);
-  T.pick[t.dataset.kind] = t.checked ? [...list, v] : list.filter(x => x !== v);
+  const t = ev.target, kind = t.dataset.kind;
+  if (kind === 'on') { t.checked ? T.on.add(t.value) : T.on.delete(t.value); choose(); return renderTrial(); }
+  const list = T.pick[kind], v = kind === 'drafters' ? t.value : JSON.parse(t.value);
+  T.pick[kind] = t.checked ? [...list, v] : list.filter(x => x !== v);
+  T.touched = true;
   renderTrial();
 });
 $('trial').addEventListener('click', ev => {
   const b = ev.target.closest('button');
   if (!b || !T) return;
   if (b.id === 'trial-no') $('trial').close();
-  else if (b.dataset.short != null) { T.short = !!b.dataset.short; T.pick = preset(T.offer); renderTrial(); }
-  else if (b.id === 'trial-def') { T.pick = onlyDefaults(T.offer); renderTrial(); }
-  else if (b.id === 'trial-go') { const { engine, id, short } = T, pick = { ...T.pick, short, ...(short && { visions: [false] }) }; $('trial').close(); if (engine === sel.engine) go({ id }); act('bench', engine, id, pick); }
+  else if (b.id === 'trial-all') { for (const m of triable()) if (!T.errors[keyOf(m)]) T.on.add(keyOf(m)); choose(); renderTrial(); }
+  else if (b.dataset.short != null) { T.short = !!b.dataset.short; T.touched = false; choose(); renderTrial(); }
+  else if (b.id === 'trial-def') { T.pick = onlyDefaults(T.offers[[...T.on][0]]); T.touched = true; renderTrial(); }
+  else if (b.id === 'trial-go') startTrial();
+});
+async function startTrial() {
+  const models = triable().filter(m => T.on.has(keyOf(m))).map(m => [m, runsOf(keyOf(m))]).filter(([, r]) => r?.n)
+    .map(([m, r]) => ({ engine: m.engine, id: m.id, drafters: r.drafters.map(d => d.id), contexts: r.contexts, visions: r.visions })), { short } = T, { engine, id } = models.find(m => m.engine === sel.engine && m.id === sel.id) || models[0]; // la pagina resta sul modello scelto, se e' tra questi
+  $('trial').close();
+  if (await act('bench', engine, id, { models, short })) { go({ engine, id, view: 'banco' }); scrollTo(0, 0); }
+}
+
+// ---------- avanzamento ----------
+const ENDED = { ok: 1, no: 1, skip: 1 }, clock = s => new Date(s * 1000).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+// quanto manca: i minuti stimati delle combinazioni non finite. shortcut: la stima non si corregge durante la prova
+function advance(plan, now) {
+  const each = plan.runs.flatMap((r, i) => r.combos.map(c => ({ ...c, run: i, minutes: r.minutes }))), total = each.reduce((a, c) => a + c.minutes, 0), begun = plan.begun ? (now - plan.begun) / 60 : 0;
+  const share = c => ENDED[c.state] ? 1 : c.state === 'run' ? Math.min(.95, begun / c.minutes) : 0, left = each.reduce((a, c) => a + c.minutes * (1 - share(c)), 0);
+  return { each, share, pct: Math.floor(100 * (total - left) / total), end: now + 60 * left, at: each.findIndex(c => c.state === 'run') };
+}
+const stateSign = s => sign({ ok: 'ok', no: 'warn', run: 'busy' }[s] || 'wait');
+function planPanel(j) {
+  const { runs, phases } = j.plan, a = advance(j.plan, Date.now() / 1000), now = a.each[a.at], run = now && runs[now.run];
+  const said = c => c.state === 'ok' ? `<b>${num(c.speed)}</b> token/s · ${c.right == null ? 'risposte non misurate' : `${c.right} su 12`}` : { run: 'in corso', no: 'non riuscita', skip: 'non provata' }[c.state] || 'in attesa';
+  const whole = r => r.combos.some(c => c.state === 'run') ? 'run' : r.combos.every(c => c.state === 'skip') ? 'skip' : r.combos.every(c => ENDED[c.state]) ? (r.combos.some(c => c.state === 'ok') ? 'ok' : 'no') : r.combos.some(c => ENDED[c.state]) ? 'run' : 'wait';
+  return `<div class="allbar"><span class="cells" role="img" aria-label="Avanzamento: ${a.pct}%">${a.each.map(c => `<i class="${c.state}" style="--p:${pct(Math.round(100 * a.share(c)))}"></i>`).join('')}</span><b>${a.pct}%</b></div>
+    <div class="twoc ${run ? '' : 'one'}"><div class="queue" role="group" aria-label="Modelli da provare">${runs.map(r => { const w = whole(r); return `<div class="q ${w}"><div class="qh">${stateSign(w)}<b>${esc(r.name)}</b>${pill(r.engine)}</div>
+      ${r.combos.map(c => `<div class="qc"><span>${stateSign(c.state)}<span>${esc(c.label)}</span></span><span class="${c.state === 'ok' ? '' : 'muted'}">${said(c)}</span></div>${c.why ? `<p class="small muted why2">${esc(c.why)}</p>` : ''}`).join('')}</div>`; }).join('')}</div>
+    ${run ? `<div class="nowbox"><p class="muted">Adesso</p><h3>${esc(run.name)}</h3><p><span>${ENGINES[run.engine]}</span>, <span>${esc(now.label)}</span></p><ol class="phases">${phases.map(f => `<li>${stateSign(f.state)}<span><b>${esc(f.name)}</b><span class="small muted">${f.state === 'ok' ? 'fatto' : f.state === 'run' ? esc(f.text || 'in corso') : 'in attesa'}</span></span></li>`).join('')}</ol></div>` : ''}</div>`;
+}
+const trialHead = (j, a) => a.at < 0 ? 'Preparo la prova' : `Combinazione ${a.at + 1} di ${a.each.length}. Partita alle ${clock(j.plan.started)}, finisce verso le ${clock(a.end)}.`;
+let skipping = ''; // il modello di cui è già stato chiesto il salto
+function paintPlan(j) { // nel Banco prova, al posto della riga e della barra del lavoro
+  const show = !!j?.plan && sel.view === 'banco', a = show && advance(j.plan, Date.now() / 1000), run = show && j.running && a.at >= 0 ? a.each[a.at].run : -1;
+  $('job').classList.toggle('prog', show);
+  $('job-title').hidden = $('job-plan').hidden = !show;
+  const skip = $('job-skip');
+  skip.hidden = run < 0 || j.plan.runs.length < 2;
+  skip.dataset.run = run;
+  skip.disabled = skipping === `${j?.plan?.started}|${run}`;
+  if (!show) return;
+  $('job-title').textContent = j.running ? 'Prova in corso' : j.error === 'annullato' ? 'Prova annullata' : j.error ? 'Prova non riuscita' : 'Prova finita';
+  $('job-text').textContent = j.running ? trialHead(j, a) : j.error && j.error !== 'annullato' ? j.error : j.text;
+  $('job-bar').hidden = true;
+  put($('job-plan'), planPanel(j));
+}
+$('job-skip').addEventListener('click', async ev => {
+  const run = +ev.currentTarget.dataset.run;
+  skipping = `${live.job.plan.started}|${run}`;
+  paintLive();
+  try { await api('skip', { run }); } catch (e) { skipping = ''; warning = `Non riuscito: ${e.message}`; paintLive(); }
 });
 
 // ---------- risultati ----------

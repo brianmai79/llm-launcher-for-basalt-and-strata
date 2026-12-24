@@ -78,7 +78,7 @@ Once the engine is found, the same box is at the bottom of the page and you can 
 3. Choose the language and the folder, then press "Install". You don't need administrator rights. If you change the folder, pick an empty one.
 4. Read the "What this PC has" page. "Missing" marks what you need to fix, "Optional" what you can do without. The buttons download the item or open its instructions.
 
-From then on you open the launcher from the Start menu. To use the model in Codex, install [Codex](https://openai.com/codex/) too.
+From then on you open the launcher from the desktop icon or the Start menu. If you don't want the icon, untick it during installation. To use the model in Codex, install [Codex](https://openai.com/codex/) too.
 
 If you would rather run it from the repository with Python, follow the [README](../README.md#from-the-repository).
 
@@ -101,7 +101,7 @@ Open Windows Settings, then Apps and Installed apps, and uninstall "LLM Launcher
 The left column of the [Dashboard](http://127.0.0.1:47900/) has three steps:
 
 1. Engine: Basalt or Strata.
-2. Model: the ones on the PC come first, then the versions you ticked in "Repositories you follow". "Everything else" opens the rest. Each row shows its engine, and picking a model also switches to that engine.
+2. Model: the ones on the PC come first, then the versions you ticked in "Repositories you follow". "Everything else" opens the rest. The list follows the engine you chose. If you have models for the other engine, a row says how many and switches to them.
 3. Harness, the program that will use the model: Codex Desktop or Codex in the terminal.
 
 "Start" blinks green when everything is ready to go. Under the button is the list of what it will do: stop the running engine, load the model, align `config.toml`, open the harness. Steps that are already done are left out. If it has to interrupt an engine or close Codex Desktop, the launcher asks first. It never closes Codex sessions in the terminal.
@@ -134,9 +134,18 @@ Codex reads the file when it starts. If the page says "Needs reopening", Codex i
 
 ## Download and delete
 
-Choose a model that is not on the PC and press "Download". The window that opens shows free space on each drive before and after, and lets you change the folder. For Strata it also checks the file format and refuses files the engine can't load.
+Choose a model that is not on the PC and press "Download". The window that opens lists what will be downloaded, shows free space on each drive before and after, and lets you change the folder. For Strata it also checks the file format and refuses files the engine can't load.
 
-The download only starts if it leaves at least 5 GiB free. If you interrupt it, it picks up where it stopped. When it finishes, the launcher checks that the file is intact. Strata may also prepare its own copy of the model, which is always on C:.
+Many models have a drafter, which makes them faster. The window says where it comes from:
+
+- "already inside the file": there is nothing else to download. Basalt drafters are always like this.
+- "downloaded with the model": it is a separate file, and its size is part of the total. If Strata has to prepare it, the window says so.
+- "Without a drafter": the file doesn't have one, or Strata doesn't use it on your card.
+- "Drafter not confirmed": the launcher can't tell before the download.
+
+When the download ends, the message says whether the drafter is there. A model without its drafter still works, only more slowly.
+
+The download only starts if it leaves at least 5 GiB free. If you interrupt it, it picks up where it stopped. When it finishes, the launcher checks that the file is intact. Strata may also prepare its own copy of the model, in the data folder chosen in its app.
 
 If the engine or model repository has an open issue saying the model doesn't load, you see a warning before downloading or starting it.
 
@@ -144,9 +153,11 @@ If the engine or model repository has an open issue saying the model doesn't loa
 
 ## Measure a model
 
-Press "Test…" in the Dashboard or the Test bench, then choose drafters, contexts and vision. The drafter suggests words ahead and the model confirms them, which changes the speed but not the answers. Before starting you see the number of combinations and the estimated time.
+Press "Test…" in the Dashboard or the Test bench, then choose models, drafters, contexts and vision. You can tick several models, even from both engines: they are tested one at a time, each with the drafters it has. The drafter suggests words ahead and the model confirms them, which changes the speed but not the answers. Before starting you see the number of combinations and the estimated time, for each model and in total.
 
 Each combination runs 3 speed rounds. The full test adds 12 questions with known answers; "Model comparison only" just measures speed on three texts shared by all models. If you cancel, finished combinations stay saved. The test asks before stopping a running engine, and leaves it off at the end.
+
+When the test starts, the page moves to the Test bench and shows its progress at the top. On the left are the models with the result of each combination. On the right is the one being tested, with its current step: loading, speed, questions, comparison texts. The finish time is an estimate based on earlier tests. "Skip this model" goes on to the next one, and "Cancel" stops everything. The results stay there until you press "Close".
 
 ### Read the results
 
@@ -160,7 +171,7 @@ In the Dashboard, the bar of correct answers has three colours:
 
 With 12 questions, a difference of one may be down to chance.
 
-In the Test bench, "Correct answers and speed" puts every tested model on one chart. The target zone starts at 10 answers out of 12 and 100 tokens per second. The border colour shows the engine, the fill shows the model and the shape shows the drafter. "Tests over time" has the same tests in date order, with checkboxes on the left to choose engines and models.
+In the Test bench, "Correct answers and speed" puts every tested model on one chart. The target zone starts at 10 answers out of 12 and 100 tokens per second. The border colour shows the engine, the fill shows the model and the shape shows the drafter. "Tests over time" has the same tests in date order, with checkboxes on the left to choose engines and models. In both charts the selected model is larger and has a white label. If it isn't on the chart yet, a line above it says so and offers to test it.
 
 The table of combinations says which one works best. "Use this combination" saves it for the next start. If the rounds of two drafters overlap, the launcher makes no recommendation.
 

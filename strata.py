@@ -404,8 +404,9 @@ def choices(model, rows, hw):
     loop = known and _flags(p.get("args") or []).get("loop-adapter")  # con Loop Strata tiene spento il drafter, qualunque sia la scelta
     if loop:
         now = auto = "off"
+    # un drafter che non e' sul disco non si puo' provare
     gib = {int(k): v for k, v in (model.get("contexts") or {}).items()}
-    return {"drafters": [bench.drafter(d, auto, now) for d in (("off",) if loop else ("mtp", "dflash2", "off") if known else ("profilo",))],
+    return {"drafters": [bench.drafter(d, auto, now) for d in (("off",) if loop or known and Path(model.get("path") or "").is_file() and not drafted(model) else ("mtp", "dflash2", "off") if known else ("profilo",))],
             "contexts": bench.contexts(max(gib, default=262144), None, bench.number(rows, _context_key(rows)), gib.get),
             "vision": [False, True] if p.get("vision") or _flags(p.get("args") or []).get("vision") else [False]}
 
@@ -445,9 +446,16 @@ def check_running(job, want, key=""):
 def measure(job, model, plan, want, folder, key=""):
     """La prova standard di Strata sul motore acceso: tre giri di velocita' e 12 domande con risposta nota."""
     check_running(job, want, key)
+    seen = {"Velocità": 0, "Domande": 0}
+
+    def read(line):  # Strata scrive «[3/22] nome» quando comincia una richiesta: la prima scalda il motore, le ultime 12 sono le domande
+        if at := re.match(r"\[\d+/\d+\] (\w+)-", line):
+            name = "Domande" if at[1] == "sanity" else "Velocità"
+            seen[name] += 1
+            job.phase(name, f"{seen[name]} su {12 if name == 'Domande' else 10}")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         code, out, err = runner.run(job, _argv("bench", "run", "--url", f"http://127.0.0.1:{PORT}", "--out", str(Path(tmp) / "prova"), "--output", "json", "--skip-model-hash"),
-                                    {**env(), **({"STRATA_API_KEY": key} if key else {})})
+                                    {**env(), **({"STRATA_API_KEY": key} if key else {})}, line=read)
         if job.cancelled:
             return None
         try:
@@ -461,7 +469,13 @@ def ask(job, port):
     newest = LOCAL / "Strata/components/control" / (_control()[0] or "-")
     if not PYTHON.is_file():
         return None
-    code, out, err = runner.run(job, [str(PYTHON), "-B", str(HERE / "strata_ask.py"), str(newest if newest.is_dir() else CONTROL), str(port)], env())
+    done = []
+
+    def read(line):
+        if line.startswith("{"):
+            done.append(line)
+            job.phase("Domande", f"{len(done)} su 12")
+    code, out, err = runner.run(job, [str(PYTHON), "-B", str(HERE / "strata_ask.py"), str(newest if newest.is_dir() else CONTROL), str(port)], env(), line=read)
     if job.cancelled:
         return None
     got = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
@@ -499,10 +513,18 @@ def _converted(model):
     return f if model["author"] != OFFICIAL and f["path"].endswith(".gguf") else None
 
 
+def _data_dir():
+    """Dove Strata tiene cio' che prepara: la cartella scelta nella sua app, altrimenti la sua."""
+    try:
+        return Path(json.loads((LOCAL / "Strata/app-settings.json").read_text(encoding="utf-8-sig")).get("data_dir") or LOCAL)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return LOCAL
+
+
 def copies(model):
     """Dei GGUF di altri autori Strata prepara una copia della prima parte, sempre nella sua cartella: [(byte, dove)]."""
     f = _converted(model)
-    return [(f["bytes"] + round(1.8 * GIB), LOCAL)] if f else []
+    return [(f["bytes"] + round(1.8 * GIB), _data_dir())] if f else []
 
 
 # ---------- formato, controllato prima di scaricare ----------
@@ -568,6 +590,50 @@ def match(model):
         return None
 
 
+def _ask_drafter(model, hw):
+    """Che drafter Strata usa con questo file su questa scheda, e da dove lo prende."""
+    f = model["files"][0]
+    ask = json.dumps({"drafter": {"name": model["version"], "repo": model["repo"], "strata": f["path"].endswith(".strata"), "bytes": f["bytes"], "family": _family(model),
+                                  "gpu": hw.get("gpu"), "vram": hw.get("vram_gib")}}).encode()
+    try:
+        r = subprocess.run([str(PYTHON), "-B", "-X", "utf8", str(HERE / "strata_fit.py"), str(CONTROL)], input=ask, capture_output=True, timeout=60, creationflags=NO_WINDOW)
+        return json.loads(r.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {"how": "?"}
+
+
+def drafter(model, hw, base=None):
+    """Il drafter di questo modello; se il suo file e' gia' sul PC non pesa."""
+    d, base = _ask_drafter(model, hw), Path(base or base_for(model))
+    here = d.get("file") and (folder_for(model, base) if model["author"] != OFFICIAL else base / d["family"]) / d["file"]
+    return {**d, "bytes": 0} if here and here.is_file() else d
+
+
+def drafted(model):
+    """Il profilo installato ha il suo drafter sul disco?"""
+    try:
+        j = json.loads(Path(model["path"]).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return False
+    if family_of(j.get("model_name")) == "hy4":  # dentro il modello
+        return True
+    flags = _flags(j["args"])
+    named = [v for k, v in [*j.items(), *flags.items()] if re.search("mtp|dflash|dspark", k) and _is_path(v)]
+    return any(Path(p).exists() for p in [*named, *(w.with_name("dflash2.safetensors") for w in _weights(flags))])
+
+
+def _put_beside(job, d, folder):
+    """Il drafter di un file di un altro autore Strata non lo scarica: lo usa se lo trova accanto, col suo nome."""
+    if (folder / d["file"]).is_file():
+        return
+    try:
+        got = hub.get(job, d["repo"], [{k: d[k] for k in ("path", "bytes", "sha256")}], folder)
+        if got:
+            got[0].replace(folder / d["file"])
+    except (OSError, ValueError) as e:
+        job.log(f"Drafter non scaricato: {e}")
+
+
 def _argv(*args):
     return [str(PYTHON), str(CONTROL / "strata.py"), *args]
 
@@ -625,7 +691,12 @@ def download(job, model, base=None, argv=_argv, match=match):
         paths = hub.get(job, model["repo"], model["files"], folder_for(model, base), copies(model))
         if not paths:
             return
-        args += ["--gguf-dir", str(paths[0]), "--custom-label", model["version"]]
+        draft = model.get("drafter") or {}
+        if draft.get("how") == "down":
+            _put_beside(job, draft, paths[0].parent)
+            if job.cancelled:
+                return
+        args += ["--gguf-dir", str(paths[0]), "--custom-label", model["version"], *(["--mtp", "on"] if draft.get("how") == "make" else [])]  # con i pesi gia' sul disco Strata lo rimanda, se non lo si nomina
         if _converted(model) and known["family"] == "qwen4-35b-a3b":  # solo qui Strata cerca i pezzi con il nome ufficiale, se non glieli si indica
             args += ["--gguf-file", f"shard1={paths[0]}"]
             eyes = MODELS_DIR / known["family"] / "mmproj-BF16.gguf"
@@ -636,6 +707,10 @@ def download(job, model, base=None, argv=_argv, match=match):
 
 def _path_key(p):
     return os.path.normcase(os.path.abspath(p))
+
+
+# i drafter che il launcher mette accanto a un modello, anche scaricati a meta' (allora hanno il nome pubblicato)
+BESIDE = re.compile(r"(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-DMTP5)\.strata|dflash2\.safetensors|(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-DMTP5|Inkling-2-Mini-DFlash2)[\w-]*\.(strata|safetensors)\.\w{8}\.part")
 
 
 def _used_by_others(model, install_dir):
@@ -658,6 +733,9 @@ def removable(model, install_dir=None):
     weights = _weights(_flags(model["profile"]["args"]))
     if _is_path(source) and Path(source).is_file():
         ours = _path_key(Path(source).parent.parent) in map(_path_key, _bases()) and "--" in Path(source).parent.name
+        beside = [f for f in Path(source).parent.iterdir() if f.is_file() and f != Path(source)]
+        if ours and _path_key(source) not in others and all(BESIDE.fullmatch(f.name) for f in beside):  # nessun altro modello nella cartella: il drafter messo li' accanto non serve piu'
+            weights += beside
         if ours or Path(_path_key(source)).is_relative_to(_path_key(MODELS_DIR)):
             weights.append(Path(source))
         elif _path_key(source) not in map(_path_key, weights):
@@ -669,8 +747,13 @@ def removable(model, install_dir=None):
 
 
 def leftover(model, install_dir=None):
-    others = _used_by_others(model, install_dir)
-    return [p for b in _bases() for p in hub.leftovers(folder_for(model, b), model.get("files")) if _path_key(p) not in others]
+    others, out = _used_by_others(model, install_dir), []
+    for folder in (folder_for(model, b) for b in _bases()):
+        mine = hub.leftovers(folder, model.get("files"))
+        if mine and "--" in folder.name and not any(Path(o).parent == Path(_path_key(folder)) for o in others):  # nessun modello installato usa il drafter li' accanto
+            mine += [p for p in folder.iterdir() if BESIDE.fullmatch(p.name) and p not in mine]
+        out += [p for p in mine if _path_key(p) not in others]
+    return out
 
 
 def update(job, argv=_argv):
