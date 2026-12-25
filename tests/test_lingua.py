@@ -36,7 +36,7 @@ SAME = {"e", "o", "il 7"}  # pezzi di codice, mai un testo da soli
 NAMES = {"DFly 2", "DMTP 5", "+ 7 GiB", "token/s · 7", "Basalt", "Strata", "Strata Control", "Drafter", "Harness", "Codex Desktop", "Eng", "English", "Ita", "Italiano", "LLM Launcher for Basalt and Strata", "Hugging Face", "Hugging Face 7", "NVIDIA GeForce", "3. Harness", "Packages", 'cmd.exe /s /k ""7""',
          "Balanced", "Compact", "Ultra", "Help", "Guess", "Bypass", "Authorization", "Range", "Host", "Ciao", "Eff", "Fit", "Gib", "Need", "Only", "Opt", "Par", "Spec", "Vis", "UkisAI", "NemoChonk Nano 95B", "DFlash 2",
          "Where to save the model", "Where the engine is", "gate and up differ in type", "off, dynamic", "stream_idle_timeout_ms = 600000", "model_catalog_json = 7", "tg conv", "tg prose", "tg struct", "as JSON:", ", default", "default 7", ",| and", "use strict", "; charset=utf-8",
-         "Strata: 7", "Hugging Face: 7", "left 7", "news 7", "7 UkisAI 7", "Local engine 7"} | set(codex.EFFORTS_EN.values())
+         "Strata: 7", "Hugging Face: 7", "left 7", "In 1 repository", "news strata", "may run slower", "Swift", "Coder", "Uncensored", "Hy4 Flash", "Ling 3.2 Air", "Mistral 5 Nano", "Muse Glimmer 1.5 30B", "Qwen3.8 Flash Next", "Qwen4 35B A3B", "7 UkisAI 7", "Local engine 7"} | set(codex.EFFORTS_EN.values())
 CODE = re.compile(r"\S*[-./_()\\]\S*|[A-Z][a-z]+([A-Z][A-Za-z]*)+|[7 ·]*(GiB|min)?[7 ·]*|\^.*")
 
 

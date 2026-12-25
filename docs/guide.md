@@ -110,15 +110,25 @@ While the model loads, the line on the left turns green one step at a time. At t
 
 Use "Stop" to free the memory. Closing the launcher window does not stop the engine.
 
+## Choose a Strata model
+
+Open "Strata models" at the top of the Dashboard with "Show". The list is the one in the Strata app: the launcher asks the version installed on your PC and reads it again when that version changes. Pick a family on the left to see its versions on the right, grouped by author, with the profiles you follow first. Ticked versions go into the model list and the Map, and you download them from there.
+
+"Fits" and "Slow" are Strata's own verdicts, worked out from your graphics card and all of your RAM. The Strata app counts only the RAM that is free at that moment, so with a model loaded it can call "slow" a version that the launcher says fits. For a model already on your PC, the launcher uses the plan Strata saved when it installed it.
+
+At the bottom, "What changed in" lists the versions added and removed by the latest release, and "All releases" shows the earlier ones. When a newer Strata is out, the list stays that of the installed version until you update, because that is the one that loads the models.
+
+If you don't have Strata, press "Download the list (65 MB)". The launcher downloads Strata's official component from its GitHub releases, checks it against the published hash and keeps it in its `data` folder. It does not install Strata, which you still need to download and run a model. When a new version comes out, the launcher offers the new list and downloads it only if you press the button.
+
+A file you added to Strata yourself is marked "your file". It still starts, but it is not in Strata's catalogue and an update may stop loading it.
+
 ## Follow profiles and repositories
 
 Open "Repositories you follow" at the top of the Dashboard with "Show". Pick a profile on the left to see its repositories on the right: the arrow opens the versions, and the ones you tick go into the model list and the Map. A repository's name links to its page on Hugging Face.
 
 To add one, type its name in "Follow a profile or a repository", for example `ukisai` or `ukisai/Swift-Qwen4-35B-A3B-GGUF`, or paste the link to its page. "Stop following" takes a profile's models off the lists, except the ones you have on the PC. The launcher keeps these choices to itself: nothing changes in your Hugging Face account.
 
-For Strata, the lists contain only the models it officially supports. Strata's releases record the exact files it accepts, and the launcher compares them with the files in the repositories you follow. It reads new releases at every check for updates. The model page says since which release a model has been supported. If your version of Strata is older than that, the launcher asks you to update it first.
-
-Under a profile's repositories, "What changed in Strata releases" lists the versions added and removed by each release. The versions Strata doesn't support are listed below it and can't be downloaded. If one is already on your PC, it stays in the lists and still starts, with a note saying that it isn't official.
+Here you tick the Basalt versions. If a profile also publishes models from the Strata catalogue, "Show in Strata models" opens them there. Below are the profile's Strata files that are not in the catalogue, which can't be downloaded. Following a profile does not change which models Strata supports.
 
 At the bottom are the repositories the launcher can't install, with the reason for each one. The authors of the two engines' catalogues are always read and can't be removed.
 
@@ -138,7 +148,7 @@ Codex reads the file when it starts. If the page says "Needs reopening", Codex i
 
 ## Download and delete
 
-Choose a model that is not on the PC and press "Download". The window that opens lists what will be downloaded, shows free space on each drive before and after, and lets you change the folder. For Strata it also checks the file format and refuses files the engine can't load.
+Choose a model that is not on the PC and press "Download". The window that opens lists what will be downloaded, shows free space on each drive before and after, and lets you change the folder. For Strata you can download only the models in its catalogue, and Strata's own installer does the work.
 
 Many models have a drafter, which makes them faster. The window says where it comes from:
 

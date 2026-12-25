@@ -425,80 +425,21 @@ class BasaltUpdate(Base):
 
 
 class StrataInstall(Base):
-    def setUp(self):
-        super().setUp()
-        self.swap(strata, "MODELS_DIR", self.dir)
+    def run_it(self, code):
+        return self.job(lambda job: strata.install(job, [sys.executable, "-c", "import json,time;" + code])).state()
 
-    def test_drafter_strata_would_leave_out_is_asked_by_name(self):
-        # con i file gia' sul disco Strata rimanda il drafter: senza --mtp on il modello resta senza
-        for how, want in (("make", True), ("in", False), ("down", False)):
-            m = {**self.model("ukisai", "Swift-Q4_K_M", "gguf"), "drafter": {"how": how, "name": "MTP", "file": "d.strata", "repo": "a/b", "path": "remoto.strata", "bytes": len(BODY), "sha256": SHA}}
-            _, seen = self.run_it(m, {"family": "qwen4-35b-a3b", "model": "UD-Q4_K_M"})
-            self.assertEqual("--mtp" in seen[0] and seen[0][seen[0].index("--mtp") + 1] == "on", want, how)
-
-    def test_drafter_of_another_authors_file_is_put_beside_it(self):
-        d = {"how": "down", "name": "MTP", "file": "d.strata", "repo": "a/b", "path": "x/remoto.strata", "bytes": len(BODY), "sha256": SHA}
-        for sha, there in (("0" * 64, False), (SHA, True)):
-            s, seen = self.run_it({**self.model("ukisai", "Ultra", "strata"), "drafter": {**d, "sha256": sha}}, {"family": "qwen4-35b-a3b", "model": "Ultra"})
-            self.assertEqual((s["error"], len(seen)), (None, 1))  # senza drafter il modello si installa lo stesso
-            self.assertEqual((self.dir / "ukisai--repo/d.strata").is_file(), there)
-        self.hub.asked.clear()
-        self.run_it({**self.model(), "drafter": d}, {"family": "qwen4-35b-a3b", "model": "Compact"})
-        self.assertEqual(self.hub.asked, [])  # degli ufficiali se ne occupa Strata
-
-    def model(self, author="strata-engine", version="Qwen4-35B-A3B-Compact-v3", ext="strata"):
-        return {"id": "x", "name": "x", "version": version, "author": author, "repo": f"{author}/repo", "path": None,
-                "files": [{"path": f"{version}.{ext}", "bytes": len(BODY), "sha256": SHA}]}
-
-    def run_it(self, m, match, code="print(json.dumps({'event':'done','exit_code':0}))"):
-        seen = []
-
-        def argv(*a):
-            seen.append(list(a))
-            return [sys.executable, "-c", "import json,time;" + code]
-        return self.job(lambda job: strata.download(job, m, argv=argv, match=lambda m: match)).state(), seen
-
-    def test_official_model_is_installed_by_strata(self):
-        s, seen = self.run_it(self.model(), {"family": "qwen4-35b-a3b", "model": "Compact"},
-                              "print(json.dumps({'event':'progress','label':'x','done_bytes':1,'total_bytes':2}));print(json.dumps({'event':'done','exit_code':0}))")
+    def test_progress_of_strata_reaches_the_page(self):
+        s = self.run_it("print(json.dumps({'event':'progress','label':'pesi','done_bytes':1<<30,'total_bytes':1<<31}));print(json.dumps({'event':'done','exit_code':0}))")
         self.assertIsNone(s["error"])
-        self.assertEqual(seen, [["install", "--family", "qwen4-35b-a3b", "--model", "Compact", "--yes", "--no-start", "--output", "jsonl"]])
-        self.assertEqual(self.hub.asked, [])
-
-    def test_file_of_another_author_is_downloaded_then_registered(self):
-        s, seen = self.run_it(self.model("ukisai", "Swift-Qwen4-35B-A3B-Q4_K_M", "gguf"), {"family": "qwen4-35b-a3b", "model": "UD-Q4_K_M"})
-        self.assertIsNone(s["error"])
-        file = self.dir / "ukisai--repo/Swift-Qwen4-35B-A3B-Q4_K_M.gguf"
-        self.assertEqual(file.read_bytes(), BODY)
-        self.assertEqual(seen, [["install", "--family", "qwen4-35b-a3b", "--model", "UD-Q4_K_M", "--gguf-dir", str(file),
-                                 "--custom-label", "Swift-Qwen4-35B-A3B-Q4_K_M", "--gguf-file", f"shard1={file}", "--yes", "--no-start", "--output", "jsonl"]])
-
-    def test_picture_reader_already_here_is_used(self):
-        eyes = self.dir / "qwen4-35b-a3b/mmproj-BF16.gguf"
-        eyes.parent.mkdir()
-        eyes.write_bytes(b"x")
-        _, seen = self.run_it(self.model("ukisai", "Swift-Q4_K_M", "gguf"), {"family": "qwen4-35b-a3b", "model": "UD-Q4_K_M"})
-        self.assertIn(f"mmproj={eyes}", seen[0])
-
-    def test_roles_are_only_for_qwen4_gguf(self):
-        for ext, family in (("strata", "qwen4-35b-a3b"), ("gguf", "qwen")):
-            _, seen = self.run_it(self.model("ukisai", "Swift-Q4_K_M", ext), {"family": family, "model": "X"})
-            self.assertNotIn("--gguf-file", seen[0])
-
-    def test_model_strata_cannot_place_is_refused_before_the_download(self):
-        s, seen = self.run_it(self.model("ukisai"), None)
-        self.assertIn("Strata", s["error"])
-        self.assertEqual((seen, self.hub.asked), ([], []))
+        self.assertIn("pesi, 1,0 di 2,0 GiB", s["text"])
 
     def test_error_of_strata_is_shown(self):
-        s, _ = self.run_it(self.model(), {"family": "f", "model": "m"},
-                           "print(json.dumps({'event':'error','message':'manca spazio','hint':'libera 3 GB'}));raise SystemExit(1)")
+        s = self.run_it("print(json.dumps({'event':'error','message':'manca spazio','hint':'libera 3 GB'}));raise SystemExit(1)")
         self.assertIn("manca spazio", s["error"])
         self.assertIn("libera 3 GB", s["error"])
 
     def test_cancel_stops_strata(self):
-        job = self.job(lambda job: strata.download(job, self.model(), argv=lambda *a: [sys.executable, "-c", "import time;time.sleep(30)"],
-                                                   match=lambda m: {"family": "f", "model": "m"}), wait=False)
+        job = self.job(lambda job: strata.install(job, [sys.executable, "-c", "import time;time.sleep(30)"]), wait=False)
         time.sleep(0.5)
         job.cancel()
         begin = time.monotonic()
@@ -593,43 +534,20 @@ class StrataRemove(Base):
 
 @unittest.skipUnless(strata.PYTHON.is_file(), "Strata non installata")
 class RealStrata(unittest.TestCase):
-    def test_match(self):
-        def m(author, version, ext, gib):
-            return strata.match({"author": author, "version": version, "repo": f"{author}/{version}",
-                                 "files": [{"path": f"{version}.{ext}", "bytes": int(gib * 1024 ** 3), "sha256": SHA}]})
-        q = "qwen4-35b-a3b"
-        self.assertEqual(m("strata-engine", "Qwen4-35B-A3B-Compact-v3", "strata", 14.2), {"family": q, "model": "Compact"})
-        self.assertEqual(m("strata-engine", "Inkling-2-Mini-SQv2-20", "strata", 18), {"family": "inkling-2-mini", "model": "SQ-20"})
-        self.assertEqual(m("strata-engine", "NemoChonk-Nano-95B-A7B-Ultra", "strata", 47), {"family": "nemochonk", "model": "Ultra"})
-        self.assertEqual(m("strata-engine", "Hy4-Flash-SQ-64", "strata", 57), {"family": "hy4-flash", "model": "SQ-64"})
-        self.assertEqual(m("Yanyun233", "Qwen4-35B-A3B-Ultra-Pi-Agent-v3", "strata", 26.1), {"family": q, "model": "Ultra"})
-        self.assertEqual(m("ukisai", "Swift-Qwen4-35B-A3B-GSQ-RCO-IQ3_S", "gguf", 15.5), {"family": q, "model": "GSQ-RCO-IQ3_S"})
-        got = m("Yanyun233", "Qwen4-35B-A3B-Pi-Agent-v3-IQ3-Mixed", "gguf", 15.2)
-        self.assertEqual(got["family"], q)
-        self.assertNotIn(got["model"], ("Compact", "Balanced", "Ultra"))  # un GGUF non si carica come .strata
-        self.assertIsNone(m("x", "Sconosciuto-7B", "gguf", 5))
-        self.assertEqual(m("ukisai", "Swift-Inkling-2-Mini-IQ2_S", "gguf", 8.4), {"family": "inkling-2-mini", "model": "UD-Q2_K_XL"})
-
     def test_drafter_of_every_kind(self):
-        def d(author, version, ext, gib, vram=15.9):
-            m = {"author": author, "version": version, "repo": f"{author}/{version}", "files": [{"path": f"{version}.{ext}", "bytes": int(gib * 1024 ** 3), "sha256": SHA}]}
+        def d(family, model, ext, vram=15.9):
+            m = {"pick": {"family": family, "model": model}, "files": [{"path": f"x.{ext}"}]}
             got = strata.drafter(m, {"gpu": "NVIDIA GeForce RTX 5080", "vram_gib": vram}, Path("nessuna"))
             return got["how"], got.get("name"), got.get("bytes")
-        self.assertEqual(d("strata-engine", "Qwen4-35B-A3B-Compact-v3", "strata", 14.2), ("down", "MTP", 375226368))
-        self.assertEqual(d("ukisai", "Swift-Qwen4-35B-A3B-GSQ-RCO-IQ3_S", "gguf", 15.5), ("in", "MTP", 0))
-        self.assertEqual(d("x", "Qwen4-35B-A3B-UD-Q4_K_M", "gguf", 21)[:2], ("make", "MTP"))
-        self.assertEqual(d("strata-engine", "Inkling-2-Mini-SQv2-20", "strata", 18), ("down", "DFlash 2", 551600700))
-        self.assertEqual(d("strata-engine", "NemoChonk-Nano-95B-A7B-Ultra", "strata", 47), ("down", "DMTP 5", 1075544064))
-        self.assertEqual(d("strata-engine", "NemoChonk-Nano-95B-A7B-Ultra", "strata", 47, 7.9)[0], "none")
-        self.assertEqual(d("strata-engine", "Hy4-Flash-SQ-64", "strata", 57)[:2], ("in", "DFly 2"))
-        self.assertEqual(d("x", "Sconosciuto-7B", "gguf", 5)[0], "?")
-
-    def test_inkling_of_another_author_is_sized_by_its_weight(self):
-        rows = [{"repo": "ukisai/Swift-Inkling-2-GSQ-RCO-GGUF", "author": "ukisai", "engine": "strata", "version": f"Swift-Inkling-2-GSQ-RCO-{q}", "base": "thinkingmachines/Inkling-2-Mini", "gib": g,
-                 "files": [{"path": f"{q}.gguf", "bytes": int(g * 1024 ** 3), "sha256": SHA}], "is_new": False, "updated": ""} for q, g in (("IQ3_S", 10.6), ("BF16", 48.6))]
-        small, big = (m["fit"] for m in strata.list_models({"vram_gib": 15.9, "ram_gib": 31.8}, rows, install_dir="nessuna"))
-        self.assertEqual((small["v"], big["v"], big["source"]), ("ok", "lento", "stima"))
-        self.assertGreater(big["ssd"], 5)
+        q = "qwen4-35b-a3b"
+        self.assertEqual(d(q, "Compact", "strata"), ("down", "MTP", 375226368))
+        self.assertEqual(d(q, "UkisAI-GSQ-RCO-IQ3_S", "gguf"), ("in", "MTP", 0))
+        self.assertEqual(d(q, "UD-Q4_K_M", "gguf")[:2], ("make", "MTP"))
+        self.assertEqual(d("inkling-2-mini", "SQ-20", "strata"), ("down", "DFlash 2", 551600700))
+        self.assertEqual(d("nemochonk", "Ultra", "strata"), ("down", "DMTP 5", 1075544064))
+        self.assertEqual(d("nemochonk", "Ultra", "strata", 7.9)[0], "none")
+        self.assertEqual(d("hy4-flash", "SQ-64", "strata")[:2], ("in", "DFly 2"))
+        self.assertEqual(d("glimmer", "IQ3_S", "gguf")[0], "?")
 
 
 if __name__ == "__main__":

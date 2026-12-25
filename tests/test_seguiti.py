@@ -11,7 +11,7 @@ RUN = """
 const vm = require('vm'), fs = require('fs'), [web, state, call] = process.argv.slice(1);
 const app = fs.readFileSync(`${web}/app.js`, 'utf8'), cut = (a, b) => app.slice(app.indexOf(a), app.indexOf(b)); // di app.js solo l'ordine dei gruppi
 const ctx = vm.createContext({ LOCALE: 'it-IT', document: { addEventListener() {} } });
-vm.runInContext(cut('const VERDICT', 'const PARTS') + `const ENGINES = { basalt: 'Basalt', strata: 'Strata' }; let S = ${state}, sel = { engine: 'basalt', id: '' };` + cut('const rank', 'const current') + fs.readFileSync(`${web}/seguiti.js`, 'utf8'), ctx);
+vm.runInContext(cut('const VERDICT', 'const PARTS') + `const ENGINES = { basalt: 'Basalt', strata: 'Strata' }; let S = ${state}, sel = { engine: 'basalt', id: '' };` + cut('const rank', 'const current') + fs.readFileSync(`${web}/seguiti.js`, 'utf8') + fs.readFileSync(`${web}/catalogo.js`, 'utf8').replace("'use strict';", ''), ctx);
 console.log(JSON.stringify(vm.runInContext(call, ctx)));
 """
 
@@ -72,6 +72,54 @@ class SeguitiTest(unittest.TestCase):
         self.assertEqual(got, {"ukisai": [2, 3, "aggiunto qui"], "nuovo": [0, 0, "aggiunto qui"], "terzo": [0, 0, "solo alcuni repository"], "piaciuto": [1, 1, "solo alcuni repository"],
                                "jesdga": [0, 0, "catalogo di Basalt"], "strata-engine": [0, 0, "catalogo di Strata"]})
         self.assertEqual(list(got)[-2:], ["jesdga", "strata-engine"])
+
+    PAGE = "$ = () => box, box = {}, editing = () => false, put = (el, h) => { el.html = h; }, esc = String, num = String, icon = v => `[${v}]`, day = String, shortDay = String, RING = {}, GET = { strata: 'x' }, current = () => null, sel.view = 'cruscotto', live = null"
+
+    def catalogue(self, models=None, then="0", **support):
+        ms = models if models is not None else [strata("ISTA/Q-GGUF", "GSQ-RCO-IQ3_S"), strata("ISTA/Q-GGUF", "GSQ-RCO-CHiPS-Q9", "lento"), strata("ukisai/Swift-GGUF", "IQ2_XS", family="swift"), strata("ISTA/M-GGUF", "Compact", family="nuova-7b", title="Nuova-7B"),
+                                                   model("strata", "y/Mio", "mio", path="x", family="qwen4-35b-a3b", unofficial=True)]
+        s = state(ms, support={"version": "0.2.42", "at": "ora", "installed": True, "error": None, "waiting": False, "newer": None, "tag": "v0.2.42", "left": {}, "news": [], **support}, settings={"mute": ["jesdga"]})
+        return self.js(f"({self.PAGE}, {then}, catalogPanel(), box.html)", s)
+
+    def test_il_catalogo_di_strata_e_diviso_per_famiglia(self):
+        html = self.catalogue(then="catOpen = true")
+        self.assertEqual(re.findall(r'data-family="(.+?)"', html), ["Qwen4 35B A3B", "Nuova 7B", "Qwen3.8 Flash Next"])
+        self.assertIn("Tutti gli autori · 4<", html)  # il tuo file si vede ma non e' nel catalogo
+        self.assertIn("Solo quelli che segui · 1<", html)
+        self.assertIn("4 versioni, 3 entrano", html)
+        self.assertEqual(re.findall(r"<b>([^<]+?) ?</b><span class=\"small muted\">", html), ["Mio", "GSQ-RCO IQ3_S", "GSQ-RCO CHiPS Q9"])  # prima chi segui, e chi ha un file gia' sul PC
+        self.assertIn("tuo file", html)
+
+    def test_i_filtri_del_catalogo(self):
+        self.assertIn("1 versione, 1 entra", self.catalogue(then="catOpen = true, catWho = 'mine'"))
+        self.assertIn("3 versioni, 2 entrano", self.catalogue(then="catOpen = true, catWho = 'ISTA'"))
+        self.assertIn("3 versioni, 3 entrano", self.catalogue(then="catOpen = true, catFit = true"))
+        self.assertIn("Nessuna versione con questi filtri", self.catalogue(then="catOpen = true, catWho = 'nessuno'"))
+
+    def test_senza_strata_il_riquadro_dice_cosa_fare(self):
+        none = {"version": None, "at": None, "installed": False}
+        self.assertIn('data-act="catalogue"', self.catalogue([], **none))
+        self.assertIn('value="58"', self.catalogue([], then="live = { job: { running: true, name: 'Catalogo di Strata', text: 't', pct: 58 } }", **none))
+        self.assertIn("serve Strata", self.catalogue(then="catOpen = true", installed=False))
+        self.assertIn("Scarica l'elenco nuovo", self.catalogue(then="catOpen = true", installed=False, newer="v0.2.43"))
+        self.assertIn("ed è uscita la 0.2.43", self.catalogue(then="catOpen = true, S.engines.strata.update = {}", newer="v0.2.43"))
+        self.assertIn("guasto", self.catalogue([], version=None, error="guasto"))
+
+    def test_le_novita_delle_release_di_strata(self):
+        news = [{"tag": "v0.2.42", "date": "g", "add": ["ISTA/Q-GGUF/GSQ-RCO-IQ3_S"], "drop": ["z/Via-GGUF/Via-Q4"]}, {"tag": "v0.2.40", "date": "g", "add": ["ISTA/M-GGUF/Compact"], "drop": []}]
+        html = self.catalogue(then="catOpen = true", news=news)
+        self.assertIn('Qwen4 35B A3B, ISTA: <span translate="no">GSQ-RCO IQ3_S</span>', html)
+        self.assertIn('Via, z: <span translate="no">Q4</span>', html)
+        self.assertNotIn("0.2.40", html)
+        self.assertIn("0.2.40", self.catalogue(then="catOpen = true, unfolded.add('news strata')", news=news))
+
+    def test_il_catalogo_non_fa_seguire_nessuno(self):
+        s = state([strata("ukisai/S-GGUF", "A"), strata("altri/S-GGUF", "A"), model("basalt", "ukisai/B", "B-1")])
+        self.assertEqual(self.js("profiles().map(p => [p.name, p.strata.length, p.total])", s), [["ukisai", 1, 2], ["jesdga", 0, 0], ["strata-engine", 0, 0]])
+
+
+def strata(repo, version, v="ok", family="qwen4-35b-a3b", title=None, **more):
+    return model("strata", repo, version, v, family=family, title=title, pick={"family": family, "model": version}, **more)
 
 
 if __name__ == "__main__":

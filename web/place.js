@@ -1,8 +1,8 @@
 'use strict';
-// Dove salvare un modello: cartella, dischi prima e dopo, formato controllato prima di scaricare.
+// Dove salvare un modello: cartella, dischi prima e dopo, drafter.
 let P = null, placeLate = false;
 
-const canGet = m => m.downloadable && (!m.path || m.newer) && m.fit.v !== 'no';
+const canGet = m => m.downloadable && (!m.pick || S.support.installed) && (!m.path || m.newer) && m.fit.v !== 'no';
 
 function openPlace(engine, id) {
   P = { engine, id, folder: '', keep: true };
@@ -13,8 +13,8 @@ async function loadPlace(both) {
   const p = P, asked = p.asked = (p.asked || 0) + 1, q = `engine=${p.engine}&id=${encodeURIComponent(p.id)}`;
   const fresh = () => P === p && p.asked === asked; // una risposta lenta non deve finire sotto un'altra scelta
   if (both) {
-    p.format = p.inside = undefined;
-    api(`format?${q}`).catch(e => ({ format: { v: '?', why: `Formato non controllato: ${e.message}` }, drafter: { how: '?' } })).then(r => { if (P === p && q.endsWith(encodeURIComponent(p.id))) { p.format = r.format; p.inside = r.drafter; renderPlace(); } });
+    p.inside = undefined;
+    api(`format?${q}`).catch(() => ({ drafter: { how: '?' } })).then(r => { if (P === p && q.endsWith(encodeURIComponent(p.id))) { p.inside = r.drafter; renderPlace(); } });
   }
   p.busy = true;
   renderPlace();
@@ -24,12 +24,6 @@ async function loadPlace(both) {
   renderPlace();
 }
 
-const FORMAT = { ok: ['ok', 'Strata lo carica.'], no: ['no', 'Strata non lo carica.'], attesa: ['no', 'Strata non lo carica ancora.'], '?': ['?', 'Formato non controllato.'] };
-function formatBox(f) {
-  if (f === null) return '';
-  const [v, title] = f ? FORMAT[f.v] : ['?', 'Controllo il formato…'];
-  return `<div class="box why" role="status">${icon(v)}<p><b>${title}</b> <span class="muted">${f ? esc(f.why) : "Leggo solo l'intestazione del file, senza scaricarlo."}</span></p></div>`;
-}
 // il drafter si scarica con il modello: qui si dice da dove arriva e quanto pesa
 function partsBox(m, d) {
   const basalt = P.engine === 'basalt', gib = d?.bytes ? `+ ${num(d.bytes / 2 ** 30)} GiB` : '', last = 'Alla fine il launcher controlla che ci sia.';
@@ -37,6 +31,7 @@ function partsBox(m, d) {
     : d.how === 'in' ? ['ok', `Drafter: ${esc(d.name)}, già dentro il file`, `${basalt ? "Letto dall'inizio del file su Hugging Face" : 'Strata lo prende dal file del modello'}: non c'è altro da scaricare.`, 'Incluso']
     : d.how === 'none' ? ['?', 'Senza drafter', basalt ? 'Questo file non ne ha uno.' : 'Su questa scheda Strata non lo usa.', '']
     : d.how === '?' ? ['?', 'Drafter da verificare', basalt ? "L'inizio del file non si è letto: lo controllo dopo il download." : "Strata non dice prima se c'è e quanto pesa. Se serve, lo scarica durante l'installazione.", '']
+    : gib && d.included ? ['ok', `Drafter: ${esc(d.name)}, compreso nel totale`, d.how === 'make' ? `Strata lo scarica e lo prepara con il modello. ${last}` : `Strata lo scarica insieme al modello. ${last}`, 'Incluso']
     : !gib ? ['ok', `Drafter: ${esc(d.name)}, già sul PC`, 'Non si scarica di nuovo.', 'Già qui']
     : ['ok', `Drafter: ${esc(d.name)}, scaricato insieme al modello`, d.how === 'make' ? `Strata lo scarica e lo prepara. ${last}` : last, gib];
   const part = (v, title, text, tag) => `<div class="part">${icon(v)}<span class="t"><b>${title}</b><span class="small muted">${text}</span></span><b>${tag}</b></div>`;
@@ -57,14 +52,13 @@ function renderPlace() {
   const all = S.engines[P.engine].models, m = all.find(x => x.id === P.id);
   if (!m) return $('place').close();
   const at = P.at || { drives: [] }, here = at.drives.find(d => d.here), copy = at.drives.find(d => d.copy), list = all.filter(x => x.group === m.group && canGet(x));
-  const refused = P.format && ['no', 'attesa'].includes(P.format.v), strata = P.engine === 'strata';
-  const text = refused ? 'Il download non parte per un file che il motore non può caricare.' : !here || at.problem ? '' :
+  const text = !here || at.problem ? '' :
     `${num(here.download)} GiB in ${esc(at.target)}${copy ? `, poi circa ${num(copy.copy)} GiB che Strata prepara su ${copy.name}` : ''}. Il download parte solo se dopo restano almeno 5 GiB liberi.
-     ${strata && m.author === 'strata-engine' && at.folder !== at.usual ? 'In una cartella nuova Strata può riscaricare anche i file che i suoi modelli hanno in comune.' : ''}`;
+     ${m.pick && at.folder !== at.usual ? 'In una cartella nuova Strata può riscaricare anche i file che i suoi modelli hanno in comune.' : ''}`;
   const active = document.activeElement?.dataset?.k;
   $('place').innerHTML = `<div class="head"><div><h2 id="place-title">Scarica ${esc(m.name)}</h2><p class="muted">${ENGINES[P.engine]} · ${esc(m.author)} · ${repoLink(m, 'pagina del repository')}</p></div>
       ${list.length > 1 ? `<label class="version"><span class="muted">Versione</span><select id="place-version" data-k="place-version">${list.map(x => `<option value="${esc(x.id)}" ${x === m ? 'selected' : ''}>${esc(x.version)} · ${num(x.gib)} GiB</option>`).join('')}</select></label>` : `<p class="muted">${esc(m.version)} · ${num(m.gib)} GiB</p>`}</div>
-    ${formatBox(P.format)}${doubtBox(m)}
+    ${doubtBox(m)}
     ${partsBox(m, P.inside || at.drafter)}
     <h3>Dove lo salvo</h3>
     ${at.fixed ? '<p class="muted">Prende il posto della versione che hai già, nella stessa cartella.</p>' : `<div class="folder"><label><span class="muted">Cartella</span><input id="place-folder" data-k="place-folder" value="${esc(P.folder)}" autocomplete="off" spellcheck="false"></label>
@@ -74,7 +68,7 @@ function renderPlace() {
     <div class="drives" role="group" aria-label="Dischi">${at.drives.map(d => driveRow(d, at.fixed)).join('')}</div>
     <div class="legend"><span><i class="table"></i>Già occupato</span><span><i class="vram"></i>File da scaricare</span>${copy ? `<span><i class="ram"></i>Copia che Strata prepara, sempre su ${copy.name}</span>` : ''}</div>
     <div class="line"><p class="muted">${text}</p><span class="actions"><button class="btn" id="place-no" data-k="place-no">Annulla</button>
-      <button class="btn main" id="place-go" data-k="place-go" ${refused || at.problem || !here || P.busy || P.format === undefined ? 'disabled' : ''}>${refused ? 'Non scaricabile per Strata' : here ? `Scarica ${num(here.download)} GiB su ${here.name}` : 'Scarica'}</button></span></div>`;
+      <button class="btn main" id="place-go" data-k="place-go" ${at.problem || !here || P.busy || P.inside === undefined ? 'disabled' : ''}>${here ? `Scarica ${num(here.download)} GiB su ${here.name}` : 'Scarica'}</button></span></div>`;
   [...$('place').querySelectorAll('[data-k]')].find(x => x.dataset.k === active)?.focus({ preventScroll: true });
 }
 

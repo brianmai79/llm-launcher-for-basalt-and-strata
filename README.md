@@ -71,11 +71,19 @@ The same page has the engine parameters. Defaults are purple, changed values are
 
 ![Dashboard with the three steps on the left, the memory used by the model in the middle and the engine parameters on the right](docs/img/en/dashboard.png)
 
+### Browse the models Strata supports
+
+"Strata models", at the top of the Dashboard, has the same list as the Strata app, because it is read from Strata itself. Every version shows whether it fits on your PC, how much there is to download and who published it. You can filter by author, keep only the ones you follow or only those that fit, and see what each Strata release added or removed. Tick a version and it appears in the model list and in the Map.
+
+You can browse the list before installing Strata. The launcher then offers to download the official Strata component that contains it, 65 MB from GitHub.
+
+![Strata models, with the model families on the left and the versions of one family on the right, grouped by author](docs/img/en/catalog.png)
+
 ### Follow repositories on Hugging Face
 
-"Repositories you follow", at the top of the Dashboard, lists the repositories of each profile with the original model, the engine that runs it and a link to its page. Tick the versions you are interested in and they appear in the model list and in the Map. For Strata, only the models it officially supports can be picked: the launcher reads them from Strata's releases and shows what each release added or removed. Everything else is listed separately with the reason.
+"Repositories you follow", at the top of the Dashboard, lists the repositories of each profile with the original model, the engine that runs it and a link to its page. Tick the versions you are interested in and they appear in the model list and in the Map. A profile's Strata models are one click away, in "Strata models". Files that neither engine can use are listed separately with the reason.
 
-![Repositories you follow, with the profiles on the left and the repositories of one profile on the right, two versions ticked](docs/img/en/follow.png)
+![Repositories you follow, with the profiles on the left and the repositories of one profile on the right](docs/img/en/follow.png)
 
 ### See what fits in memory
 
@@ -85,7 +93,7 @@ The Map puts the Basalt and Strata models in one list, with the engine that runs
 
 ### Download models
 
-Before a download you see the free space on each drive, now and afterwards, and you can change the folder. The window also lists what will be downloaded: the model and its drafter, the small model that makes it faster. A drafter may be inside the model file or come as a separate file, in which case its size is added to the total. Interrupted downloads resume, and at the end the launcher checks each file and whether the drafter is there. For Strata it also checks the format first, so you don't download a file the engine would refuse.
+Before a download you see the free space on each drive, now and afterwards, and you can change the folder. The window also lists what will be downloaded: the model and its drafter, the small model that makes it faster. A drafter may be inside the model file or come as a separate file, in which case its size is part of the total. Interrupted downloads resume, and at the end the launcher checks each file and whether the drafter is there. Strata models are downloaded and checked by Strata's own installer.
 
 If an open issue on GitHub or Hugging Face says that a model doesn't load, a warning appears before you download or start it.
 

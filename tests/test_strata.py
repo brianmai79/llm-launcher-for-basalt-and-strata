@@ -31,13 +31,6 @@ class IdleTest(unittest.TestCase):
                 self.assertEqual(strata.idle(), idle, got)
 
 
-class NewestTest(unittest.TestCase):
-    def test_a_revision_strata_does_not_know_yet_leaves_the_previous_one(self):
-        rows = [row("strata-engine/Q-Strata", "Q-Compact-v2", 1, "strata"), {**row("strata-engine/Q-Strata", "Q-Compact-v3", 1, "strata"), "unknown": True}]
-        got = strata.list_models(HW, rows, Path(tempfile.gettempdir()) / "niente-profili", fits=lambda hw, items: {i["id"]: {"v": "?", "source": "stima"} for i in items})
-        self.assertIn("Q-Compact-v2", [m["version"] for m in got])
-
-
 class DefaultsTest(unittest.TestCase):
     def rows(self, name, saved=None):
         return {r["key"]: r for r in strata.params({"id": name, "profile": profile(name), "kv_options": ["int8", "q4_0"]}, saved or {})}
@@ -108,12 +101,6 @@ class FitTest(unittest.TestCase):
         self.assertEqual((small["v"], small["source"]), ("ok", "stima"))
         self.assertGreater(big["need_vram"], small["need_vram"] + 10)
 
-    def test_a_bigger_ngram_table_needs_more_ram(self):
-        q5 = {"name": "Swift-Qwen4-35B-A3B-Q5_K_M", "family": "qwen4", "bytes": round(25.2 * 2 ** 30), "ctx": 131072}
-        own = self.ask(**q5, ple=round(14.3 * 2 ** 30))
-        self.assertAlmostEqual(own["need_ram"] - self.ask(**q5)["need_ram"], 14.3 - 10.7, delta=0.2)
-        self.assertEqual(own["v"], "lento")
-
     def test_strata_packs(self):
         self.assertEqual(self.ask(name="Qwen4-35B-A3B-Compact-v3", family="qwen4", bytes=15262613504, strata=True)["v"], "ok")
         ultra = self.ask(name="Qwen4-35B-A3B-Ultra-Pi-Agent-v3", family="qwen4", bytes=28078309376, strata=True)
@@ -182,13 +169,6 @@ class ListTest(unittest.TestCase):
             (self.dir / f"strata-strano{i}.json").write_text(json.dumps(bad), encoding="utf-8")
         self.assertEqual(len(self.models()), normal + 3)  # i tre con un piano rotto restano, con la memoria ricalcolata
 
-    def test_the_second_part_of_a_qwen4_gguf_is_its_table(self):
-        r = row("ukisai/Swift-Qwen4-35B-A3B-GGUF", "Swift-Qwen4-35B-A3B-Q5_K_M", 25)
-        r["files"] = [{**r["files"][0], "bytes": b} for b in (100, 40)]
-        self.models([r])
-        asked = next(i for i in self.asked if "Q5_K_M" in i["id"])
-        self.assertEqual((asked["bytes"], asked["ple"]), (100, 40))
-
     def test_installed_profiles(self):
         ms = {m["version"]: m for m in self.models()}
         self.assertEqual(len(ms), 4)
@@ -217,14 +197,6 @@ class ListTest(unittest.TestCase):
         rows = strata.list_models(HW, remote, folder, fits=lambda hw, items: {i["id"]: {"v": "?", "source": "stima"} for i in items})
         self.assertEqual([(m["author"], bool(m["path"])) for m in rows], [("tizio", True)])
 
-    def test_only_the_version_strata_installs_is_listed(self):
-        def r(v, author="strata-engine"):
-            return {"repo": f"{author}/Q", "author": author, "engine": "strata", "version": v, "gib": 1, "main_gib": 1, "is_new": False, "updated": "",
-                    "files": [{"path": v + ".strata", "bytes": 9, "sha256": None}]}
-        remote = [r("Q-Compact"), r("Q-Compact-v3"), r("Q-SQ-20"), r("Q-SQv2-20"), r("Q-SQ-15"), r("Altro", "tizio"), r("Altro-v3", "tizio")]
-        rows = strata.list_models(HW, remote, self.weights / "vuota", fits=lambda hw, items: {i["id"]: {"v": "?", "source": "stima"} for i in items})
-        self.assertEqual([m["version"] for m in rows], ["Q-Compact-v3", "Q-SQv2-20", "Q-SQ-15", "Altro", "Altro-v3"])
-
     def test_profile_without_its_weights_is_not_installed(self):
         gone = next(self.weights.glob("trunk40-UkisAI*"))
         gone.unlink()
@@ -244,27 +216,13 @@ class ListTest(unittest.TestCase):
         i = next(i for i in self.asked if "ukisai" in i["id"])
         self.assertEqual((i["ctx"], i["kv"], i["family"]), (262144, "q4_0", "qwen4"))
 
-    def test_remote_versions_are_added(self):
-        ms = self.models([row("Yanyun233/Qwen4-35B-A3B-Pi-Agent-v5-Mixed-GGUF", "Qwen4-35B-A3B-v5-Standard-Mixed-IQ3_S", 15.6)])
-        m = next(m for m in ms if m["repo"])
-        self.assertEqual((m["path"], m["author"], m["is_new"], m["group"]), (None, "Yanyun233", True, m["repo"]))
-
-    def test_split_file_weighs_all_its_parts(self):
-        r = row("ukisai/Swift-1.5-Qwen3.8-Flash-Next-GGUF", "Swift-1.5-Qwen3.8-Flash-Next-Q2_K_L", 0.7) | {"gib": 99.9}
-        r["files"] = [{**r["files"][0], "bytes": b} for b in (1, 10, 100)]
-        self.models([r])
-        self.assertEqual(next(i["bytes"] for i in self.asked if "Flash" in i["id"]), 111)
-
     def test_installed_file_and_its_repository_are_one_model(self):
-        r = row("strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata", "NemoChonk-Nano-95B-A7B-Compact", 35.5, "strata")
-        ms = [m for m in self.models([r]) if "nemochonk" in m["id"].lower()]
+        repo = "strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata"
+        c = {"family": "nemochonk", "title": "NemoChonk", "model": "Compact", "tag": "nemochonk-compact", "download": 1, "images": True, "fit": {"v": "lento"}, "files": [{"path": "c.strata", "name": "c.strata", "dir": "nemochonk", "bytes": 1, "repo": repo}]}
+        ms = [m for m in strata.list_models(HW, [], install_dir=self.dir, fits=self.fake_fits, catalogue=[c]) if "nemochonk" in m["id"].lower()]
         self.assertEqual(len(ms), 1)
-        self.assertEqual((ms[0]["author"], ms[0]["repo"]), ("strata-engine", r["repo"]))
+        self.assertEqual((ms[0]["author"], ms[0]["repo"]), ("strata-engine", repo))
         self.assertTrue(ms[0]["path"])
-
-    def test_versions_of_a_repository_share_the_name(self):
-        ms = self.models([row("strata-engine/Hy4-Flash-Strata", "Hy4-Flash-SQ-64", 57.8), row("strata-engine/Hy4-Flash-Strata", "Hy4-Flash-SQ-96", 83.4)])
-        self.assertEqual({m["name"] for m in ms if m["repo"]}, {"Hy4-Flash"})
 
     def test_custom_build_shows_its_name(self):
         p = profile(UKISAI) | {"custom": True, "display_name": "Pi Agent v5", "model_name": "qwen4custom-pi"}
@@ -297,11 +255,6 @@ class ListTest(unittest.TestCase):
         m = {"version": "qwen4-35b-a3b-gsq", "auto_drafter": "dflash2", "profile": {"args": ["--loop-adapter", "a", "--loop-passes", "2"]}}
         got = strata.choices(m, [{"key": "drafting", "value": "auto"}, {"key": "max-context", "value": "131072"}], HW)["drafters"]
         self.assertEqual([(d["id"], d["current"]) for d in got], [("off", True)])
-
-    def test_ids_are_unique(self):
-        rows = [r for r in json.loads((FIX / "hf-rows.json").read_text(encoding="utf-8")) if r["engine"] == "strata"]
-        ids = [m["id"] for m in self.models(rows)]
-        self.assertEqual(len(ids), len(set(ids)))
 
 
 class CartellaTest(unittest.TestCase):

@@ -71,11 +71,19 @@ Nella stessa pagina ci sono i parametri del motore: in viola i default, in bianc
 
 ![Cruscotto con i tre passi a sinistra, la memoria usata dal modello al centro e i parametri del motore a destra](docs/img/it/dashboard.png)
 
+### Sfogliare i modelli che Strata supporta
+
+«Modelli di Strata», in alto nel Cruscotto, ha lo stesso elenco dell'app di Strata, perché lo legge da Strata. Di ogni versione dice se entra nel tuo PC, quanto c'è da scaricare e chi l'ha pubblicata. Puoi scegliere un autore, tenere solo quelli che segui o solo le versioni che entrano, e vedere cosa ha aggiunto o tolto ogni release di Strata. Le versioni che spunti compaiono nell'elenco dei modelli e nella Mappa.
+
+L'elenco si può guardare anche prima di installare Strata. In quel caso il launcher propone di scaricare il componente ufficiale di Strata che lo contiene, 65 MB da GitHub.
+
+![Modelli di Strata, con le famiglie a sinistra e le versioni di una famiglia a destra, divise per autore](docs/img/it/catalog.png)
+
 ### Seguire i repository su Hugging Face
 
-«Repository che segui», in alto nel Cruscotto, elenca i repository di ogni profilo con il modello di partenza, il motore che lo fa girare e il link alla sua pagina. Spunta le versioni che ti interessano: compaiono nell'elenco dei modelli e nella Mappa. Per Strata si possono scegliere solo i modelli che supporta ufficialmente: il launcher li legge dalle sue release e mostra che cosa ha aggiunto o tolto ognuna. Tutto il resto sta a parte, con il motivo.
+«Repository che segui», in alto nel Cruscotto, elenca i repository di ogni profilo con il modello di partenza, il motore che lo fa girare e il link alla sua pagina. Spunta le versioni che ti interessano: compaiono nell'elenco dei modelli e nella Mappa. I modelli per Strata di un profilo si aprono con un clic in «Modelli di Strata». I file che nessuno dei due motori può usare stanno a parte, con il motivo.
 
-![Repository che segui, con i profili a sinistra e i repository di un profilo a destra, due versioni spuntate](docs/img/it/follow.png)
+![Repository che segui, con i profili a sinistra e i repository di un profilo a destra](docs/img/it/follow.png)
 
 ### Vedere cosa entra in memoria
 
@@ -85,7 +93,7 @@ La Mappa mette in un elenco solo i modelli di Basalt e di Strata, ognuno con il 
 
 ### Scaricare i modelli
 
-Prima di scaricare vedi lo spazio libero su ogni disco, adesso e dopo, e puoi cambiare cartella. La finestra elenca anche cosa si scarica: il modello e il suo drafter, il modello piccolo che lo rende più veloce. Il drafter può stare dentro il file del modello o essere un file a parte, e allora il suo peso si aggiunge al totale. Un download interrotto riprende da dove era arrivato, e alla fine il launcher controlla i file e se il drafter c'è. Per Strata controlla prima anche il formato, così non scarichi un file che il motore rifiuterebbe.
+Prima di scaricare vedi lo spazio libero su ogni disco, adesso e dopo, e puoi cambiare cartella. La finestra elenca anche cosa si scarica: il modello e il suo drafter, il modello piccolo che lo rende più veloce. Il drafter può stare dentro il file del modello o essere un file a parte, e allora il suo peso è compreso nel totale. Un download interrotto riprende da dove era arrivato, e alla fine il launcher controlla i file e se il drafter c'è. I modelli di Strata li scarica e li controlla il suo programma di installazione.
 
 Se una segnalazione aperta su GitHub o Hugging Face dice che un modello non si carica, un avviso compare prima di scaricarlo o avviarlo.
 

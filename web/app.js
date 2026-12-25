@@ -103,7 +103,7 @@ function whyLine(m) {
   const f = m.fit;
   return `<div class="why">${icon(f.v)}<p><b>${VERDICT[f.v][0]}.</b> ${esc(f.why)} <span class="muted">${f.v === '?' ? '' : source[f.source]}
     ${f.table ? `Altri ${num(f.table)} GiB sono una tabella che il motore tiene sull'SSD e che non rallenta.` : ''}
-    ${m.needs_update ? `La versione di ${ENGINES[m.engine]} installata non lo conosce ancora: serve aggiornarla.` : ''} ${m.since ? `Strata lo supporta dalla ${esc(m.since)}.` : m.unofficial ? 'Strata non lo supporta ufficialmente: un aggiornamento può smettere di caricarlo.' : ''} ${esc(m.note)}</span></p></div>${reportBox(m)}`;
+    ${m.needs_update ? `La versione di ${ENGINES[m.engine]} installata non lo conosce ancora: serve aggiornarla.` : ''} ${m.pick && !m.path && !S.support.installed ? 'Per scaricarlo serve Strata.' : ''} ${m.since ? `Strata lo supporta dalla ${esc(m.since)}.` : m.unofficial ? 'Strata non lo supporta ufficialmente: un aggiornamento può smettere di caricarlo.' : ''} ${esc(m.note)}</span></p></div>${reportBox(m)}`;
 }
 
 // ---------- segnalazioni aperte ----------
@@ -390,7 +390,7 @@ const tells = j => !!j.error || (!/^Aggiornamento /.test(j.name) && (j.log.lengt
 function jobPanel() {
   const j = live?.job, over = j && !j.running, id = j && jobId(j);
   // finito: resta finché non lo chiudi, se ha lasciato qualcosa da leggere
-  $('job').hidden = !j || upgrading() || (over && (jobSeen === id || !tells(j)));
+  $('job').hidden = !j || upgrading() || (!over && j.name === 'Catalogo di Strata' && sel.view === 'cruscotto') || (over && (jobSeen === id || !tells(j)));
   if ($('job').hidden) return;
   $('job-text').textContent = over ? (j.error ? `${j.name}: ${j.error === 'annullato' ? `annullato${j.name.startsWith('Prova di') ? `. ${j.text}` : ''}` : `non riuscito. ${j.error}`}` : j.text || `${j.name}: finito`) : j.text || j.name;
   $('job-stop').textContent = over ? 'Chiudi' : 'Annulla';
@@ -414,6 +414,7 @@ function paintLive() {
   if (S?.errors.length) lines.push(`Non hanno risposto: ${S.errors.map(esc).join('; ')}. Per questi vedi l'elenco dell'ultimo controllo riuscito.`);
   put($('notice'), lines.map(l => `<p>${l}</p>`).join(''));
   if (S) {
+    catalogPanel();
     followPanel();
     routeBar();
     updateBar();

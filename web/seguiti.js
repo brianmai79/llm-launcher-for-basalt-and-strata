@@ -27,12 +27,12 @@ function profiles() {
   const add = name => { const k = low(name); if (!found.has(k)) found.set(k, { name, runs: [], hidden: [], left: [] }); return found.get(k); };
   const seen = m => m.repo && (!gone.has(low(m.author)) || asked.has(low(m.repo)));
   // prima i nomi come li scrive Hugging Face, poi quelli scritti a mano
-  for (const l of byRepo(everyModel().filter(seen))) add(l[0].author).runs.push(l);
+  for (const l of byRepo(everyModel().filter(m => !m.pick && seen(m)))) add(l[0].author).runs.push(l);
   for (const h of (S.hidden || []).filter(seen)) add(h.author).hidden.push(h);
   for (const [repo, versions] of Object.entries(S.support?.left || {})) add(repo.split('/')[0]).left.push({ repo, versions });
   for (const n of [...S.authors.filter(a => !gone.has(low(a))), ...follow]) add(n.split('/')[0]);
-  const read = new Set(S.authors.map(low));
-  return [...found].map(([k, p]) => ({ ...p, total: new Set([...p.runs.map(l => l[0].repo), ...p.hidden.map(h => h.repo), ...p.left.map(l => l.repo)]).size, fixed: !!CATALOG[k],
+  const read = new Set(S.authors.map(low)), strata = Map.groupBy(everyModel().filter(m => m.pick && m.repo), m => low(m.author)); // i modelli del catalogo di Strata non fanno seguire nessuno
+  return [...found].map(([k, p]) => [k, { ...p, strata: strata.get(k) || [] }]).map(([k, p]) => ({ ...p, total: new Set([...p.runs.map(l => l[0].repo), ...p.strata.map(m => m.repo), ...p.hidden.map(h => h.repo), ...p.left.map(l => l.repo)]).size, fixed: !!CATALOG[k],
     from: CATALOG[k] || (asked.has(k) ? 'aggiunto qui' : read.has(k) ? 'da Hugging Face' : 'solo alcuni repository') })).sort((a, b) => a.fixed - b.fixed);
 }
 
@@ -57,7 +57,7 @@ function sideList() { // solo i modelli del motore scelto; di quelli scaricati p
   const part = (title, rows, lit) => rows.length ? `<h3>${title}</h3><ul>${rows.map(m => pickModel(m, m.id === lit)).join('')}</ul>` : '';
   return part(`Scaricati · ${mine.length}`, mine, on)
     + (n ? `<button class="pick otherside" data-engine="${other}" data-k="otherside"><span class="t"><b>${n === 1 ? `1 modello scaricato per ${ENGINES[other]}` : `${n} modelli scaricati per ${ENGINES[other]}`}</b><span class="small muted">${n === 1 ? `Passa a ${ENGINES[other]} per vederlo` : `Passa a ${ENGINES[other]} per vederli`}</span></span>${pill(other)}</button>` : '')
-    + part('Scelti dai repository che segui', chosen, on)
+    + part(`Scelti · ${chosen.length}`, chosen, on)
     + (rest.length && some && on ? `<button class="link" data-rest="1" data-k="rest" aria-expanded="${all}">${all ? 'Nascondi il resto' : `Tutto il resto per ${ENGINES[sel.engine]} (${rest.length})`}</button>` : '')
     + (all ? sectioned(rest).map(([t, l]) => part(t, l.map(g => g.list.find(m => m.id === sel.id) || g.best), sel.id)).join('') : '');
 }
@@ -68,9 +68,9 @@ function fitLine(list) {
   const n = list.filter(m => ['ok', 'limite'].includes(m.fit.v)).length, has = v => list.some(m => m.fit.v === v);
   return n ? n === 1 ? `1 di ${list.length} entra` : `${n} di ${list.length} entrano` : has('lento') ? "Lento: legge dall'SSD" : has('?') ? 'Da misurare' : 'Nessuna entra';
 }
-function versionBox(m) {
-  const text = `${icon(m.fit.v)}<span class="t"><b>${esc(shortName(m))} ${m.is_new ? NEW : ''}</b><span class="small muted">${VERDICT[m.fit.v][0]} · ${num(m.gib)} GiB</span></span>`;
-  return m.path ? `<div class="ver">${text}<span class="tag">sul PC</span></div>`
+function versionBox(m, name = shortName(m)) {
+  const text = `${icon(m.fit.v)}<span class="t"><b>${esc(name)} ${m.is_new ? NEW : ''}</b><span class="small muted">${VERDICT[m.fit.v][0]} · ${num(m.gib)} GiB</span></span>`;
+  return m.path ? `<div class="ver">${text}<span class="tag">${m.unofficial ? 'tuo file' : 'sul PC'}</span></div>`
     : `<label class="ver"><input type="checkbox" data-choose="${esc(m.id)}" data-k="choose:${esc(m.id)}" ${isChosen(m) ? 'checked' : ''}>${text}</label>`;
 }
 function repoRow(list) {
@@ -80,27 +80,24 @@ function repoRow(list) {
       <div class="sum">${icon(best.fit.v)}<span>${fitLine(list)}</span></div><div class="cnt">${n ? `${star}<span>${n === 1 ? '1 scelta' : `${n} scelte`}</span>` : `<span class="muted">${list.length === 1 ? '1 versione' : `${list.length} versioni`}</span>`}</div>
       ${on ? `<div class="vers">${(full ? rows : rows.slice(0, SHOWN)).map(versionBox).join('')}${more > 0 ? `<button class="link" data-fold="${esc(`+${repo}`)}" data-k="more:${esc(repo)}">${full ? 'Mostra meno versioni' : more === 1 ? "Un'altra versione" : `Altre ${more} versioni`}</button>` : ''}</div>` : ''}</div>`;
 }
-const NOT_HERE = 'Strata lo supporta, ma il launcher non sa ancora installarlo: usa la sua app';
 function notOfficial(p) { // versioni che i due motori forse aprono, ma che Strata non ha tra i suoi modelli
   const n = p.left.reduce((s, l) => s + l.versions.length, 0);
   if (!n) return '';
-  return `<div class="cannot"><p><b>${n === 1 ? '1 versione non è supportata ufficialmente da Strata' : `${n} versioni non sono supportate ufficialmente da Strata`}</b> <span class="muted">Strata ${esc(S.support.tag)} non le ha tra i suoi modelli: qui si vedono, ma non si possono scaricare.</span></p>
+  return `<div class="cannot"><p><b>${n === 1 ? '1 versione non è supportata ufficialmente da Strata' : `${n} versioni non sono supportate ufficialmente da Strata`}</b> <span class="muted">Strata ${esc(S.support.version)} non le ha nel suo catalogo: qui si vedono, ma non si possono scaricare.</span></p>
     <div class="nots">${[...p.left].sort((a, b) => b.versions.length - a.versions.length).map(l => { const k = `left ${l.repo}`, on = unfolded.has(k), name = familyName(l.repo), mine = l.versions.filter(v => S.settings.chosen.includes(`${l.repo}/${v}`)).length;
     return `<div>${fold(k, on, `Versioni di ${name} non supportate`)}<div><b>${esc(name)}</b><span class="small muted">${l.versions.length === 1 ? '1 versione' : `${l.versions.length} versioni`}${mine ? ` · ${mine === 1 ? "1 l'avevi scelta" : `${mine} le avevi scelte`}` : ''}</span>${on ? `<p class="small">${hub(l.repo, `${esc(l.repo.split('/')[1])} ↗`)}</p><ul class="small" translate="no">${l.versions.map(v => `<li>${esc(shortName({ repo: l.repo, version: v }))}</li>`).join('')}</ul>` : ''}</div></div>`; }).join('')}</div></div>`;
 }
-function supportNews(p) { // le release di Strata che hanno cambiato qualcosa in questo profilo
-  const own = ids => ids.filter(i => low(i.split('/')[0]) === low(p.name)), rows = (S.support?.news || []).map(r => ({ ...r, add: own(r.add), drop: own(r.drop) })).filter(r => r.add.length || r.drop.length);
-  if (!rows.length) return '';
-  const k = `news ${p.name}`, on = unfolded.has(k), names = ids => [...Map.groupBy(ids, i => i.split('/').slice(0, 2).join('/'))].map(([repo, l]) => `${esc(familyName(repo))}: <span translate="no">${l.map(i => esc(shortName({ repo, version: i.split('/').slice(2).join('/') }))).join(', ')}</span>`).join('; ');
-  return `<div class="cannot"><div class="nots one"><div>${fold(k, on, 'Cosa è cambiato nelle release di Strata')}<div><b>Cosa è cambiato nelle release di Strata</b><span class="small muted">Ultima release letta: ${esc(S.support.tag)} del ${shortDay(S.support.date)}</span>
-    ${on ? `<ul class="small">${rows.map(r => `<li>${esc(r.tag)} <span class="muted">${shortDay(r.date)}</span>${r.add.length ? `<br>Aggiunti: ${names(r.add)}` : ''}${r.drop.length ? `<br>Tolti: ${names(r.drop)}` : ''}</li>`).join('')}</ul>` : ''}</div></div></div></div>`;
+function strataLine(p) { // i modelli per Strata stanno nel suo catalogo: qui la strada per vederli
+  if (!p.strata.length) return '';
+  const n = p.strata.length, r = byRepo(p.strata).length;
+  return `<div class="repo strata"><div class="who"><b>${n === 1 ? '1 versione nel catalogo di Strata' : `${n} versioni nel catalogo di Strata`}</b><span class="small muted">${r === 1 ? 'In 1 repository' : `In ${r} repository`}</span></div>${pill('strata')}<button class="btn" data-cat="author" data-name="${esc(p.strata[0].author)}" data-k="cat:author:${esc(p.name)}">Mostra in «Modelli di Strata»</button></div>`;
 }
 function cannotRun(p) {
   if (!p.hidden.length) return '';
   const by = [...Map.groupBy(p.hidden, h => familyName(h.repo, h.base)).entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   return `<div class="cannot"><p><b>${p.hidden.length === 1 ? '1 repository non si può usare da qui' : `${p.hidden.length} repository non si possono usare da qui`}</b> <span class="muted">Hanno un altro formato, o un modello che nessuno dei due motori carica in quel formato.</span></p>
     <div class="nots">${by.map(([name, l]) => { const k = `no ${p.name} ${name}`, on = unfolded.has(k);
-    return `<div>${fold(k, on, `Repository di ${name}`)}<div><b>${esc(name)}</b><span class="small muted">${l.some(h => h.strata) ? NOT_HERE : l.length === 1 ? `1 repository: ${esc(l[0].kind)}` : `${l.length} repository: ${[...new Set(l.map(h => esc(h.kind)))].join(', ')}`}</span>${on ? `<ul class="small">${l.map(h => `<li>${hub(h.repo, `${esc(h.repo.split('/')[1])} ↗`)} <span class="muted">${h.strata ? NOT_HERE : esc(h.kind)}</span></li>`).join('')}</ul>` : ''}</div></div>`; }).join('')}</div></div>`;
+    return `<div>${fold(k, on, `Repository di ${name}`)}<div><b>${esc(name)}</b><span class="small muted">${l.length === 1 ? `1 repository: ${esc(l[0].kind)}` : `${l.length} repository: ${[...new Set(l.map(h => esc(h.kind)))].join(', ')}`}</span>${on ? `<ul class="small">${l.map(h => `<li>${hub(h.repo, `${esc(h.repo.split('/')[1])} ↗`)} <span class="muted">${esc(h.kind)}</span></li>`).join('')}</ul>` : ''}</div></div>`; }).join('')}</div></div>`;
 }
 function followPanel() {
   const box = $('follow');
@@ -110,14 +107,15 @@ function followPanel() {
   const rank = l => VERDICT[bestOf(l).fit.v][2], some = l => l.some(isChosen);
   const top = `<div class="top"><h2>Repository che segui</h2><p class="muted">${list.length === 1 ? '1 profilo' : `${list.length} profili`}, ${chosen.length === 1 ? '1 versione scelta' : `${chosen.length} versioni scelte`}.${followOpen ? ' Le versioni che scegli compaiono tra i modelli e nella Mappa.' : ''}</p>
       ${followOpen ? '<button class="btn" data-scan="1" data-k="scan2">Cerca novità</button>' : ''}<button class="btn" data-follow="panel" data-k="follow:panel" aria-expanded="${followOpen}">${followOpen ? 'Nascondi' : 'Mostra'}</button></div>`;
-  put(box, !followOpen ? top : `${top}<div class="fgrid"><div class="fcol">${list.map(x => { const n = x.runs.flat().filter(m => !m.path && isChosen(m)).length;
-    return `<button class="prof" data-profile="${esc(x.name)}" data-k="prof:${esc(x.name)}" aria-pressed="${x === p}"><span><b translate="no">${esc(x.name)}</b><span class="small muted">${x.from}</span></span><span class="r"><b>${x.runs.length}</b><span class="small muted">di ${x.total} compatibili</span></span><span class="c">${n ? star + n : ''}</span></button>`; }).join('')}
+  put(box, !followOpen ? top : `${top}<div class="fgrid"><div class="fcol">${list.map(x => { const n = [...x.runs.flat(), ...x.strata].filter(m => !m.path && isChosen(m)).length;
+    return `<button class="prof" data-profile="${esc(x.name)}" data-k="prof:${esc(x.name)}" aria-pressed="${x === p}"><span><b translate="no">${esc(x.name)}</b><span class="small muted">${x.from}</span></span><span class="r"><b>${new Set([...x.runs.map(l => l[0].repo), ...x.strata.map(m => m.repo)]).size}</b><span class="small muted">di ${x.total} compatibili</span></span><span class="c">${n ? star + n : ''}</span></button>`; }).join('')}
       <form id="follow-form" class="add"><label for="follow-name">Segui un profilo o un repository</label><span><input id="follow-name" data-k="follow-name" placeholder="per esempio ukisai" maxlength="200" autocomplete="off" spellcheck="false" translate="no"><button class="btn" data-k="follow:add">Segui</button></span></form>
       <p class="small muted">Vale solo nel launcher: sul tuo profilo Hugging Face non cambia niente.</p>
       ${S.settings.mute.length ? `<div class="gone"><span class="small muted">Non segui più:</span>${S.settings.mute.map(n => `<button class="link" data-follow="on" data-name="${esc(n)}" data-k="back:${esc(n)}">Segui di nuovo ${esc(n)}</button>`).join('')}</div>` : ''}</div>
     <div class="fcol">${!p ? '<p class="muted">Ancora nessun elenco da Hugging Face. Premi «Cerca novità».</p>' : `<div class="line"><h3 translate="no">${esc(p.name)}</h3>${hub(p.name, 'Apri il profilo ↗')}${p.fixed ? '<span class="small muted">Il launcher lo legge sempre.</span>' : `<button class="link" data-follow="off" data-name="${esc(p.name)}" data-k="off:${esc(p.name)}">Smetti di seguire</button>`}</div>
       ${p.runs.sort((a, b) => some(b) - some(a) || rank(b) - rank(a) || familyName(a[0].repo).localeCompare(familyName(b[0].repo))).map(repoRow).join('')}
-      ${p.total ? '' : `<p class="muted">${busy ? 'Leggo i repository…' : live?.waiting ? 'I repository si leggono appena finisce il lavoro in corso.' : 'Nessun repository trovato. Controlla il nome, poi premi «Cerca novità».'}</p>`}${supportNews(p)}${notOfficial(p)}${cannotRun(p)}`}</div></div>`);
+      ${strataLine(p)}
+      ${p.total ? '' : `<p class="muted">${busy ? 'Leggo i repository…' : live?.waiting ? 'I repository si leggono appena finisce il lavoro in corso.' : 'Nessun repository trovato. Controlla il nome, poi premi «Cerca novità».'}</p>`}${notOfficial(p)}${cannotRun(p)}`}</div></div>`);
   if (typed && $('follow-name')) $('follow-name').value = typed;
 }
 async function followSave(path, body) {
@@ -126,7 +124,7 @@ async function followSave(path, body) {
   try {
     S.settings = (await api(path, body)).settings;
     if (path === 'follow') { followPanel(); await reload(); live = await api('live'); }
-  } catch (e) { warning = `Non salvato: ${e.message}`; saved = false; $('follow').shown = null; } // la spunta torna com'era
+  } catch (e) { warning = `Non salvato: ${e.message}`; saved = false; $('follow').shown = $('catalog').shown = null; } // la spunta torna com'era
   render();
   return saved;
 }
@@ -176,6 +174,6 @@ function mapList() {
   return `<section class="panel" aria-label="Mappa della memoria"><div class="line"><h2>Cosa gira su questo PC</h2><div class="seg" role="group" aria-label="Quali modelli mostrare">
       <button data-picked="1" data-k="picked:1" aria-pressed="${few}" ${n ? '' : 'disabled'}>Sul PC e scelti · ${n}</button><button data-picked="" data-k="picked:0" aria-pressed="${!few}">Tutti · ${n + rest.length}</button></div></div>${legend()}
     <p class="small muted">Valori in GiB. Con Basalt circa 3 GiB della scheda restano al contesto; nei conti di Strata entrano anche contesto e tabella n-gram. Le barre oltre ${AXIS} GiB sono tagliate.</p>
-    ${part('Sul PC', mine)}${part('Scelti dai repository che segui', chosen)}${few ? '' : sectioned(rest).map(([t, l]) => part(t, l.map(g => g.list.find(x => x.id === sel.id) || g.best))).join('')}
+    ${part('Sul PC', mine)}${part('Scelti', chosen)}${few ? '' : sectioned(rest).map(([t, l]) => part(t, l.map(g => g.list.find(x => x.id === sel.id) || g.best))).join('')}
     ${S.hw.vram_gib ? `<div class="maprow foot" aria-hidden="true"><span></span><span></span><span></span><span class="track"><span style="left:${cap}">La tua scheda: ${num(S.hw.vram_gib)}</span></span><span></span></div>` : ''}</section>`;
 }

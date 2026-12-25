@@ -110,15 +110,25 @@ Durante il caricamento la linea a sinistra diventa verde un passo alla volta. Al
 
 Per liberare la memoria usa «Spegni». Chiudere la finestra del launcher non spegne il motore.
 
+## Scegliere un modello per Strata
+
+Apri «Modelli di Strata», in alto nel Cruscotto, con «Mostra». L'elenco è quello dell'app di Strata: il launcher lo chiede alla versione installata sul PC e lo rilegge quando questa cambia. Scegli una famiglia a sinistra per vedere a destra le sue versioni, divise per autore, con i profili che segui per primi. Le versioni spuntate vanno nell'elenco dei modelli e nella Mappa, e da lì si scaricano.
+
+«Entra» e «Lento» sono giudizi di Strata, calcolati sulla tua scheda video e su tutta la RAM. L'app di Strata conta solo la RAM libera in quel momento, quindi con un modello caricato può dare per lenta una versione che per il launcher entra. Per un modello già sul PC il launcher usa il piano che Strata ha salvato quando l'ha installato.
+
+In fondo, «Cosa è cambiato nella» elenca le versioni aggiunte e tolte dall'ultima release, e «Tutte le release» mostra anche le precedenti. Quando esce una Strata più recente l'elenco resta quello della versione installata finché non la aggiorni, perché è quella che carica i modelli.
+
+Se non hai Strata, premi «Scarica l'elenco (65 MB)». Il launcher scarica il componente ufficiale dalle release di Strata su GitHub, lo controlla con l'impronta pubblicata e lo tiene nella sua cartella `data`. Non installa Strata, che serve comunque per scaricare e avviare un modello. Quando esce una versione nuova il launcher propone l'elenco nuovo, e lo scarica solo se premi il tasto.
+
+Un file che hai aggiunto tu a Strata è segnato «tuo file». Si avvia ancora, ma non è nel catalogo di Strata e un aggiornamento potrebbe smettere di caricarlo.
+
 ## Seguire profili e repository
 
 Apri «Repository che segui», in alto nel Cruscotto, con «Mostra». Scegli un profilo a sinistra per vedere a destra i suoi repository: la freccia apre le versioni, e quelle che spunti vanno nell'elenco dei modelli e nella Mappa. Il nome di un repository porta alla sua pagina su Hugging Face.
 
 Per aggiungerne uno scrivi il nome in «Segui un profilo o un repository», per esempio `ukisai` o `ukisai/Swift-Qwen4-35B-A3B-GGUF`, oppure incolla il link alla sua pagina. «Smetti di seguire» toglie dagli elenchi i modelli di quel profilo, tranne quelli che hai sul PC. Sono scelte che restano nel launcher: nel tuo account Hugging Face non cambia niente.
 
-Per Strata gli elenchi contengono solo i modelli che supporta ufficialmente. Nelle sue release Strata registra i file esatti che accetta, e il launcher li confronta con quelli dei repository che segui. Le release nuove si leggono a ogni ricerca di novità. La pagina del modello dice da quale release è supportato. Se la tua Strata è più vecchia, il launcher chiede prima di aggiornarla.
-
-Sotto i repository di un profilo, «Cosa è cambiato nelle release di Strata» elenca le versioni aggiunte e tolte da ogni release. Più in basso ci sono le versioni che Strata non supporta, che non si possono scaricare. Se ne hai già una sul PC, resta negli elenchi e si avvia ancora, con una nota che dice che non è ufficiale.
+Qui si spuntano le versioni per Basalt. Se un profilo pubblica anche modelli del catalogo di Strata, «Mostra in «Modelli di Strata»» li apre lì. Più in basso ci sono i suoi file per Strata che nel catalogo non ci sono e che non si possono scaricare. Seguire un profilo non cambia i modelli che Strata supporta.
 
 In fondo ci sono i repository che il launcher non sa installare, con il motivo di ognuno. Gli autori dei cataloghi dei due motori si leggono sempre e non si possono togliere.
 
@@ -138,7 +148,7 @@ Codex legge il file quando parte. Se la pagina dice «Da riaprire», sta ancora 
 
 ## Scaricare ed eliminare
 
-Scegli un modello che non è sul PC e premi «Scarica». La finestra che si apre elenca cosa scarica, mostra i dischi con lo spazio libero prima e dopo, e ti lascia cambiare cartella. Per Strata controlla anche il formato del file, e rifiuta quelli che il motore non può caricare.
+Scegli un modello che non è sul PC e premi «Scarica». La finestra che si apre elenca cosa scarica, mostra i dischi con lo spazio libero prima e dopo, e ti lascia cambiare cartella. Per Strata si scaricano solo i modelli del suo catalogo, e lo fa il suo programma di installazione.
 
 Molti modelli hanno un drafter, che li rende più veloci. La finestra dice da dove arriva:
 

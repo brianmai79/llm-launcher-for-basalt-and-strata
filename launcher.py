@@ -354,17 +354,21 @@ class App:
         cached, now = hf.load(self.data / "hf.json"), self.read_hw()
         versions = {n: e.version() for n, e in self.engines.items()}
         releases = support.load(self.data / "strata-support.json")
-        since, news = support.history(releases, [r for r in cached["rows"] if r["engine"] == "strata"])
-        remote = [r if r["engine"] != "strata" or f"{r['repo']}/{r['version']}" in since else {**r, "unknown": True} for r in cached["rows"]]
-        found = {}
+        found, catalogue = {}, None
         for name, engine in self.engines.items():
+            more = {}
             try:
-                found[name] = {"models": engine.list_models(now, remote if hasattr(engine, "tables") else cached["rows"], **({"remote_known": engine.catalog(self.data)} if hasattr(engine, "catalog") else {})), "error": None}
+                if hasattr(engine, "catalog"):
+                    more["remote_known"] = engine.catalog(self.data)
+                if hasattr(engine, "read_catalog"):
+                    catalogue = engine.read_catalog(now, self.data, self.refresh)
+                    more["catalogue"] = catalogue["models"]
+                found[name] = {"models": engine.list_models(now, cached["rows"], **more), "error": None}
             except Exception as e:  # un motore illeggibile non deve nascondere l'altro
                 found[name] = {"models": [], "error": str(e) or type(e).__name__}
-        rows, backed = self._official(found, cached, releases, since, news)
+        rows, backed = self._official(found, cached, releases, catalogue)
         for n, f in found.items():  # di un profilo non piu' seguito resta quello che e' sul PC
-            f["models"] = [m for m in f["models"] if m["path"] or not self._muted(m.get("repo")) or self._rest(n, m)]
+            f["models"] = [m for m in f["models"] if m["path"] or m.get("pick") or not self._muted(m.get("repo")) or self._rest(n, m)]
         events = changes.record(self.data / "changes.json", self._snapshot(found, versions, now, [r for r in rows if not self._muted(r.get("repo"))], {a for a in cached["authors"] if not self._muted(a)}), datetime.now(timezone.utc).isoformat())
         reports = bugs.load(self.data / "bugs.json")
         mine = {n: {"versions": [versions[n], *getattr(e, "engine_versions", list)()], "gpu": now.get("gpu")} for n, e in self.engines.items()}
@@ -375,37 +379,39 @@ class App:
             self.authors = [*(a for a in hf.OFFICIAL if a in cached["authors"]), *self.authors] or cached["authors"]
             self.hidden = [h for h in cached["hidden"] if not self._muted(h["repo"])] if "hidden" in cached else None
             self.support = backed
+            moved = {m["was"]: m["id"] for f in found.values() for m in f["models"] if m.get("was")}  # fino alla 1.13 una versione scelta aveva il nome del file su Hugging Face
+            if any(x in moved for x in self.settings["chosen"]):
+                self.settings = {**self.settings, "chosen": list(dict.fromkeys(moved.get(x, x) for x in self.settings["chosen"]))}
             self.bases = {r["repo"]: r["base"] for r in cached["rows"] if r.get("base")}
             self.events, self.revision, self.read_at = events, self.revision + 1, datetime.now(timezone.utc).isoformat()
 
-    def _official(self, found, cached, releases, since, news):
-        """Dei modelli per Strata restano quelli che Strata supporta e quelli gia' sul PC. Restituisce le righe rimaste e cio' che la pagina dice degli altri."""
-        rows, e = cached["rows"], next((x for x in self.engines.items() if hasattr(x[1], "tables")), None)
-        if not e:
+    def _official(self, found, cached, releases, catalogue):
+        """Da quando Strata supporta i modelli del suo catalogo, e quali file per Strata pubblicati dai profili seguiti non ci sono. Restituisce le righe rimaste e cio' che la pagina dice del catalogo."""
+        rows, e = cached["rows"], next((x for x in self.engines.items() if hasattr(x[1], "read_catalog")), None)
+        if not e or not catalogue:
             return rows, None
-        n, engine = e
-        theirs = [r for r in rows if r["engine"] == n]
-        have, installed = support.now(releases), engine.tables()
-        keep, named = [], {(r["repo"], *(f["path"] for f in r["files"])): since.get(f"{r['repo']}/{r['version']}") for r in theirs}  # quelli installati hanno un nome dato da Strata: contano i file
+        n = e[0]
+        listed = {m["id"] if not m["path"] else f"{m['repo']}/{m['pick']['model']}": m for m in found[n]["models"] if m.get("pick")}
+        old = {m["was"] for m in listed.values() if m.get("was")}
+        names = {Path(f["path"]).name for m in listed.values() for f in m["files"]}
+        out = [r for r in rows if r["engine"] == n and f"{r['repo']}/{r['version']}" not in old]
+        since, news = support.history(releases, [*({"repo": m["repo"], "version": m["pick"]["model"], "files": m["files"]} for m in listed.values()), *out])
+        for i, m in listed.items():
+            m["since"] = since.get(i)
         for m in found[n]["models"]:
-            tag, custom = named.get((m["repo"], *(f["path"] for f in m["files"]))), (m.get("profile") or {}).get("custom_source")
-            m["since"] = tag
-            m["unofficial"] = not tag and (not m["path"] or bool(custom) and (bool(m["files"]) or Path(str(custom)).name not in have))
-            if not m["path"] and tag and installed and not support.has(installed, m["repo"], m["files"]):
-                m["needs_update"] = True
-            if m["path"] or tag or self._rest(n, m):
-                keep.append(m)
-        found[n]["models"] = keep
+            custom = (m.get("profile") or {}).get("custom_source")
+            m["unofficial"] = m.get("unofficial") or bool(custom) and not m.get("pick") and Path(str(custom)).name not in names
         left = {}
-        for r in theirs:
-            if f"{r['repo']}/{r['version']}" not in since and not self._muted(r["repo"]):
+        for r in out:
+            if catalogue["version"] and not self._muted(r["repo"]):
                 left.setdefault(r["repo"], []).append(r["version"])
-        for h in cached.get("hidden", []):  # lo supporta Strata, ma non e' tra le famiglie che il launcher sa installare
-            h["strata"] = h["repo"] in have and h["kind"] != "safetensors"
-        seen = lambda ids: [i for i in ids if not self._muted("/".join(i.split("/")[:2]))]
-        news = [{**x, "add": a, "drop": d} for x in news for a, d in [(seen(x["add"]), seen(x["drop"]))] if a or d]
+        repos = {m["repo"] for m in listed.values()}
+        if "hidden" in cached:  # il launcher non ne legge i file, ma stanno nel catalogo
+            cached["hidden"] = [h for h in cached["hidden"] if h["repo"] not in repos]
+        news = [{**x, "add": a, "drop": x["drop"]} for x in news for a in [[i for i in x["add"] if i in listed]] if a or x["drop"]]
         last = releases[-1] if releases else {"tag": None, "date": None}
-        return [r for r in rows if r["engine"] != n or f"{r['repo']}/{r['version']}" in since], {"tag": last["tag"], "date": last["date"], "left": left, "news": news}
+        newer_one = last["tag"] if last["tag"] and catalogue["version"] and newer(last["tag"].removeprefix("v"), catalogue["version"]) else None
+        return [r for r in rows if r["engine"] != n or f"{r['repo']}/{r['version']}" in old], {"tag": last["tag"], "date": last["date"], "left": left, "news": news, "newer": newer_one, "total": len(listed), **{k: catalogue[k] for k in ("at", "version", "installed", "error", "waiting")}}
 
     def reread(self, _):
         """Il tasto Aggiorna: rilegge questo PC, senza rete."""
@@ -603,7 +609,7 @@ class App:
     def state(self, _):
         with self.lock:
             engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self._home(n), "update": self._update_for(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
-                           "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files")) and not m.get("unofficial")} for m in f["models"]]} for n, f in self.found.items()}
+                           "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files", "was")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files")) and not m.get("unofficial")} for m in f["models"]]} for n, f in self.found.items()}
             return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "hidden": self.hidden, "support": self.support, "bases": self.bases, "errors": self.errors, "engines": engines,
                     "release": self._release(), "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
 
@@ -1071,6 +1077,9 @@ class App:
 
     def _partial(self, n, m):
         e = self.engines[n]
+        if m.get("pick") and not m["path"]:
+            left, total = e.to_get(m, e.base_for(m))
+            return int(100 * (total - left) / total) if total else 0
         return files.partial(e.folder_for(m), m["files"]) if m.get("files") and (not m["path"] or m.get("newer")) and hasattr(e, "folder_for") else 0
 
     def _rest(self, n, m):
@@ -1102,14 +1111,11 @@ class App:
             base = files.folder(a["folder"], disks) if a.get("folder") and not fixed else base
         except ValueError as err:
             problem, base = str(err), None
-        need = [(base, sum(f["bytes"] for f in m["files"]) - sum(min(p.stat().st_size, f["bytes"]) for f in m["files"] for p in [files.part_of(e.folder_for(m, base), f)] if p.is_file()))] if base else []
+        need = [(base, e.to_get(m, base)[0] if m.get("pick") else sum(f["bytes"] for f in m["files"]) - sum(min(p.stat().st_size, f["bytes"]) for f in m["files"] for p in [files.part_of(e.folder_for(m, base), f)] if p.is_file()))] if base else []
         draft = e.drafter(m, self.hw, base) if base and hasattr(e, "drafter") and not hasattr(e, "FAR") and m.get("files") else None
         extra = [(where, size) for size, where in (e.copies(m) if hasattr(e, "copies") else [])]
-        if draft and draft.get("bytes"):
-            if draft["how"] == "make" and extra:  # quello che Strata prepara sta con le sue copie
-                extra.append((extra[0][0], draft["bytes"]))
-            else:
-                need.append((base, draft["bytes"]))
+        if draft and draft.get("bytes") and not draft.get("included"):
+            need.append((base, draft["bytes"]))
         gib = lambda needs, d: round(sum(size for where, size in needs if Path(where).drive.upper() == d) / files.GIB, 1)
         if not problem:
             try:
@@ -1177,9 +1183,9 @@ class App:
             self.settings = settings
 
     def format(self, a):
-        """Cio' che si legge dal file pubblicato: se il motore lo accettera' e il drafter che ha dentro. None se non c'e' niente da leggere."""
+        """Il drafter che il file pubblicato ha dentro. None se non c'e' niente da leggere."""
         e, m = self.engines[a.get("engine")], self._model(a)
-        return {"format": e.check(m, self.data) if hasattr(e, "check") else None, "drafter": e.drafter(m, self.hw) if hasattr(e, "FAR") and m.get("files") else None}
+        return {"drafter": e.drafter(m, self.hw) if hasattr(e, "FAR") and m.get("files") else None}
 
     def _use_folder(self, n, base, keep):
         """keep = d'ora in poi si scarica qui; altrimenti la cartella si continua solo a leggere."""
@@ -1196,7 +1202,7 @@ class App:
         if not m.get("files"):
             raise ValueError("non c'è nessun file da scaricare")
         if m.get("unofficial"):
-            raise ValueError("Strata non lo supporta ufficialmente")
+            raise ValueError("Strata non ha questo modello nel suo catalogo")
         self._must_fit(m)
         base = files.folder(a["folder"], self.read_hw()["disks"]) if a.get("folder") and not m["path"] else None
         if m["path"]:
@@ -1205,20 +1211,17 @@ class App:
             return {"confirm": doubt, "key": "segnalato"}
 
         def work(job):
-            job.update(None, "Rileggo la pagina dell'autore")
+            new = m
             try:
-                now = self.fresh(m)  # dall'ultimo controllo il file puo' essere cambiato
-                hf.renew(self.data / "hf.json", m, now)
-                new = {**m, "files": now}
-                if hasattr(self.engines[n], "check"):
-                    job.update(None, "Controllo il formato prima di scaricare")
-                    got = self.engines[n].check(new, self.data)
-                    if got and got["v"] in ("no", "attesa"):
-                        raise ValueError(f"non scaricato. {got['why']}")
+                if not m.get("pick"):  # quelli del catalogo li scarica e li controlla Strata
+                    job.update(None, "Rileggo la pagina dell'autore")
+                    now = self.fresh(m)  # dall'ultimo controllo il file puo' essere cambiato
+                    hf.renew(self.data / "hf.json", m, now)
+                    new = {**m, "files": now}
                 if base:
                     self._use_folder(n, base, a.get("keep") is True)
                 if hasattr(self.engines[n], "drafter"):
-                    new["drafter"] = self.engines[n].drafter(new, self.hw, base)
+                    new = {**new, "drafter": self.engines[n].drafter(new, self.hw, base)}
                 self.engines[n].download(job, new, **({"base": base} if base else {}))
             finally:
                 self.refresh()
@@ -1297,6 +1300,22 @@ class App:
                 job.update(100, f"{TITLES.get(n, n)} aggiornato")
         return {"started": self.job.start(f"Aggiornamento di {TITLES.get(n, n)}", work)}
 
+    def catalogue(self, _):
+        """Senza Strata: scarica il suo componente ufficiale, che sa quali modelli supporta."""
+        n, e = next((x for x in self.engines.items() if hasattr(x[1], "fetch_catalog_part")), (None, None))
+        if not e or not e.home()["problem"]:
+            raise ValueError("l'elenco lo dà la Strata installata")
+
+        def work(job):
+            job.update(None, "Cerco l'ultima versione di Strata")
+            e.fetch_catalog_part(job, self.data)
+            if not job.cancelled:
+                job.update(None, "Leggo quali modelli supporta Strata")
+                self.refresh()
+                if self.support["error"]:
+                    raise ValueError(f"Strata non ha dato l'elenco dei modelli: {self.support['error']}")
+        return {"started": self.job.start("Catalogo di Strata", work)}
+
     def cancel(self, _):
         self.job.cancel()
         return {}
@@ -1348,7 +1367,7 @@ class App:
             # i repository dei file sul PC si leggono anche se il profilo non e' piu' seguito: servono per il link e per le nuove versioni
             mine = {m["repo"] for f in self.found.values() for m in f["models"] if m["path"] and self._muted(m.get("repo"))}
             errors = self.scan(self.settings["hf_user"], self.data / "hf.json", [*self.settings["follow"], *sorted(mine)])["errors"]
-            if any(hasattr(e, "tables") for e in self.engines.values()):
+            if any(hasattr(e, "read_catalog") for e in self.engines.values()):
                 job.update(None, "Leggo quali modelli supporta Strata")
                 try:
                     self.read_support(self.data / "strata-support.json")
@@ -1440,7 +1459,7 @@ class App:
             write_json(self.data / "updates.json", self.updates)
 
     def api(self):
-        return {"upgrade": self.upgrade, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "skip": self.skip, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
+        return {"upgrade": self.upgrade, "catalogue": self.catalogue, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "skip": self.skip, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
 
 
 def _listening(port):

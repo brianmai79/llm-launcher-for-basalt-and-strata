@@ -83,57 +83,5 @@ class SupportTest(unittest.TestCase):
         self.assertEqual([r["date"] for r in got], sorted(r["date"] for r in got))
 
 
-class ListTest(SupportTest):
-    """Nell'elenco restano i modelli ufficiali e quelli gia' sul PC."""
-
-    def app(self, installed=()):
-        class Strata(test_app.FakeEngine):
-            def list_models(self, hw, remote):
-                return [*map(dict, installed), *({"id": f"{r['repo']}/{r['version']}", "model_id": None, "path": None, "name": r["version"], "version": r["version"], "repo": r["repo"], "author": r["author"],
-                                                  "files": r["files"], "needs_update": False, "profile": None, "fit": {"v": "ok"}} for r in remote if r["engine"] == "strata")]
-
-            def tables(self):
-                return {A}
-        rows = [row("x/R", "primo", A), row("x/R", "dopo", C), row("x/R", "mai", "f" * 64), row("x/B", "b", "e" * 64, engine="basalt")]
-        (self.dir / "data").mkdir()
-        launcher.write_json(self.dir / "data/hf.json", {"rows": rows, "checked_at": "2026-12-22T12:00:00+00:00", "authors": ["x"], "seen": {}, "hidden": [{"repo": "u/Uno", "author": "u", "base": "", "kind": "altro"}, {"repo": "x/No", "author": "x", "base": "", "kind": "GGUF"}]})
-        return launcher.App(data=self.dir / "data", engines={"basalt": test_app.FakeEngine([test_app.model("a/q/NVFP4")]), "strata": Strata([])}, read_hw=lambda: test_app.HW, old_params=self.dir / "no",
-                            codex=self.dir / "config.toml", scan=lambda *a: {"errors": []})
-
-    def test_only_official_models_and_the_others_are_named(self):
-        s = self.app().state({})
-        got = {m["id"]: m for m in s["engines"]["strata"]["models"]}
-        self.assertEqual({k: (m["since"], m["needs_update"]) for k, m in got.items()}, {"x/R/primo": ("v1", False), "x/R/dopo": ("v2", True)})  # la Strata installata conosce solo A
-        self.assertEqual((s["support"]["tag"], s["support"]["left"]), ("v2", {"x/R": ["mai"]}))
-        self.assertEqual({h["repo"]: h["strata"] for h in s["hidden"]}, {"u/Uno": True, "x/No": False})
-
-    def test_what_is_on_the_pc_stays_with_a_mark(self):
-        mine = {"id": "installato/mai", "path": "p", "name": "mai", "version": "mai", "repo": "x/R", "author": "x", "needs_update": False, "files": row("x/R", "mai", "f" * 64)["files"], "profile": {"custom_source": "z"}, "fit": {"v": "ok"}}
-        got = {m["id"]: m for m in self.app([mine, {**mine, "id": "installato/ok", "version": "ok", "files": [], "profile": {}}]).state({})["engines"]["strata"]["models"]}
-        self.assertEqual([got[k]["unofficial"] for k in ("installato/mai", "installato/ok")], [True, False])
-
-    def test_an_installed_official_model_says_since_when(self):
-        mine = {"id": "installato/primo", "path": "p", "name": "primo", "version": "nome-suo", "repo": "x/R", "author": "x", "needs_update": False, "files": row("x/R", "primo", A)["files"], "profile": {}, "fit": {"v": "ok"}}
-        got = {m["id"]: m for m in self.app([mine]).state({})["engines"]["strata"]["models"]}
-        self.assertEqual((got["installato/primo"]["since"], got["installato/primo"]["unofficial"]), ("v1", False))
-
-    def test_half_a_file_of_an_unofficial_model_can_only_be_deleted(self):
-        with mock.patch.object(launcher.App, "_rest", lambda app, n, m: m["id"] == "x/R/mai"):
-            app = self.app()
-            got = {m["id"]: m for m in app.state({})["engines"]["strata"]["models"]}
-            self.assertEqual((got["x/R/mai"]["unofficial"], got["x/R/mai"]["downloadable"], got["x/R/primo"]["downloadable"]), (True, False, True))
-            with self.assertRaisesRegex(ValueError, "non lo supporta"):
-                app.download({"engine": "strata", "id": "x/R/mai"})
-
-    def test_the_launcher_opens_without_strata(self):
-        with mock.patch.multiple(strata, LOCAL=self.dir, CONTROL=self.dir / "niente"):
-            self.assertEqual(strata.tables(), set())
-
-    def test_the_first_list_is_not_a_change(self):
-        app = self.app()
-        app.refresh()
-        self.assertEqual(app.events, [])
-
-
 if __name__ == "__main__":
     unittest.main()
