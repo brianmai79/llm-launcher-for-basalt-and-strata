@@ -12,7 +12,7 @@ GIB = 1024 ** 3
 NEW_FOR = timedelta(days=7)
 OFFICIAL = ["jesdga", "strata-engine"]  # i cataloghi dei due motori, anche se non li segui
 # file di servizio: tabella n-gram, bozze, lettore immagini, statistiche. Non sono modelli da caricare.
-COMPANION = re.compile(r"mmproj|imatrix|[-_](PLE|MTP|Vision|Engram|DMTP\d*|DFlash2?)([-_.]|$)", re.I)
+COMPANION = re.compile(r"mmproj|imatrix|^dspark-|[-_](PLE|MTP|Vision|Engram|Ngram|DMTP\d*|DFlash2?)([-_.]|$)", re.I)
 SHARD = re.compile(r"-(\d{5})-of-(\d{5})$")
 # modelli che Strata carica in GGUF anche se il file e' di un altro autore; si cercano nel nome del repository e in quello del modello di partenza
 STRATA_GGUF = re.compile(r"qwen4-35b-a3b|qwen3\.8-flash-next|qwen3\.6-35b-a3b|inkling-2-mini", re.I)
@@ -124,9 +124,11 @@ def scan(user, cache, follow=(), fetch=_fetch, now=None):
         except Exception:  # risposta tagliata o cambiata: vale solo per questa voce
             errors.append(f"{what}: risposta incompleta o inattesa")
 
-    following = get(f"users/{quote(user)}/following", "profili seguiti", lambda j: [f["user"] for f in j]) if user else []
-    if following is None:  # utente sbagliato o senza risposta: si rileggono gli autori gia' noti
-        following = old["authors"]
+    people = get(f"users/{quote(user)}/following", "profili seguiti", lambda j: [f["user"] for f in j]) if user else []
+    groups = get(f"users/{quote(user)}/following/orgs", "organizzazioni seguite", lambda j: [f["name"] for f in j]) if user else []  # Hugging Face le elenca a parte
+    following = [*(people or []), *(groups or [])]
+    if people is None or groups is None:  # utente sbagliato o senza risposta: si rileggono gli autori gia' noti
+        following += old["authors"]
     # l'elenco per autore distingue le maiuscole: di un profilo scritto a mano si chiede il nome giusto
     known = {a.lower(): a for a in [*(r["author"] for r in [*old["rows"], *old.get("hidden", [])]), *following, *OFFICIAL]}
     authors = list(dict.fromkeys(known.get(a.lower()) or _proper(a, fetch) for a in [*OFFICIAL, *following, *(f for f in follow if "/" not in f)]))

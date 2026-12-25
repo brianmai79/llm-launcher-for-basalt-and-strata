@@ -57,7 +57,7 @@ La finestra si apre in Edge. Se Edge manca, si apre il browser predefinito. Il l
 
 Basalt e Strata possono stare in qualsiasi cartella: il launcher li cerca da solo. Se non li trova, scrivi o scegli la cartella nella pagina.
 
-I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face dei loro autori. Per aggiungerne altri, scrivi un profilo o un repository in «Repository che segui». Se in fondo alla pagina scrivi il tuo nome utente di Hugging Face, il launcher legge anche i profili che segui lì e i tuoi «mi piace».
+I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face dei loro autori. Per aggiungerne altri, scrivi un profilo o un repository in «Repository che segui». Se in fondo alla pagina scrivi il tuo nome utente di Hugging Face, il launcher legge anche i profili e le organizzazioni che segui lì e i tuoi «mi piace».
 
 ## Cosa fa
 

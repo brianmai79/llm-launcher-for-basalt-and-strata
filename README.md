@@ -57,7 +57,7 @@ The window opens in Edge, or in your default browser if Edge is missing. The lau
 
 Basalt and Strata can be in any folder: the launcher looks for them. If it can't find one, type or choose its folder on the page.
 
-The models listed come from the engines' catalogues and their authors' Hugging Face profiles. To add others, type a profile or a repository in "Repositories you follow". If you write your Hugging Face user name at the bottom of the page, the launcher also reads the profiles you follow there and your likes.
+The models listed come from the engines' catalogues and their authors' Hugging Face profiles. To add others, type a profile or a repository in "Repositories you follow". If you write your Hugging Face user name at the bottom of the page, the launcher also reads the profiles and organizations you follow there and your likes.
 
 ## What it does
 

@@ -676,6 +676,7 @@ const EN = {
   "{} è in uso: spegni il motore e riprova, il download non si ripete": "{} is in use: stop the engine and try again, you won't have to download it twice",
   "l'autore ha tolto questo file": "the author has removed this file",
   "profili seguiti": "followed profiles",
+  "organizzazioni seguite": "followed organizations",
   "mi piace": "likes",
   "Windows non ha cifrato o decifrato la chiave": "Windows didn't encrypt or decrypt the key",
 

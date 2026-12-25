@@ -14,6 +14,8 @@ NOW = datetime(2026, 12, 22, 13, 0, tzinfo=timezone.utc)
 def fake(url):
     """Le risposte vere di Hugging Face del 22/12/2026, salvate; i repository non salvati danno errore 404."""
     path = url.removeprefix("https://huggingface.co/api/")
+    if path.endswith("/following/orgs"):
+        return []
     if path.endswith("/following"):
         name = "hf-following.json"
     elif path.endswith("/likes"):
@@ -131,6 +133,28 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(got["authors"], [*hf.OFFICIAL, "Yanyun233"])
         self.assertEqual({r["repo"] for r in got["rows"] if r["author"] == "ukisai"}, {"ukisai/Swift-Qwen4-35B-A3B-Basalt"})
         self.assertIn({"repo": "ukisai/solo-pesi", "author": "ukisai", "base": "a/b", "kind": "safetensors"}, got["hidden"])
+
+    def test_followed_organisations_count_like_people(self):
+        def fetch(url):
+            if url.endswith("/following"):
+                return [{"user": "Yanyun233", "type": "user"}]
+            return [{"name": "ukisai", "type": "org"}] if url.endswith("/following/orgs") else fake(url)
+        got = self.scan(fetch)
+        self.assertEqual((got["authors"], got["errors"]), ([*hf.OFFICIAL, "Yanyun233", "ukisai"], got["errors"]))
+        self.assertFalse([e for e in got["errors"] if "organizzazioni" in e])
+        self.assertTrue([r for r in got["rows"] if r["author"] == "ukisai"])
+
+        def broken(url):
+            if url.endswith("/following/orgs"):
+                raise OSError("503")
+            return fetch(url)
+        later = self.scan(broken)
+        self.assertIn("ukisai", later["authors"])  # senza risposta resta quello che si sapeva
+        self.assertTrue([e for e in later["errors"] if "organizzazioni seguite" in e])
+
+    def test_tables_and_drafters_are_not_models(self):
+        for name in ("Qwen4-35B-A3B-ngram-BF16.gguf", "dspark-Inkling-2-Mini-Q8_0.gguf"):
+            self.assertIsNone(hf._engine(name, "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF", ""), name)
 
     def test_a_profile_typed_in_another_case_is_found(self):
         asked = []

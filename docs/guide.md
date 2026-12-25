@@ -185,7 +185,7 @@ At the bottom of the view, "Measure the drive" reads the speed of the SSD the mo
 
 Every week the launcher checks the models published by the engine authors and by the profiles you follow, the Basalt and Strata catalogues and versions, new versions of the launcher, and the open issues in the engine and model repositories. You can change how often with "Check automatically" at the bottom of the page, or run it now with "Check for updates". "What changed" lists the differences.
 
-If you already follow profiles on Hugging Face, you don't have to add them one by one. To see their models and your likes, write your Hugging Face user name in "Hugging Face user", next to that setting. The launcher only reads your public profile and needs no password or key. If you leave it empty, you see the models of the engine authors and of the profiles you added yourself.
+If you already follow profiles or organizations on Hugging Face, you don't have to add them one by one. To see their models and your likes, write your Hugging Face user name in "Hugging Face user", next to that setting. Any you follow or unfollow on Hugging Face are updated at the next check for updates. The launcher only reads your public profile and needs no password or key. If you leave it empty, you see the models of the engine authors and of the profiles you added yourself.
 
 The launcher never downloads or updates anything by itself. When a new engine version is out, a yellow notice appears with an "Update" button that asks you to confirm. The Basalt or Strata button is marked too, and turns green once the update is done. A new version of Basalt is only used if it passes the checks, and the old one stays on the drive.
 

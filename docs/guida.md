@@ -185,7 +185,7 @@ In fondo alla vista, «Misura il disco» legge la velocità dell'SSD dove sta il
 
 Il launcher controlla ogni settimana i modelli pubblicati dagli autori dei motori e dai profili che segui, i cataloghi e le versioni di Basalt e Strata, le versioni del launcher e le segnalazioni aperte nei loro repository e in quelli dei modelli. La frequenza si cambia in fondo alla pagina con «Controlla da solo»; «Cerca novità» fa partire il controllo subito. «Cosa è cambiato» elenca le differenze trovate.
 
-Se segui già dei profili su Hugging Face, non serve aggiungerli uno per uno. Per vedere i loro modelli e i tuoi «mi piace», scrivi il tuo nome utente in «Utente Hugging Face», accanto a quella voce. Il launcher legge solo il tuo profilo pubblico e non chiede password né chiavi. Se lo lasci vuoto, vedi i modelli degli autori dei motori e dei profili aggiunti da te.
+Se segui già profili o organizzazioni su Hugging Face, non serve aggiungerli uno per uno. Per vedere i loro modelli e i tuoi «mi piace», scrivi il tuo nome utente in «Utente Hugging Face», accanto a quella voce. Quelli che segui o togli su Hugging Face si aggiornano alla ricerca di novità successiva. Il launcher legge solo il tuo profilo pubblico e non chiede password né chiavi. Se lo lasci vuoto, vedi i modelli degli autori dei motori e dei profili aggiunti da te.
 
 Niente si scarica o si aggiorna da solo. Quando esce una versione nuova di un motore compare un avviso giallo con «Aggiorna», che chiede conferma. Anche il tasto Basalt o Strata lo segnala, e diventa verde quando l'aggiornamento è finito. La versione nuova di Basalt si usa solo se supera i controlli, e la vecchia resta sul disco.
 
