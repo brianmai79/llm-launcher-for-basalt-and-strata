@@ -37,6 +37,8 @@ BY_STRATA = "deciso da Strata"
 SECRET = re.compile(r"api-?key|secret|password|token(?!s)", re.I)
 FAMILY = (("nemochonk", "nemochonk"), ("inkling2mini", "inkling"), ("hy4flash", "hy4"), ("qwen38flashnext", "flashnext"), ("qwen435ba3b", "qwen4"))
 FAMILIES = {"nemochonk": "nemochonk", "inkling": "inkling-2-mini", "hy4": "hy4-flash", "flashnext": "qwen", "qwen4": "qwen4-35b-a3b"}  # come le chiama il catalogo
+ARCHS = {"ling32": "ling", "muse-glimmer": "glimmer", "deepseek41": "deepseek", "qwen35moe": "qwen36", "hy4-flash": "hy4gguf"}  # le famiglie che si riconoscono da "arch" nel profilo
+ONE_DRAFTER = {"nemochonk": "DMTP 5", "ling": "MTP", "glimmer": "DFlash 2", "deepseek": "DSpark 3", "inkling": "DFlash 2", "hy4": "DFly 2", "hy4gguf": "MTP", "qwen36": "MTP"}
 HELP = {
     "max-context": "Contesto massimo in token.",
     "ctx": "Contesto massimo in token.",
@@ -386,20 +388,22 @@ def list_models(hw, remote, install_dir=None, fits=None, catalogue=()):
              "path": None if gone else str(path), "note": f"Strata ha il profilo, ma sul disco non c'è più {', '.join(gone)}." if gone else "",
              "is_new": False, "updated": r and r["updated"], "needs_update": False, "fit": _saved_plan(j), "files": r["files"] if r else [], "local_bytes": size,
              "family": c["family"] if c else j.get("base_family") or j.get("family") or FAMILIES.get(family_of(name)), **({k: c[k] for k in ("pick", "title", "download", "was")} if c else {}),
-             "profile": {k: j.get(k) for k in ("args", "user_args", "effort", "drafting", "mtp", "qwen4_mtp_mode", "model_name", "ui_context_chosen", "sampling", "custom_source")} | {"vision": bool(j.get("vision"))}}
+             "profile": {k: j.get(k) for k in ("args", "user_args", "effort", "drafting", "mtp", "qwen4_mtp_mode", "model_name", "ui_context_chosen", "sampling", "custom_source",
+                                                     "arch", "nemochonk_dmtp5", "ling32_mtp", "ling32_mtp_mode", "glimmer_draft", "dsv41_dspark", "drafting_probe")} | {"vision": bool(j.get("vision"))}}
         out.append(m)
         if not m["fit"]:
             ctx = f.get("max-context") or f.get("ctx")
             size = next((p.stat().st_size for p in files[:1] if p.is_file()), (r["files"][0]["bytes"] if r and r["files"] else 0))
             ask.append({"id": m["id"], "name": name, "family": family_of(name) or family_of(j.get("base_family")), "bytes": size, "strata": bool(files) and files[0].suffix == ".strata",
-                        "ctx": int(ctx) if str(ctx).isdigit() else None, "kv": f.get("kv") if isinstance(f.get("kv"), str) else None})
+                        "ctx": int(ctx) if str(ctx).isdigit() else None, "kv": f.get("kv") if isinstance(f.get("kv"), str) else None,
+                        "args": j["args"], "mtp": j.get("qwen4_mtp"), "catalog": m["family"]})
             m["theirs"] = c and c["fit"]
     answers = calc(hw, ask)
     for m in out:
         theirs, got = m.pop("theirs", None), m["fit"] or answers[m["id"]]
         m["fit"] = theirs if theirs and got["v"] == "?" else got  # delle famiglie nuove il conto lo fa il catalogo
         m["kv_options"], repo = m["fit"].pop("kv_options", []), m["fit"].pop("repo", None)
-        m["auto_drafter"], m["contexts"] = m["fit"].pop("auto_drafter", None), m["fit"].pop("contexts", {})
+        m["auto_drafter"], m["contexts"], m["ready"] = m["fit"].pop("auto_drafter", None), m["fit"].pop("contexts", {}), m["fit"].pop("ready", None)
         if repo and not m["repo"]:  # installato da Strata: lei sa da dove l'ha preso
             m["repo"], m["author"] = repo, repo.split("/")[0]
     taken = {(m["repo"], *(f["path"] for f in m["files"][:1])) for m in [*out, *offered.values()]}
@@ -414,14 +418,87 @@ def list_models(hw, remote, install_dir=None, fits=None, catalogue=()):
 
 # ---------- parametri ----------
 
+def _kind(j):
+    return ARCHS.get(j.get("arch")) or family_of(j.get("model_name"))
+
+
+def _has_drafter(j):
+    """Il drafter di questo profilo e' sul disco?"""
+    flags = _flags(j["args"])
+    if _kind(j) == "hy4" or _kind(j) in ("qwen36", "hy4gguf") and "mtp" in flags:  # dentro il modello
+        return True
+    named = [v for k, v in [*j.items(), *flags.items()] if re.search("mtp|dflash|dspark|draft", k) and _is_path(v)]
+    return any(Path(p).exists() for p in named) or any(w.with_name("dflash2.safetensors").exists() or any(w.parent.glob("dspark*.gguf")) for w in _weights(flags))
+
+
 def _drafting(j):
-    """Il drafter scelto nel profilo. In quelli Qwen4 Strata scrive sempre drafting=off e lo spento vero e' mtp=false (qwen4MtpChoice nella sua app)."""
-    said = j.get("drafting")
-    if family_of(j.get("model_name")) != "qwen4":
-        return said
-    if j.get("mtp") is False:
+    """Il drafter con cui parte questo profilo. Quasi tutti hanno drafting=off, anche accesi: ogni famiglia ha le sue voci (le *MtpChoice nell'app di Strata)."""
+    said, kind, flags = j.get("drafting"), _kind(j), _flags(j["args"])
+    if kind == "flashnext":  # senza la voce vale auto, e un drafter scelto per nome vince su mtp=false
+        said = said or "auto"
+        return "off" if said == "auto" and j.get("mtp") is False else said
+    if kind == "qwen4" and j.get("mtp") is False:
         return "off"
-    return said if said in ("dflash2", "mtp") else "mtp" if j.get("mtp") or j.get("qwen4_mtp_mode") == "on" else "auto"
+    if kind == "qwen4":
+        return said if said in ("dflash2", "mtp") else "mtp" if j.get("mtp") or j.get("qwen4_mtp_mode") == "on" else "auto"
+    if kind not in ONE_DRAFTER:
+        return said
+    if not _has_drafter(j) or "off" in (flags.get("draft"), flags.get("dspark")) or said == "off" and kind in ("inkling", "hy4", "deepseek", "qwen36") or j.get("mtp") is False and kind not in ("inkling", "hy4", "hy4gguf"):
+        return "off"
+    if kind == "ling":
+        return "on" if j.get("mtp") or j.get("ling32_mtp_mode") == "on" else "auto"
+    return "auto" if kind == "inkling" and said in (None, "", "auto") else "on"
+
+
+def _unmeasured(j):
+    """Inkling in automatico accende il drafter solo dopo una misura di Strata, che con serve non parte."""
+    return _kind(j) == "inkling" and _drafting(j) == "auto" and not j.get("drafting_probe")
+
+
+def _set_drafting(j, value):
+    """Scrive la scelta con le voci che usa l'app di Strata per quella famiglia (le sue *MtpPatch)."""
+    kind, put = _kind(j), {"mtp": {"off": False, "mtp": True, "on": True}.get(value)}
+    if value != "off":  # lo lascia chi ha installato il modello senza drafter
+        for flag, key in (("--draft", "draft"), ("--dspark", "dspark")):
+            if _flags(j["args"]).get(key) == "off":
+                j["args"] = _set(j["args"], flag, None)
+    if value == "off":  # con serve il motore accende il drafter se il profilo ne nomina il file, anche con mtp=false
+        put |= {k: None for k in ("nemochonk_dmtp5", "ling32_mtp", "glimmer_draft", "dsv41_dspark")}
+    if kind == "qwen4":
+        put |= {"drafting": value, "qwen4_mtp_mode": "on" if value == "mtp" else None}
+    elif kind == "ling":
+        put["ling32_mtp_mode"] = "on" if value == "on" else None
+    elif kind == "qwen36":
+        put = {"mtp": False} if value == "off" else {"mtp": None, "drafting": None}
+    elif kind == "hy4gguf":  # qui il motore guarda solo gli argomenti (withoutHy4GgufDrafting nell'app)
+        put = {}
+        if value == "off":
+            j["args"] = [a for a in j["args"] if a != "--mtp"]
+            for flag in ("--draft-tokens", "--draft", "--draft-model", "--draft-max"):
+                j["args"] = _set(j["args"], flag, None)
+    elif kind == "deepseek":
+        put["drafting"] = "off" if value == "off" else "auto"
+    elif kind == "glimmer" and value == "off":
+        j["args"] = _set(j["args"], "--draft", None)
+    elif kind in ("inkling", "hy4"):
+        put = {"drafting": {"on": "dflash2" if kind == "inkling" else "auto"}.get(value, value)}
+    elif kind not in ("nemochonk", "glimmer"):
+        put = {"drafting": value, **({"mtp": None} if j.get("mtp") is False else {})}
+    for k, v in put.items():
+        j.pop(k, None) if v is None else j.update({k: v})
+
+
+def _drafters(model):
+    """Le scelte che con questo profilo Strata puo' davvero avviare; None se la famiglia non si conosce."""
+    p, ready = model.get("profile") or {}, model.get("ready")
+    kind = _kind(p) or family_of(model["version"])
+    if kind in ONE_DRAFTER:
+        return [*(["auto"] if kind in ("ling", "inkling") else []), "on", "off"] if _has_drafter(p) else ["off"]
+    if kind not in ("qwen4", "flashnext"):
+        return None
+    if ready is None and Path(model.get("path") or "").is_file() and not drafted(model):
+        return ["off"]
+    return ["auto", *(d for d in ("mtp", "dflash2") if ready is None or ready[d]), "off"]
 
 
 def params(model, saved):
@@ -433,14 +510,19 @@ def params(model, saved):
     vision = "on" if flags.pop("vision", None) else "off"
     rows = {k: v for k, v in flags.items() if isinstance(v, str) and not _is_path(v) and not SECRET.search(k)}
     rows = {**rows, "vision": vision, **{k: v for k, v in (("effort", p.get("effort")), ("drafting", _drafting(p))) if v}}
-    out = []
+    out, offered = [], _drafters(model)
+    if offered and saved.get("drafting") not in offered:  # salvata prima, o il file non c'e' piu'
+        saved = {k: v for k, v in saved.items() if k != "drafting" or v == "default"}
+    absent = f"Il profilo non ha il suo drafter ({ONE_DRAFTER.get(_kind(p), 'DFlash 2')}). Accendilo nell'app di Strata, che lo scarica se manca." if offered and not {"on", "mtp", "dflash2"} & set(offered) else ""
+    if _unmeasured(p) and "on" in (offered or []):
+        absent = "Con «auto» parte senza drafter finché Strata non ha misurato se conviene, e lo fa solo con «strata launch». Per averlo scegli «on»."
     for key, value in rows.items():
         changed = key in mine or (key in ("max-context", "ctx") and p.get("ui_context_chosen"))
         default = BY_STRATA if changed else value
         out.append({"key": key, "type": "list" if key in OPTIONS or key == "kv" else "num",
-                    "options": model.get("kv_options") or [] if key == "kv" else OPTIONS.get(key, []),
+                    "options": model.get("kv_options") or [] if key == "kv" else offered if key == "drafting" and offered else OPTIONS.get(key, []),
                     "default": default, "default_source": "profilo Strata", "recommended": value if changed else None,
-                    "why": "Scelto da te in Strata." if changed else "", "value": default if saved.get(key) == "default" else saved.get(key) or value, "help": HELP.get(key, "Voce del profilo Strata.")})
+                    "why": "Scelto da te in Strata." if changed else absent if key == "drafting" else "", "value": default if saved.get(key) == "default" else saved.get(key) or value, "help": HELP.get(key, "Voce del profilo Strata.")})
     return out
 
 
@@ -487,12 +569,9 @@ def command(model, rows, folder, own_key=""):
     for r in rows:
         key, value = r["key"], r["value"]
         if key in ("effort", "drafting"):
-            if value == (_drafting(j) if key == "drafting" else j.get(key)):
+            if value == (_drafting(j) if key == "drafting" else j.get(key)) and not (key == "drafting" and value == "off" and _kind(j) in ONE_DRAFTER):  # spento nell'app: va scritto lo stesso, vedi _set_drafting
                 continue
-            j[key] = value
-            if key == "drafting" and family_of(j.get("model_name")) == "qwen4":
-                for k, v in (("mtp", {"off": False, "mtp": True}.get(value)), ("qwen4_mtp_mode", "on" if value == "mtp" else None)):
-                    j.pop(k, None) if v is None else j.update({k: v})
+            _set_drafting(j, value) if key == "drafting" else j.update({key: value})
         elif key == "vision":
             if value == "off":
                 j["args"] = [a for a in j["args"] if a != "--vision"]
@@ -524,16 +603,18 @@ def _context_key(rows):
 
 def choices(model, rows, hw):
     """Cio' che si puo' provare con questo modello. La scelta automatica di Strata si mostra con il drafter che userebbe."""
+    p, offered = model.get("profile") or {}, _drafters(model)
     now, auto = next((r["value"] for r in rows if r["key"] == "drafting"), None), model.get("auto_drafter")
-    known = (family_of(model["version"]) or "") == "qwen4" and now
-    now = auto if now in ("auto", BY_STRATA) else now
-    p = model.get("profile") or {}
-    loop = known and _flags(p.get("args") or []).get("loop-adapter")  # con Loop Strata tiene spento il drafter, qualunque sia la scelta
-    if loop:
-        now = auto = "off"
-    # un drafter che non e' sul disco non si puo' provare
+    if _flags(p.get("args") or []).get("loop-adapter"):  # con Loop Strata tiene spento il drafter, qualunque sia la scelta
+        offered = ["off"]
+    if offered and "auto" not in offered:
+        auto = offered[0]
+    elif offered and auto not in offered:  # Qwen4 senza i suoi file parte senza; Flash-Next puo' ripiegare sull'altro
+        auto = "off" if _kind(p) == "qwen4" or _unmeasured(p) else None
+    now = auto if now in ("auto", BY_STRATA) or offered == ["off"] else now
+    name = ONE_DRAFTER.get(_kind(p))
     gib = {int(k): v for k, v in (model.get("contexts") or {}).items()}
-    return {"drafters": [bench.drafter(d, auto, now) for d in (("off",) if loop or known and Path(model.get("path") or "").is_file() and not drafted(model) else ("mtp", "dflash2", "off") if known else ("profilo",))],
+    return {"drafters": [bench.drafter(d, auto, now, name if d == "on" else None) for d in offered or ["profilo"] if d != "auto"],
             "contexts": bench.contexts(max(gib, default=262144), None, bench.number(rows, _context_key(rows)), gib.get),
             "vision": [False, True] if p.get("vision") or _flags(p.get("args") or []).get("vision") else [False]}
 
@@ -557,17 +638,27 @@ def read_bench(j):
 
 
 def check_drafter(asked, engine):
-    """Strata puo' accenderne un altro se quello chiesto non parte: la misura avrebbe il nome sbagliato."""
-    used = engine.get("drafting")
-    if asked != "profilo" and used and used != asked:
-        raise ValueError(f"Strata ha usato {bench.DRAFTERS.get(used, [used])[0]} al posto di {bench.DRAFTERS[asked][0]}. {engine.get('drafting_note') or ''}".strip())
+    """Strata puo' accenderne un altro se quello chiesto non parte: la misura avrebbe il nome sbagliato. False se non dice abbastanza per saperlo."""
+    used, note = engine.get("drafting"), engine.get("drafting_note") or ""
+    own = next((x[k].get("on") for f, k in (("nemochonk", "drafting"), ("ling32", "mtp")) if isinstance(x := engine.get(f), dict) and isinstance(x.get(k), dict)), None)
+    if own is not None:  # queste famiglie lo dicono nella loro sezione, e in "drafting" scrivono sempre off
+        used = "on" if own else "off"
+    if asked == "profilo" or not used:
+        return bool(used)
+    if asked == "on":
+        if used == "off" and (note or own is not None):
+            raise ValueError(f"Strata è partita senza drafter. {note}".strip())
+        return used != "off"
+    if used == "on":
+        raise ValueError("Strata ha acceso il drafter anche se era spento.")
+    if used != asked:
+        raise ValueError(f"Strata ha usato {bench.DRAFTERS.get(used, [used])[0]} al posto di {bench.DRAFTERS[asked][0]}. {note}".strip())
+    return True
 
 
 def check_running(job, want, key=""):
-    engine = (runner.get(PORT, "/metrics", 10, key) or {}).get("engine") or {}
-    if not engine.get("drafting"):
+    if not check_drafter(want["drafter"], (runner.get(PORT, "/metrics", 10, key) or {}).get("engine") or {}):
         job.log("Strata non dice quale drafter sta usando: non posso controllarlo.")
-    check_drafter(want["drafter"], engine)
 
 
 def measure(job, model, plan, want, folder, key=""):
@@ -686,7 +777,7 @@ def idle():
 
 def _ask_drafter(model, hw):
     """Che drafter Strata usa con questo modello su questa scheda, e da dove lo prende."""
-    ask = json.dumps({"drafter": {**model["pick"], "strata": model["files"][0]["path"].endswith(".strata"), "gpu": hw.get("gpu"), "vram": hw.get("vram_gib")}}).encode()
+    ask = json.dumps({"drafter": {**model["pick"], "strata": model["files"][0]["path"].endswith(".strata"), "gpu": hw.get("gpu"), "vram": hw.get("vram_gib"), "ram": hw.get("ram_gib")}}).encode()
     try:
         r = subprocess.run([str(PYTHON), "-B", "-X", "utf8", str(HERE / "strata_fit.py"), str(CONTROL)], input=ask, capture_output=True, timeout=60, creationflags=NO_WINDOW)
         return json.loads(r.stdout)
@@ -695,25 +786,23 @@ def _ask_drafter(model, hw):
 
 
 def drafter(model, hw, base=None):
-    """Il drafter di questo modello. Il suo peso e' gia' nel totale che dice Strata; se il file c'e' gia', non pesa."""
+    """Il drafter di questo modello. Il suo peso di solito e' gia' nel totale che dice Strata; se il file c'e' gia', non pesa."""
     if not model.get("pick") or not model.get("files"):
         return {"how": "?"}
     d = _ask_drafter(model, hw)
     here = d.get("file") and Path(base or base_for(model)) / d["family"] / d["file"]
-    return {**d, "bytes": 0} if here and here.is_file() else {**d, "included": True}
+    return {**d, "bytes": 0} if here and here.is_file() else {"included": True, **d}
 
 
 def drafted(model):
     """Il profilo installato ha il suo drafter sul disco?"""
+    if any((model.get("ready") or {}).values()):  # quello di Flash-Next sta nella cartella dati e il profilo non lo nomina
+        return True
     try:
         j = json.loads(Path(model["path"]).read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return False
-    if family_of(j.get("model_name")) == "hy4":  # dentro il modello
-        return True
-    flags = _flags(j["args"])
-    named = [v for k, v in [*j.items(), *flags.items()] if re.search("mtp|dflash|dspark", k) and _is_path(v)]
-    return any(Path(p).exists() for p in [*named, *(w.with_name("dflash2.safetensors") for w in _weights(flags))])
+    return _has_drafter(j)
 
 
 def _argv(*args):

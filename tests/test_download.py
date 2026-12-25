@@ -552,7 +552,7 @@ class RealStrata(unittest.TestCase):
     def test_drafter_of_every_kind(self):
         def d(family, model, ext, vram=15.9):
             m = {"pick": {"family": family, "model": model}, "files": [{"path": f"x.{ext}"}]}
-            got = strata.drafter(m, {"gpu": "NVIDIA GeForce RTX 5080", "vram_gib": vram}, Path("nessuna"))
+            got = strata.drafter(m, {"gpu": "NVIDIA GeForce RTX 5080", "vram_gib": vram, "ram_gib": 61.0}, Path("nessuna"))
             return got["how"], got.get("name"), got.get("bytes")
         q = "qwen4-35b-a3b"
         self.assertEqual(d(q, "Compact", "strata"), ("down", "MTP", 375226368))
@@ -562,7 +562,22 @@ class RealStrata(unittest.TestCase):
         self.assertEqual(d("nemochonk", "Ultra", "strata"), ("down", "DMTP 5", 1075544064))
         self.assertEqual(d("nemochonk", "Ultra", "strata", 7.9)[0], "none")
         self.assertEqual(d("hy4-flash", "SQ-64", "strata")[:2], ("in", "DFly 2"))
-        self.assertEqual(d("glimmer", "IQ3_S", "gguf")[0], "?")
+        self.assertEqual(d("nemochonk", "GSQ-RCO-IQ2_XS", "gguf"), ("down", "DMTP 5", 1075544064))
+        self.assertEqual(d("ling-3.2-air", "SQ-96", "strata"), ("down", "MTP", 990724096))
+        self.assertEqual(d("ling-3.2-air", "SQ-96", "strata", 11.9)[0], "none")
+        self.assertEqual(d("glimmer", "GSQ-RCO-IQ3_S", "gguf"), ("down", "DFlash 2", 1645665280))
+        self.assertEqual(d("glimmer", "GSQ-RCO-IQ3_S", "gguf", 7.9)[0], "none")
+        self.assertEqual(d("deepseek41", "GSQ-RCO-IQ1_S", "gguf"), ("down", "DSpark 3", 8506280032))
+        self.assertEqual(d("hy4-flash", "Q4_K_M_MTP_Q8_0", "gguf"), ("in", "MTP", 0))
+        self.assertEqual(d("ornith", "Q4_K_M", "gguf"), ("in", "MTP", 0))
+        self.assertEqual(d("qwen", "IQ3_S", "gguf"), ("down", "DFlash 2", 1200000000))
+        self.assertEqual(d("coder", "IQ1_M", "gguf")[:2], ("make", "MTP"))
+
+    def test_what_the_total_of_strata_leaves_out(self):
+        """Il totale del catalogo di Flash-Next e DeepSeek non comprende il drafter: lo spazio va contato a parte."""
+        m = lambda family, model: {"pick": {"family": family, "model": model}, "files": [{"path": "x.gguf"}]}
+        inside = lambda *a: strata.drafter(m(*a), {"gpu": "NVIDIA GeForce RTX 5080", "vram_gib": 15.9, "ram_gib": 61.0}, Path("nessuna"))["included"]
+        self.assertEqual([inside("qwen", "IQ3_S"), inside("deepseek41", "GSQ-RCO-IQ1_S"), inside("nemochonk", "GSQ-RCO-IQ2_XS"), inside("glimmer", "GSQ-RCO-IQ3_S")], [False, False, True, True])
 
 
 if __name__ == "__main__":

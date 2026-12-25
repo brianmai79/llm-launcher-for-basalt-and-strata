@@ -112,8 +112,9 @@ class StrataChoices(unittest.TestCase):
     def test_vision_stays_on_offer_after_choosing_it_off(self):
         self.assertEqual(self.choices(saved={"vision": "off"})["vision"], [False, True])
 
-    def test_other_families_keep_what_the_profile_says(self):
-        self.assertEqual(ids(self.choices(strata_model("nemochonk-compact"))), ["profilo"])
+    def test_a_family_the_launcher_does_not_know_keeps_what_the_profile_says(self):
+        m = {"version": "nuova-x", "profile": {"model_name": "nuova-x", "args": [], "drafting": "auto"}}
+        self.assertEqual(ids(self.choices(m)), ["profilo"])
 
     def test_contexts(self):
         c = self.choices()["contexts"]

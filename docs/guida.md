@@ -153,7 +153,7 @@ Scegli un modello che non è sul PC e premi «Scarica». La finestra che si apre
 Molti modelli hanno un drafter, che li rende più veloci. La finestra dice da dove arriva:
 
 - «già dentro il file»: non c'è altro da scaricare. I drafter di Basalt sono sempre così.
-- «scaricato insieme al modello»: è un file a parte, e il suo peso è compreso nel totale. Se Strata deve prepararlo, la finestra lo scrive.
+- «scaricato insieme al modello»: è un file a parte. La finestra ne scrive il peso, oppure dice che è già compreso nel totale. Se Strata deve prepararlo, la finestra lo scrive.
 - «Senza drafter»: il file non ne ha uno, oppure Strata non lo usa sulla tua scheda.
 - «Drafter da verificare»: prima del download non si può sapere.
 
@@ -167,7 +167,7 @@ Se nei repository del motore o del modello c'è una segnalazione aperta che dice
 
 ## Misurare un modello
 
-Premi «Prova…» nel Cruscotto o nel Banco prova, poi scegli modelli, drafter, contesti e visione. Puoi spuntare più modelli, anche di tutti e due i motori: si provano uno alla volta, ognuno con i drafter che ha. Il drafter propone parole in anticipo e il modello le conferma: cambia la velocità, non le risposte. Prima di partire vedi il numero di combinazioni e il tempo stimato, per ogni modello e in tutto.
+Premi «Prova…» nel Cruscotto o nel Banco prova, poi scegli modelli, drafter, contesti e visione. Puoi spuntare più modelli, anche di tutti e due i motori: si provano uno alla volta, ognuno con i drafter che ha. Il drafter propone parole in anticipo e il modello le conferma: cambia la velocità, non le risposte. Con Strata vedi solo i drafter che il modello ha già, perché se il file manca Strata parte senza. Per averlo, accendilo nell'app di Strata, che lo scarica. Prima di partire vedi il numero di combinazioni e il tempo stimato, per ogni modello e in tutto.
 
 Ogni combinazione fa 3 giri di velocità. La prova completa aggiunge 12 domande a risposta nota; «Solo confronto tra modelli» misura soltanto la velocità su tre testi uguali per tutti. Se annulli, le combinazioni finite restano salvate. La prova spegne il motore acceso, dopo una conferma, e alla fine lo lascia spento.
 

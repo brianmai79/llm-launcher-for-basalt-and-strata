@@ -93,7 +93,7 @@ The Map puts the Basalt and Strata models in one list, with the engine that runs
 
 ### Download models
 
-Before a download you see the free space on each drive, now and afterwards, and you can change the folder. The window also lists what will be downloaded: the model and its drafter, the small model that makes it faster. A drafter may be inside the model file or come as a separate file, in which case its size is part of the total. Interrupted downloads resume, and at the end the launcher checks each file and whether the drafter is there. Strata models are downloaded and checked by Strata's own installer.
+Before a download you see the free space on each drive, now and afterwards, and you can change the folder. The window also lists what will be downloaded: the model and its drafter, the small model that makes it faster. A drafter may be inside the model file or come as a separate file, in which case its size is counted too. Interrupted downloads resume, and at the end the launcher checks each file and whether the drafter is there. Strata models are downloaded and checked by Strata's own installer.
 
 If an open issue on GitHub or Hugging Face says that a model doesn't load, a warning appears before you download or start it.
 

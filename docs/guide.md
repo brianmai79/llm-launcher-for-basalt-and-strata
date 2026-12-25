@@ -153,7 +153,7 @@ Choose a model that is not on the PC and press "Download". The window that opens
 Many models have a drafter, which makes them faster. The window says where it comes from:
 
 - "already inside the file": there is nothing else to download. Basalt drafters are always like this.
-- "downloaded with the model": it is a separate file, and its size is part of the total. If Strata has to prepare it, the window says so.
+- "downloaded with the model": it is a separate file. The window shows its size, or says that the total already includes it. If Strata has to prepare it, the window says so.
 - "Without a drafter": the file doesn't have one, or Strata doesn't use it on your card.
 - "Drafter not confirmed": the launcher can't tell before the download.
 
@@ -167,7 +167,7 @@ If the engine or model repository has an open issue saying the model doesn't loa
 
 ## Measure a model
 
-Press "Test…" in the Dashboard or the Test bench, then choose models, drafters, contexts and vision. You can tick several models, even from both engines: they are tested one at a time, each with the drafters it has. The drafter suggests words ahead and the model confirms them, which changes the speed but not the answers. Before starting you see the number of combinations and the estimated time, for each model and in total.
+Press "Test…" in the Dashboard or the Test bench, then choose models, drafters, contexts and vision. You can tick several models, even from both engines: they are tested one at a time, each with the drafters it has. The drafter suggests words ahead and the model confirms them, which changes the speed but not the answers. With Strata you see only the drafters the model already has, because Strata starts without one when the file is missing. To get a missing drafter, turn it on in Strata's app, which downloads it. Before starting you see the number of combinations and the estimated time, for each model and in total.
 
 Each combination runs 3 speed rounds. The full test adds 12 questions with known answers; "Model comparison only" just measures speed on three texts shared by all models. If you cancel, finished combinations stay saved. The test asks before stopping a running engine, and leaves it off at the end.
 

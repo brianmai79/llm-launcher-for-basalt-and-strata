@@ -63,7 +63,7 @@ class StrataDrafter(unittest.TestCase):
                 j = {**base, **before}
                 path = Path(tmp) / "strata-x.json"
                 path.write_text(json.dumps(j), encoding="utf-8")
-                m = {"id": "x", "name": "x", "path": str(path), "profile": j}
+                m = {"id": "x", "name": "x", "path": str(path), "profile": j, "ready": {"mtp": True, "dflash2": True}}
                 strata.command(m, strata.params(m, {"drafting": value}), tmp)
                 got = json.loads((Path(tmp) / "strata-run.json").read_text(encoding="utf-8"))
                 self.assertEqual((got.get("drafting"), got.get("mtp"), got.get("qwen4_mtp_mode")), after)

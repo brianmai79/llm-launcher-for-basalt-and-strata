@@ -60,6 +60,23 @@ def chooses(i, q, card):
     return out
 
 
+def ready(i, qwen4):
+    """Quali drafter partono con questo profilo: i loro file ci sono e il motore li legge."""
+    try:
+        from strata_control import drafting
+        args = i["args"]
+        folder = drafting.data_dir_of(args)
+        if not qwen4:
+            return {"ready": {"mtp": drafting.mtp_ready(args) is True, "dflash2": drafting.drafter_ready(folder, i["name"], "cuda")}}
+        from pathlib import Path
+        from strata_control import qwen4_family as fam
+        mtp, own = i.get("mtp"), bool(i.get("strata"))
+        return {"ready": {"mtp": bool(mtp) and fam.mtp_files_missing(mtp, gguf=not own, main=own and Path(mtp).is_dir()) is None,
+                          "dflash2": drafting.qwen4_pack_ready(folder, drafting.installed_qwen4_engine_exe(i["name"], "cuda"))}}
+    except Exception:  # regole cambiate: decide il launcher dai file nominati nel profilo
+        return {}
+
+
 def qwen4(i, card, ram):
     from strata_control import qwen4_family as fam
     from strata_control import qwen4_fit as q
@@ -129,6 +146,14 @@ def hy4(i, card, ram):
     return _compute(f, known(i["name"], f.build_names()), i, card, ram)
 
 
+def flash_drafter(i, card):
+    try:
+        from strata_control import drafting
+        return {"auto_drafter": drafting.choice_of("auto", model_name=i["name"], family=i.get("catalog"), backend="cuda", vram_mib=card * 1024)}
+    except Exception:
+        return {}
+
+
 def flashnext(i, card, ram):
     from strata_control import gpu_fit as g
     if not i.get("bytes"):
@@ -138,7 +163,7 @@ def flashnext(i, card, ram):
     if not f["known"]:
         return None
     why = f"{num(f['spill_gb'])} GiB letti dall'SSD. Stima dal peso del file." if f["spill_gb"] >= 0.05 else "Diviso tra scheda e RAM. Stima dal peso del file."
-    return result("stima", min(f["vram_use_gb"], card), min(f["ram_use_gb"], ram), f["spill_gb"], size, why)
+    return result("stima", min(f["vram_use_gb"], card), min(f["ram_use_gb"], ram), f["spill_gb"], size, why) | flash_drafter(i, card)
 
 
 FAMILIES = {"qwen4": qwen4, "nemochonk": nemochonk, "inkling": inkling, "hy4": hy4, "flashnext": flashnext}
@@ -148,7 +173,8 @@ def one(i, card, ram):
     blank = {"v": "?", "vram": None, "ram": None, "ssd": None, "table": None, "missing": None, "source": "stima"}
     family = FAMILIES.get(i.get("family"))
     try:
-        return (family and family(i, card, ram)) or {**blank, "why": "Strata non ha un calcolo di memoria per questo file."}
+        got = (family and family(i, card, ram)) or {**blank, "why": "Strata non ha un calcolo di memoria per questo file."}
+        return got | (ready(i, i["family"] == "qwen4") if i.get("args") and i.get("family") in ("qwen4", "flashnext") else {})
     except Exception as e:  # una firma cambiata con un aggiornamento non deve nascondere gli altri modelli
         return {**blank, "why": f"Il calcolo di Strata non ha risposto: {type(e).__name__}: {e}"}
 
@@ -169,7 +195,7 @@ def drafter(i):
             return published("MTP", fam.MTP_FILE, fam.HF_REPO, fam.REMOTE_NAMES.get(fam.MTP_FILE, fam.MTP_FILE), fam.FILES[fam.MTP_FILE], family)
         fetch = q.gguf_mtp_fetch_bytes(build)
         return {"how": "make", "name": "MTP", "bytes": fetch} if fetch else {"how": "in", "name": "MTP", "bytes": 0}
-    if family == "nemochonk" and i.get("strata"):
+    if family == "nemochonk":
         from strata_control import nemochonk_family as n
         if not n.default_dmtp5("cuda", {"vendor": "nvidia", "name": i.get("gpu")}, vram_gib=i.get("vram")):
             return {"how": "none"}
@@ -177,7 +203,34 @@ def drafter(i):
     if family == "inkling-2-mini":
         from strata_control import inkling_family as k
         return published("DFlash 2", k.DFLASH2_FILE, k.DFLASH2_REPO, k.DFLASH2_Q_FILE, k.DFLASH2_Q_PIN, family)
-    return {"how": "in", "name": "DFly 2", "bytes": 0} if family == "hy4-flash" else {"how": "?"}
+    if family == "ling-3.2-air":
+        from strata_control import ling32_family as l
+        from strata_control import ling32_fit
+        if not ling32_fit.mtp_wanted(None, default_on=l.DEFAULT_MTP, vram_gib=i.get("vram")):
+            return {"how": "none"}
+        return {"how": "down", "name": "MTP", "file": l.MTP_FILE, "bytes": l.MTP_PINS[l.MTP_FILE][0], "family": family}
+    if family == "glimmer":
+        from strata_control import glimmer_family as g
+        from strata_control import glimmer_fit
+        if not glimmer_fit.plan(i["vram"], i["ram"], build=build).use_dflash:
+            return {"how": "none"}
+        return {"how": "down", "name": "DFlash 2", "file": g.DFLASH_FILE, "bytes": g.FILE_BYTES[g.DFLASH_FILE], "family": family}
+    if family == "deepseek41":
+        from strata_control import dsv41_family as v
+        from strata_control import dsv41_fit
+        if not dsv41_fit.plan(i["vram"], i["ram"], build=build).use_dspark:
+            return {"how": "none"}
+        return {"how": "down", "name": "DSpark 3", "file": v.DSPARK_FILE, "bytes": v.DSPARK_BYTES, "family": family, "included": False}
+    if family == "hy4-flash":
+        return {"how": "in", "name": "DFly 2" if i.get("strata") else "MTP", "bytes": 0}
+    if family in ("qwen36", "ornith"):
+        return {"how": "in", "name": "MTP", "bytes": 0}
+    if family in ("qwen", "unsloth", "coder", "gyro", "swift", "nvfp4"):  # Flash-Next: DFlash 2, o lo strato MTP preso a pezzi
+        from strata_control import discovery, drafting
+        if drafting.choice_of("auto", model_name=f"{family}-{build}", family=family, backend="cuda", vram_mib=i["vram"] * 1024) == "dflash2":
+            return {"how": "down", "name": "DFlash 2", "bytes": round(drafting.DOWNLOAD_GB * 1e9), "included": False}
+        return {"how": "make", "name": "MTP", "bytes": round(discovery.MTP_FETCH_GB * 1e9), "included": False}
+    return {"how": "?"}
 
 
 if __name__ == "__main__":
