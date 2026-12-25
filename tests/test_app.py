@@ -556,7 +556,7 @@ class AppTest(unittest.TestCase):
             self.assertEqual(said(), [], (name, on))
         new.append("C")
         app.start_scan({}), self.finish(app)
-        self.assertEqual(said(), ["Hugging Face due, C/v: nuovo"])
+        self.assertEqual(said(), ["Hugging Face: due, C/v: nuovo"])
 
     def test_two_ticks_close_together_are_both_kept(self):
         app, _ = self.followed()

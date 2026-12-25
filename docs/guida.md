@@ -116,7 +116,11 @@ Apri «Repository che segui», in alto nel Cruscotto, con «Mostra». Scegli un 
 
 Per aggiungerne uno scrivi il nome in «Segui un profilo o un repository», per esempio `ukisai` o `ukisai/Swift-Qwen4-35B-A3B-GGUF`, oppure incolla il link alla sua pagina. «Smetti di seguire» toglie dagli elenchi i modelli di quel profilo, tranne quelli che hai sul PC. Sono scelte che restano nel launcher: nel tuo account Hugging Face non cambia niente.
 
-In fondo ci sono i repository che Basalt e Strata non sanno caricare, con il formato di ognuno. Gli autori dei cataloghi dei due motori si leggono sempre e non si possono togliere.
+Per Strata gli elenchi contengono solo i modelli che supporta ufficialmente. Nelle sue release Strata registra i file esatti che accetta, e il launcher li confronta con quelli dei repository che segui. Le release nuove si leggono a ogni ricerca di novità. La pagina del modello dice da quale release è supportato. Se la tua Strata è più vecchia, il launcher chiede prima di aggiornarla.
+
+Sotto i repository di un profilo, «Cosa è cambiato nelle release di Strata» elenca le versioni aggiunte e tolte da ogni release. Più in basso ci sono le versioni che Strata non supporta, che non si possono scaricare. Se ne hai già una sul PC, resta negli elenchi e si avvia ancora, con una nota che dice che non è ufficiale.
+
+In fondo ci sono i repository che il launcher non sa installare, con il motivo di ognuno. Gli autori dei cataloghi dei due motori si leggono sempre e non si possono togliere.
 
 ## Cambiare i parametri
 
@@ -149,7 +153,7 @@ Il download parte solo se dopo restano almeno 5 GiB liberi. Se lo interrompi, ri
 
 Se nei repository del motore o del modello c'è una segnalazione aperta che dice che non si carica, compare un avviso prima di scaricare o avviare.
 
-«Elimina dal PC» cancella i file per sempre. Prima elenca i file e lo spazio che si libera, e chiede conferma.
+«Elimina dal PC» cancella i file per sempre. Prima elenca i file e lo spazio che si libera, e chiede conferma. Se un motore o un altro programma sta usando i file, il launcher lo dice e non elimina niente.
 
 ## Misurare un modello
 

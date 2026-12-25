@@ -83,6 +83,19 @@ _k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWO
 _k32.CloseHandle.argtypes = [wintypes.HANDLE]
 
 
+_k32.CreateFileW.restype = wintypes.HANDLE
+_k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+
+
+def in_use(path):
+    """Un altro programma tiene aperto questo file? Windows lo apre senza condivisione solo se non lo usa nessuno."""
+    h = _k32.CreateFileW(str(path), 0x80000000, 0, None, 3, 0, None)  # GENERIC_READ, OPEN_EXISTING
+    if h == wintypes.HANDLE(-1).value:
+        return ctypes.get_last_error() == 32  # ERROR_SHARING_VIOLATION
+    _k32.CloseHandle(h)
+    return False
+
+
 def born(pid):
     """Istante di nascita del processo: Windows riusa i numeri, l'istante no. None se non e' piu' in vita."""
     h = _k32.OpenProcess(0x1000, False, int(pid))

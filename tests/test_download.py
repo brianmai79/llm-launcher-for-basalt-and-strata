@@ -261,6 +261,28 @@ class FromTheApp(Base):
         app.delete({"engine": "basalt", "id": "a", "confirm": got["key"]})
         self.assertFalse(f.exists())
 
+    def test_an_engine_not_started_here_blocks_only_the_files_it_has_open(self):
+        f = self.dir / "modello.basalt"
+        f.write_bytes(BODY)
+        app = self.app(path=str(f))
+        app._on = lambda n: {"mine": False, "slug": None, "context": None, "id": None}  # l'app di Strata tiene la porta anche senza un modello
+        ask = {"engine": "basalt", "id": "a"}
+        with self.assertRaisesRegex(ValueError, "acceso"):  # un motore vero, di un altro programma: il file puo' essere in memoria anche se non e' aperto
+            app.delete(ask)
+        self.engine.idle = lambda: True
+        with f.open("rb"), self.assertRaisesRegex(ValueError, "modello.basalt è in uso"):
+            app.delete(ask)
+        app.delete({**ask, "confirm": app.delete(ask)["key"]})
+        self.assertFalse(f.exists())
+
+    def test_the_model_started_here_is_never_deleted(self):
+        f = self.dir / "modello.basalt"
+        f.write_bytes(BODY)
+        app = self.app(path=str(f))
+        app._on = lambda n: {"mine": True, "slug": "x", "context": 1, "id": "a"}
+        with self.assertRaisesRegex(ValueError, "acceso"):
+            app.delete({"engine": "basalt", "id": "a"})
+
     def test_question_names_the_big_files_and_every_folder(self):
         big, more = self.dir / "uno/pesi.gguf", [self.dir / f"due/{i}.txt" for i in range(9)]
         for f, body in ((big, BODY), *((f, b"x") for f in more)):

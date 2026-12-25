@@ -23,6 +23,21 @@ def row(repo, version, gib, ext="gguf", n=1):
             "created": "", "updated": "2026-12-22T11:52:27.000Z", "is_new": True}
 
 
+class IdleTest(unittest.TestCase):
+    def test_the_app_without_a_model_is_told_apart_from_a_running_engine(self):
+        app = {"ok": True, "backend": {"kind": "unavailable"}, "engine": {"running": False}}
+        for got, idle in ((app, True), ({**app, "engine": {"running": True}}, False), ({**app, "backend": {"kind": "strata"}}, False), ({"loaded": True}, False), ({"engine": None, "backend": 1}, False), (None, False)):
+            with mock.patch.object(strata.runner, "get", lambda *a: got):
+                self.assertEqual(strata.idle(), idle, got)
+
+
+class NewestTest(unittest.TestCase):
+    def test_a_revision_strata_does_not_know_yet_leaves_the_previous_one(self):
+        rows = [row("strata-engine/Q-Strata", "Q-Compact-v2", 1, "strata"), {**row("strata-engine/Q-Strata", "Q-Compact-v3", 1, "strata"), "unknown": True}]
+        got = strata.list_models(HW, rows, Path(tempfile.gettempdir()) / "niente-profili", fits=lambda hw, items: {i["id"]: {"v": "?", "source": "stima"} for i in items})
+        self.assertIn("Q-Compact-v2", [m["version"] for m in got])
+
+
 class DefaultsTest(unittest.TestCase):
     def rows(self, name, saved=None):
         return {r["key"]: r for r in strata.params({"id": name, "profile": profile(name), "kv_options": ["int8", "q4_0"]}, saved or {})}

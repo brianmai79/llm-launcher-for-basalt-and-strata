@@ -24,14 +24,15 @@ function shelves() { // ogni modello sta in un posto solo: sul PC, scelto, o nel
 }
 function profiles() {
   const { follow, mute } = S.settings, found = new Map(), gone = new Set(mute.map(low)), asked = new Set(follow.map(low));
-  const add = name => { const k = low(name); if (!found.has(k)) found.set(k, { name, runs: [], hidden: [] }); return found.get(k); };
+  const add = name => { const k = low(name); if (!found.has(k)) found.set(k, { name, runs: [], hidden: [], left: [] }); return found.get(k); };
   const seen = m => m.repo && (!gone.has(low(m.author)) || asked.has(low(m.repo)));
   // prima i nomi come li scrive Hugging Face, poi quelli scritti a mano
   for (const l of byRepo(everyModel().filter(seen))) add(l[0].author).runs.push(l);
   for (const h of (S.hidden || []).filter(seen)) add(h.author).hidden.push(h);
+  for (const [repo, versions] of Object.entries(S.support?.left || {})) add(repo.split('/')[0]).left.push({ repo, versions });
   for (const n of [...S.authors.filter(a => !gone.has(low(a))), ...follow]) add(n.split('/')[0]);
   const read = new Set(S.authors.map(low));
-  return [...found].map(([k, p]) => ({ ...p, total: p.runs.length + p.hidden.length, fixed: !!CATALOG[k],
+  return [...found].map(([k, p]) => ({ ...p, total: new Set([...p.runs.map(l => l[0].repo), ...p.hidden.map(h => h.repo), ...p.left.map(l => l.repo)]).size, fixed: !!CATALOG[k],
     from: CATALOG[k] || (asked.has(k) ? 'aggiunto qui' : read.has(k) ? 'da Hugging Face' : 'solo alcuni repository') })).sort((a, b) => a.fixed - b.fixed);
 }
 
@@ -79,12 +80,27 @@ function repoRow(list) {
       <div class="sum">${icon(best.fit.v)}<span>${fitLine(list)}</span></div><div class="cnt">${n ? `${star}<span>${n === 1 ? '1 scelta' : `${n} scelte`}</span>` : `<span class="muted">${list.length === 1 ? '1 versione' : `${list.length} versioni`}</span>`}</div>
       ${on ? `<div class="vers">${(full ? rows : rows.slice(0, SHOWN)).map(versionBox).join('')}${more > 0 ? `<button class="link" data-fold="${esc(`+${repo}`)}" data-k="more:${esc(repo)}">${full ? 'Mostra meno versioni' : more === 1 ? "Un'altra versione" : `Altre ${more} versioni`}</button>` : ''}</div>` : ''}</div>`;
 }
+const NOT_HERE = 'Strata lo supporta, ma il launcher non sa ancora installarlo: usa la sua app';
+function notOfficial(p) { // versioni che i due motori forse aprono, ma che Strata non ha tra i suoi modelli
+  const n = p.left.reduce((s, l) => s + l.versions.length, 0);
+  if (!n) return '';
+  return `<div class="cannot"><p><b>${n === 1 ? '1 versione non è supportata ufficialmente da Strata' : `${n} versioni non sono supportate ufficialmente da Strata`}</b> <span class="muted">Strata ${esc(S.support.tag)} non le ha tra i suoi modelli: qui si vedono, ma non si possono scaricare.</span></p>
+    <div class="nots">${[...p.left].sort((a, b) => b.versions.length - a.versions.length).map(l => { const k = `left ${l.repo}`, on = unfolded.has(k), name = familyName(l.repo), mine = l.versions.filter(v => S.settings.chosen.includes(`${l.repo}/${v}`)).length;
+    return `<div>${fold(k, on, `Versioni di ${name} non supportate`)}<div><b>${esc(name)}</b><span class="small muted">${l.versions.length === 1 ? '1 versione' : `${l.versions.length} versioni`}${mine ? ` · ${mine === 1 ? "1 l'avevi scelta" : `${mine} le avevi scelte`}` : ''}</span>${on ? `<p class="small">${hub(l.repo, `${esc(l.repo.split('/')[1])} ↗`)}</p><ul class="small" translate="no">${l.versions.map(v => `<li>${esc(shortName({ repo: l.repo, version: v }))}</li>`).join('')}</ul>` : ''}</div></div>`; }).join('')}</div></div>`;
+}
+function supportNews(p) { // le release di Strata che hanno cambiato qualcosa in questo profilo
+  const own = ids => ids.filter(i => low(i.split('/')[0]) === low(p.name)), rows = (S.support?.news || []).map(r => ({ ...r, add: own(r.add), drop: own(r.drop) })).filter(r => r.add.length || r.drop.length);
+  if (!rows.length) return '';
+  const k = `news ${p.name}`, on = unfolded.has(k), names = ids => [...Map.groupBy(ids, i => i.split('/').slice(0, 2).join('/'))].map(([repo, l]) => `${esc(familyName(repo))}: <span translate="no">${l.map(i => esc(shortName({ repo, version: i.split('/').slice(2).join('/') }))).join(', ')}</span>`).join('; ');
+  return `<div class="cannot"><div class="nots one"><div>${fold(k, on, 'Cosa è cambiato nelle release di Strata')}<div><b>Cosa è cambiato nelle release di Strata</b><span class="small muted">Ultima release letta: ${esc(S.support.tag)} del ${shortDay(S.support.date)}</span>
+    ${on ? `<ul class="small">${rows.map(r => `<li>${esc(r.tag)} <span class="muted">${shortDay(r.date)}</span>${r.add.length ? `<br>Aggiunti: ${names(r.add)}` : ''}${r.drop.length ? `<br>Tolti: ${names(r.drop)}` : ''}</li>`).join('')}</ul>` : ''}</div></div></div></div>`;
+}
 function cannotRun(p) {
   if (!p.hidden.length) return '';
   const by = [...Map.groupBy(p.hidden, h => familyName(h.repo, h.base)).entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
-  return `<div class="cannot"><p><b>${p.hidden.length === 1 ? '1 repository non gira su Basalt o Strata' : `${p.hidden.length} repository non girano su Basalt o Strata`}</b> <span class="muted">Hanno un altro formato, o un modello che nessuno dei due motori carica in quel formato.</span></p>
+  return `<div class="cannot"><p><b>${p.hidden.length === 1 ? '1 repository non si può usare da qui' : `${p.hidden.length} repository non si possono usare da qui`}</b> <span class="muted">Hanno un altro formato, o un modello che nessuno dei due motori carica in quel formato.</span></p>
     <div class="nots">${by.map(([name, l]) => { const k = `no ${p.name} ${name}`, on = unfolded.has(k);
-    return `<div>${fold(k, on, `Repository di ${name}`)}<div><b>${esc(name)}</b><span class="small muted">${l.length === 1 ? `1 repository: ${esc(l[0].kind)}` : `${l.length} repository: ${[...new Set(l.map(h => esc(h.kind)))].join(', ')}`}</span>${on ? `<ul class="small">${l.map(h => `<li>${hub(h.repo, `${esc(h.repo.split('/')[1])} ↗`)} <span class="muted">${esc(h.kind)}</span></li>`).join('')}</ul>` : ''}</div></div>`; }).join('')}</div></div>`;
+    return `<div>${fold(k, on, `Repository di ${name}`)}<div><b>${esc(name)}</b><span class="small muted">${l.some(h => h.strata) ? NOT_HERE : l.length === 1 ? `1 repository: ${esc(l[0].kind)}` : `${l.length} repository: ${[...new Set(l.map(h => esc(h.kind)))].join(', ')}`}</span>${on ? `<ul class="small">${l.map(h => `<li>${hub(h.repo, `${esc(h.repo.split('/')[1])} ↗`)} <span class="muted">${h.strata ? NOT_HERE : esc(h.kind)}</span></li>`).join('')}</ul>` : ''}</div></div>`; }).join('')}</div></div>`;
 }
 function followPanel() {
   const box = $('follow');
@@ -101,7 +117,7 @@ function followPanel() {
       ${S.settings.mute.length ? `<div class="gone"><span class="small muted">Non segui più:</span>${S.settings.mute.map(n => `<button class="link" data-follow="on" data-name="${esc(n)}" data-k="back:${esc(n)}">Segui di nuovo ${esc(n)}</button>`).join('')}</div>` : ''}</div>
     <div class="fcol">${!p ? '<p class="muted">Ancora nessun elenco da Hugging Face. Premi «Cerca novità».</p>' : `<div class="line"><h3 translate="no">${esc(p.name)}</h3>${hub(p.name, 'Apri il profilo ↗')}${p.fixed ? '<span class="small muted">Il launcher lo legge sempre.</span>' : `<button class="link" data-follow="off" data-name="${esc(p.name)}" data-k="off:${esc(p.name)}">Smetti di seguire</button>`}</div>
       ${p.runs.sort((a, b) => some(b) - some(a) || rank(b) - rank(a) || familyName(a[0].repo).localeCompare(familyName(b[0].repo))).map(repoRow).join('')}
-      ${p.total ? '' : `<p class="muted">${busy ? 'Leggo i repository…' : live?.waiting ? 'I repository si leggono appena finisce il lavoro in corso.' : 'Nessun repository trovato. Controlla il nome, poi premi «Cerca novità».'}</p>`}${cannotRun(p)}`}</div></div>`);
+      ${p.total ? '' : `<p class="muted">${busy ? 'Leggo i repository…' : live?.waiting ? 'I repository si leggono appena finisce il lavoro in corso.' : 'Nessun repository trovato. Controlla il nome, poi premi «Cerca novità».'}</p>`}${supportNews(p)}${notOfficial(p)}${cannotRun(p)}`}</div></div>`);
   if (typed && $('follow-name')) $('follow-name').value = typed;
 }
 async function followSave(path, body) {

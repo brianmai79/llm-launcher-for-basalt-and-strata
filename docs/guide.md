@@ -116,7 +116,11 @@ Open "Repositories you follow" at the top of the Dashboard with "Show". Pick a p
 
 To add one, type its name in "Follow a profile or a repository", for example `ukisai` or `ukisai/Swift-Qwen4-35B-A3B-GGUF`, or paste the link to its page. "Stop following" takes a profile's models off the lists, except the ones you have on the PC. The launcher keeps these choices to itself: nothing changes in your Hugging Face account.
 
-At the bottom are the repositories that Basalt and Strata can't load, with the format of each one. The authors of the two engines' catalogues are always read and can't be removed.
+For Strata, the lists contain only the models it officially supports. Strata's releases record the exact files it accepts, and the launcher compares them with the files in the repositories you follow. It reads new releases at every check for updates. The model page says since which release a model has been supported. If your version of Strata is older than that, the launcher asks you to update it first.
+
+Under a profile's repositories, "What changed in Strata releases" lists the versions added and removed by each release. The versions Strata doesn't support are listed below it and can't be downloaded. If one is already on your PC, it stays in the lists and still starts, with a note saying that it isn't official.
+
+At the bottom are the repositories the launcher can't install, with the reason for each one. The authors of the two engines' catalogues are always read and can't be removed.
 
 ## Change the parameters
 
@@ -149,7 +153,7 @@ The download only starts if it leaves at least 5 GiB free. If you interrupt it, 
 
 If the engine or model repository has an open issue saying the model doesn't load, you see a warning before downloading or starting it.
 
-"Delete from the PC" removes the files permanently. It lists the files and the space you get back, then asks you to confirm.
+"Delete from the PC" removes the files permanently. It lists the files and the space you get back, then asks you to confirm. If an engine or another program is using the files, the launcher says so and deletes nothing.
 
 ## Measure a model
 

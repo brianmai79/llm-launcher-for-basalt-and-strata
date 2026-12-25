@@ -1,4 +1,5 @@
 """Strata: modelli installati e scaricabili, memoria calcolata dalle sue funzioni, parametri del profilo. I profili si leggono soltanto."""
+import functools
 import hashlib
 import http.client
 import json
@@ -16,6 +17,7 @@ import files as hub
 import gguf
 import history
 import runner
+import support
 from hw import GIB, NO_WINDOW
 
 HERE = Path(__file__).resolve().parent
@@ -235,7 +237,7 @@ def list_models(hw, remote, install_dir=None, fits=None):
     calc = fits or globals()["fits"]
     remote = [r for r in remote if r["engine"] == "strata"]
     # Strata installa sempre la revisione piu' recente dei suoi modelli: le altre non si possono scegliere
-    base = {id(r): re.sub(r"v\d+(?=-|$)", "", r["version"]).strip("-") for r in remote if r["author"] == OFFICIAL}
+    base = {id(r): re.sub(r"v\d+(?=-|$)", "", r["version"]).strip("-") for r in remote if r["author"] == OFFICIAL and not r.get("unknown")}
     newest = {}
     for r in remote:
         if id(r) in base and len(r["version"]) >= len(newest.get(base[id(r)], "")):
@@ -540,6 +542,31 @@ def _control():
         return v, (home / v / "tools/iq_pack.py").read_text(encoding="utf-8")
     except (OSError, ValueError, KeyError):
         return "", ""
+
+
+def idle():
+    """L'app di Strata tiene la porta anche senza un modello: solo lei risponde qui, e dice se ne ha uno."""
+    got = runner.get(PORT, "/api/health") or {}
+    engine, backend = got.get("engine"), got.get("backend")
+    return isinstance(engine, dict) and engine.get("running") is False and isinstance(backend, dict) and backend.get("kind") == "unavailable"
+
+
+def tables():
+    """I file che la Strata installata conosce, letti come testo dal Control in uso. Vuoto se non si trovano."""
+    folder = LOCAL / "Strata/components/control" / (_control()[0] or "-")
+    try:
+        return _tables(folder if folder.is_dir() else CONTROL)
+    except OSError:  # Strata non c'e', o si sta aggiornando
+        return set()
+
+
+@functools.lru_cache(1)  # ogni versione sta in una cartella sua: non cambia sotto
+def _tables(folder):
+    out = set()
+    for p in [folder / "setup.py", *folder.glob("strata_control/*.py"), *folder.glob("data/*.json")]:
+        if support.is_table(p.relative_to(folder).as_posix()):
+            out |= support.tokens(p.read_text(encoding="utf-8", errors="ignore"))
+    return out
 
 
 def verdict(facts, version, refuses=True):

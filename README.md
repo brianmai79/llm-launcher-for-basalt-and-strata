@@ -73,7 +73,7 @@ The same page has the engine parameters. Defaults are purple, changed values are
 
 ### Follow repositories on Hugging Face
 
-"Repositories you follow", at the top of the Dashboard, lists the repositories of each profile with the original model, the engine that runs it and a link to its page. Tick the versions you are interested in and they appear in the model list and in the Map. Repositories that neither engine can load are listed separately with their format.
+"Repositories you follow", at the top of the Dashboard, lists the repositories of each profile with the original model, the engine that runs it and a link to its page. Tick the versions you are interested in and they appear in the model list and in the Map. For Strata, only the models it officially supports can be picked: the launcher reads them from Strata's releases and shows what each release added or removed. Everything else is listed separately with the reason.
 
 ![Repositories you follow, with the profiles on the left and the repositories of one profile on the right, two versions ticked](docs/img/en/follow.png)
 

@@ -33,6 +33,7 @@ import jobs
 import release
 import runner
 import strata
+import support
 import vault
 
 HERE = Path(__file__).resolve().parent
@@ -278,6 +279,7 @@ class App:
         self.sync = sync or codex_sync.sync
         self.fresh, self.ask, self.read_load = hf.fresh, strata.ask, hw.under_load
         self.read_bugs = bugs.scan
+        self.read_support, self.support = support.update, None
         # Codex legge config.toml quando parte: codex.exe e' il suo motore, sia nell'app (lo accende ChatGPT.exe) sia nel terminale o in un editor
         self.codex_open, self.codex_errors = lambda: runner.opened("codex.exe", "ChatGPT.exe"), {}
         self.harness = harness
@@ -351,15 +353,19 @@ class App:
     def _refresh(self):
         cached, now = hf.load(self.data / "hf.json"), self.read_hw()
         versions = {n: e.version() for n, e in self.engines.items()}
+        releases = support.load(self.data / "strata-support.json")
+        since, news = support.history(releases, [r for r in cached["rows"] if r["engine"] == "strata"])
+        remote = [r if r["engine"] != "strata" or f"{r['repo']}/{r['version']}" in since else {**r, "unknown": True} for r in cached["rows"]]
         found = {}
         for name, engine in self.engines.items():
             try:
-                found[name] = {"models": engine.list_models(now, cached["rows"], **({"remote_known": engine.catalog(self.data)} if hasattr(engine, "catalog") else {})), "error": None}
+                found[name] = {"models": engine.list_models(now, remote if hasattr(engine, "tables") else cached["rows"], **({"remote_known": engine.catalog(self.data)} if hasattr(engine, "catalog") else {})), "error": None}
             except Exception as e:  # un motore illeggibile non deve nascondere l'altro
                 found[name] = {"models": [], "error": str(e) or type(e).__name__}
+        rows, backed = self._official(found, cached, releases, since, news)
         for n, f in found.items():  # di un profilo non piu' seguito resta quello che e' sul PC
             f["models"] = [m for m in f["models"] if m["path"] or not self._muted(m.get("repo")) or self._rest(n, m)]
-        events = changes.record(self.data / "changes.json", self._snapshot(found, versions, now, [r for r in cached["rows"] if not self._muted(r.get("repo"))], {a for a in cached["authors"] if not self._muted(a)}), datetime.now(timezone.utc).isoformat())
+        events = changes.record(self.data / "changes.json", self._snapshot(found, versions, now, [r for r in rows if not self._muted(r.get("repo"))], {a for a in cached["authors"] if not self._muted(a)}), datetime.now(timezone.utc).isoformat())
         reports = bugs.load(self.data / "bugs.json")
         mine = {n: {"versions": [versions[n], *getattr(e, "engine_versions", list)()], "gpu": now.get("gpu")} for n, e in self.engines.items()}
         with self.lock:
@@ -368,8 +374,38 @@ class App:
             self.authors = [a for a in cached["authors"] if a not in hf.OFFICIAL and not self._muted(a)]
             self.authors = [*(a for a in hf.OFFICIAL if a in cached["authors"]), *self.authors] or cached["authors"]
             self.hidden = [h for h in cached["hidden"] if not self._muted(h["repo"])] if "hidden" in cached else None
+            self.support = backed
             self.bases = {r["repo"]: r["base"] for r in cached["rows"] if r.get("base")}
             self.events, self.revision, self.read_at = events, self.revision + 1, datetime.now(timezone.utc).isoformat()
+
+    def _official(self, found, cached, releases, since, news):
+        """Dei modelli per Strata restano quelli che Strata supporta e quelli gia' sul PC. Restituisce le righe rimaste e cio' che la pagina dice degli altri."""
+        rows, e = cached["rows"], next((x for x in self.engines.items() if hasattr(x[1], "tables")), None)
+        if not e:
+            return rows, None
+        n, engine = e
+        theirs = [r for r in rows if r["engine"] == n]
+        have, installed = support.now(releases), engine.tables()
+        keep, named = [], {(r["repo"], *(f["path"] for f in r["files"])): since.get(f"{r['repo']}/{r['version']}") for r in theirs}  # quelli installati hanno un nome dato da Strata: contano i file
+        for m in found[n]["models"]:
+            tag, custom = named.get((m["repo"], *(f["path"] for f in m["files"]))), (m.get("profile") or {}).get("custom_source")
+            m["since"] = tag
+            m["unofficial"] = not tag and (not m["path"] or bool(custom) and (bool(m["files"]) or Path(str(custom)).name not in have))
+            if not m["path"] and tag and installed and not support.has(installed, m["repo"], m["files"]):
+                m["needs_update"] = True
+            if m["path"] or tag or self._rest(n, m):
+                keep.append(m)
+        found[n]["models"] = keep
+        left = {}
+        for r in theirs:
+            if f"{r['repo']}/{r['version']}" not in since and not self._muted(r["repo"]):
+                left.setdefault(r["repo"], []).append(r["version"])
+        for h in cached.get("hidden", []):  # lo supporta Strata, ma non e' tra le famiglie che il launcher sa installare
+            h["strata"] = h["repo"] in have and h["kind"] != "safetensors"
+        seen = lambda ids: [i for i in ids if not self._muted("/".join(i.split("/")[:2]))]
+        news = [{**x, "add": a, "drop": d} for x in news for a, d in [(seen(x["add"]), seen(x["drop"]))] if a or d]
+        last = releases[-1] if releases else {"tag": None, "date": None}
+        return [r for r in rows if r["engine"] != n or f"{r['repo']}/{r['version']}" in since], {"tag": last["tag"], "date": last["date"], "left": left, "news": news}
 
     def reread(self, _):
         """Il tasto Aggiorna: rilegge questo PC, senza rete."""
@@ -385,7 +421,7 @@ class App:
             if r.get("files"):  # un'area per profilo, o per repository se il profilo non si segue: aggiungere o lasciare non e' un cambiamento dei modelli
                 author, name = r["repo"].split("/")
                 area, key = (author, f"{name}/{r['version']}") if author in whole else (r["repo"], r["version"])
-                nets.setdefault(f"Hugging Face {area}", {})[key] = "".join(f["sha256"] or "" for f in r["files"])
+                nets.setdefault(f"Hugging Face: {area}", {})[key] = "".join(f["sha256"] or "" for f in r["files"])
         out = {"PC": {"scheda video": now.get("gpu"), "driver": now.get("driver"), "RAM": now.get("ram_gib") and f"{basalt.num(now['ram_gib'])} GiB"}, **nets}
         for n, e in self.engines.items():
             areas = e.snapshot(found[n]["models"], self.data) if hasattr(e, "snapshot") else {"": {"versione": versions[n]}}
@@ -567,8 +603,8 @@ class App:
     def state(self, _):
         with self.lock:
             engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self._home(n), "update": self._update_for(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
-                           "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files"))} for m in f["models"]]} for n, f in self.found.items()}
-            return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "hidden": self.hidden, "bases": self.bases, "errors": self.errors, "engines": engines,
+                           "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files")) and not m.get("unofficial")} for m in f["models"]]} for n, f in self.found.items()}
+            return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "hidden": self.hidden, "support": self.support, "bases": self.bases, "errors": self.errors, "engines": engines,
                     "release": self._release(), "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
 
     def live(self, _):
@@ -1159,6 +1195,8 @@ class App:
         n, m = a.get("engine"), self._model(a)
         if not m.get("files"):
             raise ValueError("non c'è nessun file da scaricare")
+        if m.get("unofficial"):
+            raise ValueError("Strata non lo supporta ufficialmente")
         self._must_fit(m)
         base = files.folder(a["folder"], self.read_hw()["disks"]) if a.get("folder") and not m["path"] else None
         if m["path"]:
@@ -1198,7 +1236,8 @@ class App:
     def delete(self, a):
         n, m = a.get("engine"), self._model(a)
         if m["path"]:
-            self._busy_with(n, m)
+            if not (hasattr(self.engines[n], "idle") and self.engines[n].idle()):
+                self._busy_with(n, m)
             gone, note = self.engines[n].removable(m)
         else:
             gone, note = [], ""
@@ -1207,6 +1246,8 @@ class App:
             raise ValueError(f"non c'è niente da eliminare. {note}".strip())
         if self.job.state()["running"]:
             raise ValueError("c'è un altro lavoro in corso")
+        if used := next((p for p in gone if runner.in_use(p)), None):
+            raise ValueError(f"{used.name} è in uso da un altro programma")
         size = sum(p.stat().st_size for p in gone)
         key = "|".join(f"{p}:{p.stat().st_size}" for p in gone)
         if a.get("confirm") != key:
@@ -1307,6 +1348,14 @@ class App:
             # i repository dei file sul PC si leggono anche se il profilo non e' piu' seguito: servono per il link e per le nuove versioni
             mine = {m["repo"] for f in self.found.values() for m in f["models"] if m["path"] and self._muted(m.get("repo"))}
             errors = self.scan(self.settings["hf_user"], self.data / "hf.json", [*self.settings["follow"], *sorted(mine)])["errors"]
+            if any(hasattr(e, "tables") for e in self.engines.values()):
+                job.update(None, "Leggo quali modelli supporta Strata")
+                try:
+                    self.read_support(self.data / "strata-support.json")
+                except (OSError, ValueError) as e:
+                    errors.append(f"modelli supportati da Strata: {e}")
+                except Exception:
+                    errors.append("modelli supportati da Strata: risposta incompleta o inattesa")
             job.update(None, "Controllo cataloghi e versioni dei motori")
             for name, engine in self.engines.items():
                 for what, ask in (("catalogo", lambda: getattr(engine, "fetch_catalog", lambda folder: None)(self.data)), ("aggiornamenti", lambda: self._ask_update(name, engine))):

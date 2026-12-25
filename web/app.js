@@ -103,7 +103,7 @@ function whyLine(m) {
   const f = m.fit;
   return `<div class="why">${icon(f.v)}<p><b>${VERDICT[f.v][0]}.</b> ${esc(f.why)} <span class="muted">${f.v === '?' ? '' : source[f.source]}
     ${f.table ? `Altri ${num(f.table)} GiB sono una tabella che il motore tiene sull'SSD e che non rallenta.` : ''}
-    ${m.needs_update ? 'La Basalt installata non lo conosce ancora: serve aggiornarla.' : ''} ${esc(m.note)}</span></p></div>${reportBox(m)}`;
+    ${m.needs_update ? `La versione di ${ENGINES[m.engine]} installata non lo conosce ancora: serve aggiornarla.` : ''} ${m.since ? `Strata lo supporta dalla ${esc(m.since)}.` : m.unofficial ? 'Strata non lo supporta ufficialmente: un aggiornamento può smettere di caricarlo.' : ''} ${esc(m.note)}</span></p></div>${reportBox(m)}`;
 }
 
 // ---------- segnalazioni aperte ----------

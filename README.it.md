@@ -73,7 +73,7 @@ Nella stessa pagina ci sono i parametri del motore: in viola i default, in bianc
 
 ### Seguire i repository su Hugging Face
 
-«Repository che segui», in alto nel Cruscotto, elenca i repository di ogni profilo con il modello di partenza, il motore che lo fa girare e il link alla sua pagina. Spunta le versioni che ti interessano: compaiono nell'elenco dei modelli e nella Mappa. I repository che nessuno dei due motori sa caricare stanno a parte, con il loro formato.
+«Repository che segui», in alto nel Cruscotto, elenca i repository di ogni profilo con il modello di partenza, il motore che lo fa girare e il link alla sua pagina. Spunta le versioni che ti interessano: compaiono nell'elenco dei modelli e nella Mappa. Per Strata si possono scegliere solo i modelli che supporta ufficialmente: il launcher li legge dalle sue release e mostra che cosa ha aggiunto o tolto ognuna. Tutto il resto sta a parte, con il motivo.
 
 ![Repository che segui, con i profili a sinistra e i repository di un profilo a destra, due versioni spuntate](docs/img/it/follow.png)
 
