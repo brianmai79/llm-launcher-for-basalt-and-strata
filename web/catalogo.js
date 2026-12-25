@@ -19,7 +19,7 @@ function catState() { // cosa manca, o cosa si può aggiornare
   const c = S.support, j = live?.job, card = (title, text, button = '') => `<div class="empty"><div><b>${title}</b><p class="muted">${text}</p></div>${button}</div>`;
   const get = text => `<button class="btn main" data-act="catalogue" data-k="a:catalogue">${text}</button>`;
   if (j?.running && j.name === 'Catalogo di Strata') return card('Scarico il catalogo di Strata', esc(j.text), '<button class="btn" data-cat="stop" data-k="cat:stop">Annulla</button>').replace('</p>', `</p><progress max="100" aria-label="Scarico il catalogo di Strata" ${j.pct == null ? '' : `value="${j.pct}"`}></progress>`);
-  const broken = c.error ? `<div class="why" role="alert">${icon('no')}<p><b>Strata non ha dato l'elenco dei modelli.</b> <span class="muted">${esc(c.error)}${c.version ? ". Qui sotto c'è l'ultimo letto." : ''}</span></p></div>` : '';
+  const broken = c.error ? `<div class="why" role="alert">${icon('no')}<p><b>Strata non ha dato l'elenco dei modelli. Premi «Aggiorna» per riprovare.</b> <span class="muted">${esc(c.error)}${c.version ? ". Qui sotto c'è l'ultimo letto." : ''}</span></p></div>` : '';
   if (c.waiting) return card('Chiedo a Strata cosa entra su questo PC', 'La prima volta può servire un minuto.');
   if (!c.version) return c.installed ? broken : broken + card("L'elenco dei modelli di Strata non c'è ancora", 'Per sapere quali modelli supporta, il launcher usa il componente ufficiale di Strata: 65 MB da GitHub, controllati con la loro impronta. Non installa Strata e non avvia niente.', get("Scarica l'elenco (65 MB)"));
   if (!catOpen) return broken;

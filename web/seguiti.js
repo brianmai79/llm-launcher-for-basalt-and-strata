@@ -78,7 +78,7 @@ function repoRow(list) {
   const rows = [...list].sort((a, b) => !!b.path - !!a.path || isChosen(b) - isChosen(a) || VERDICT[b.fit.v][2] - VERDICT[a.fit.v][2] || b.gib - a.gib), more = rows.length - SHOWN;
   return `<div class="repo">${fold(repo, on, `Versioni di ${name}`)}<div class="who"><b>${esc(name)} ${list.some(m => m.is_new) ? NEW : ''}</b><span class="small">${hub(repo, `${esc(repo.split('/')[1])} ↗`)}</span></div>${pill(list[0].engine)}
       <div class="sum">${icon(best.fit.v)}<span>${fitLine(list)}</span></div><div class="cnt">${n ? `${star}<span>${n === 1 ? '1 scelta' : `${n} scelte`}</span>` : `<span class="muted">${list.length === 1 ? '1 versione' : `${list.length} versioni`}</span>`}</div>
-      ${on ? `<div class="vers">${(full ? rows : rows.slice(0, SHOWN)).map(versionBox).join('')}${more > 0 ? `<button class="link" data-fold="${esc(`+${repo}`)}" data-k="more:${esc(repo)}">${full ? 'Mostra meno versioni' : more === 1 ? "Un'altra versione" : `Altre ${more} versioni`}</button>` : ''}</div>` : ''}</div>`;
+      ${on ? `<div class="vers">${(full ? rows : rows.slice(0, SHOWN)).map(m => versionBox(m)).join('')}${more > 0 ? `<button class="link" data-fold="${esc(`+${repo}`)}" data-k="more:${esc(repo)}">${full ? 'Mostra meno versioni' : more === 1 ? "Un'altra versione" : `Altre ${more} versioni`}</button>` : ''}</div>` : ''}</div>`;
 }
 function notOfficial(p) { // versioni che i due motori forse aprono, ma che Strata non ha tra i suoi modelli
   const n = p.left.reduce((s, l) => s + l.versions.length, 0);

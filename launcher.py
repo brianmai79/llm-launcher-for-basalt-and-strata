@@ -416,6 +416,9 @@ class App:
     def reread(self, _):
         """Il tasto Aggiorna: rilegge questo PC, senza rete."""
         self._seek()
+        for e in self.engines.values():
+            if hasattr(e, "ask_again"):
+                e.ask_again()
         self.refresh()
         return {}
 
@@ -1245,6 +1248,11 @@ class App:
         else:
             gone, note = [], ""
         gone = list(dict.fromkeys([*gone, *self.engines[n].leftover(m)]))
+        with self.lock:
+            rest = [x for x in self.found[n]["models"] if not x["path"] and x["id"] != m["id"]]
+        needed = {p for x in rest for l in [self.engines[n].leftover(x)] if l and l[0] not in gone for p in l}  # l[0] e' il primo file: se e' anche qui sono lo stesso modello
+        if shared := [p.name for p in gone if p in needed]:
+            gone, note = [p for p in gone if p not in needed], f"Resta {', '.join(shared)}, che serve anche a un download interrotto. {note}"
         if not gone:
             raise ValueError(f"non c'è niente da eliminare. {note}".strip())
         if self.job.state()["running"]:

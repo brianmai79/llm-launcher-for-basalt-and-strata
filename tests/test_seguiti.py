@@ -58,6 +58,9 @@ class SeguitiTest(unittest.TestCase):
         got = self.js("(doubtful = () => false, S.engines.basalt.models.map(m => marks(m).includes('Nuovo')))", state(ms))
         self.assertEqual(got, [True, True, False])
         self.assertIn("Nuovo", self.js("(RING = {}, esc = String, icon = () => '', num = String, repoRow(byRepo(S.engines.basalt.models)[0]))", state(ms)))
+        html = self.js("(RING = {}, esc = String, icon = () => '', num = String, unfolded.add('u/A'), repoRow(byRepo(S.engines.basalt.models)[0]))", state(ms))
+        names = self.js("S.engines.basalt.models.slice(0, 2).map(m => shortName(m))", state(ms))
+        self.assertEqual([re.search(rf"<b>{re.escape(n)} ", html) is not None for n in names], [True, True])
 
     def test_i_file_della_pagina_non_si_pestano_i_nomi(self):
         web = Path(__file__).parent.parent / "web"  # nel browser i file condividono i nomi: uno dichiarato due volte ferma il secondo file

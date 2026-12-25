@@ -190,9 +190,9 @@ def _reader(folder):
     return CONTROL if not lacks(HOME) else next((p for p in [Path(folder) / PART] if (p / "python/python.exe").is_file()), None)
 
 
-def _ask_catalog(control, hw, file, key):
+def _ask_catalog(control, hw, file, key, timeout=180):
     with tempfile.TemporaryDirectory() as root:  # la cartella di Strata non si tocca: ne riceve una vuota
-        r = subprocess.run([str(control / "python/python.exe"), "-B", "-X", "utf8", str(HERE / "strata_catalog.py"), str(control), root], env=env(), capture_output=True, timeout=180, creationflags=NO_WINDOW,
+        r = subprocess.run([str(control / "python/python.exe"), "-B", "-X", "utf8", str(HERE / "strata_catalog.py"), str(control), root], env=env(), capture_output=True, timeout=timeout, creationflags=NO_WINDOW,
                            input=json.dumps({"vram": hw.get("vram_gib"), "ram": hw.get("ram_gib"), "gpu": hw.get("gpu")}).encode())
     if r.returncode:
         raise ValueError((r.stderr.decode("utf-8", "replace").strip().splitlines() or [f"codice {r.returncode}"])[-1][:300])
@@ -204,6 +204,12 @@ def _ask_catalog(control, hw, file, key):
     tmp.write_text(json.dumps(got), encoding="utf-8")
     tmp.replace(file)
     return got
+
+
+def ask_again():
+    """Una lettura fallita si ripete solo se lo chiede qualcuno, o se cambia un pezzo."""
+    if not _probe["running"]:
+        _probe["key"] = None
 
 
 def read_catalog(hw, folder, later):
@@ -226,13 +232,15 @@ def read_catalog(hw, folder, later):
         return {**{k: got[k] for k in ("at", "version", "models")}, "installed": installed, "error": error, "waiting": waiting}
     if not control or key == old["key"]:
         return result(old)
-    if hw.get("vram_gib") and hw.get("ram_gib"):
-        try:
-            return result(_ask_catalog(control, hw, file, key))
-        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as e:
-            return result(old, str(e) or type(e).__name__)
     if _probe["key"] == key and not _probe["running"]:  # gia' provato con gli stessi pezzi
         return result(old, _probe["error"])
+    if hw.get("vram_gib") and hw.get("ram_gib"):
+        try:
+            return result(_ask_catalog(control, hw, file, key, 45))  # la pagina aspetta: all'avvio al massimo un minuto
+        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as e:
+            if not _probe["running"]:
+                _probe.update(key=key, error=str(e) or type(e).__name__)
+            return result(old, str(e) or type(e).__name__)
 
     def work():  # senza una scheda NVIDIA la cerca Strata, e ci mette mezzo minuto
         try:
@@ -258,7 +266,7 @@ def fetch_catalog_part(job, folder, fetch=None):
         raise ValueError("GitHub non pubblica lo SHA-256 del componente: non lo scarico")
     if not asset["browser_download_url"].lower().startswith(f"https://github.com/{support.REPO}/releases/download/".lower()):
         raise ValueError("il componente non sta nel repository di Strata: non lo scarico")
-    target, tmp = Path(folder) / PART, Path(folder) / f"{PART}-nuovo"
+    target, tmp, old = Path(folder) / PART, Path(folder) / f"{PART}-nuovo", Path(folder) / f"{PART}-vecchio"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     try:
@@ -270,9 +278,17 @@ def fetch_catalog_part(job, folder, fetch=None):
             z.extractall(tmp / "x")
         if missing := next((f for f in ("python/python.exe", "tools/strata_mcp.py") if not (tmp / "x" / f).is_file()), None):
             raise ValueError(f"nel componente di Strata manca {missing}")
-        if target.exists():
-            shutil.rmtree(target)
-        (tmp / "x").rename(target)
+        shutil.rmtree(old, ignore_errors=True)
+        try:
+            if target.exists():
+                target.rename(old)  # tutta insieme o niente: se un file e' aperto resta quella di prima
+            (tmp / "x").rename(target)
+        except OSError:
+            if old.exists() and not target.exists():
+                old.rename(target)
+            raise ValueError("il componente di Strata è in uso da un altro programma: riprova tra poco") from None
+        shutil.rmtree(old, ignore_errors=True)
+        ask_again()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -799,10 +815,14 @@ def removable(model, install_dir=None):
 
 def leftover(model, install_dir=None):
     old = {Path(b) / _sub(model): hub.leftovers(Path(b) / _sub(model), model.get("files")) for b in _bases()}  # dove scaricava il launcher prima del catalogo
-    found = [p for b in _bases() for p in _pieces(model, b)]
-    if not found and not any(old.values()):
+    new = [_pieces(model, b) for b in _bases()]
+    if not any(new) and not any(old.values()):
         return []
     others = _used_by_others(model, install_dir)
+    first = Path((model.get("files") or [{"path": ""}])[0]["path"]).name
+    installed = lambda pieces: any(p.name == first and _path_key(p) in others for p in pieces)  # il profilo nomina solo la prima parte: le altre sono sue
+    found = [p for pieces in new if not installed(pieces) for p in pieces]
+    old = {folder: mine for folder, mine in old.items() if not installed(mine)}
     for folder, mine in old.items():
         if mine and "--" in folder.name and not any(Path(o).parent == Path(_path_key(folder)) for o in others):  # nessun modello installato usa il drafter li' accanto
             mine += [p for p in folder.iterdir() if BESIDE.fullmatch(p.name) and p not in mine]

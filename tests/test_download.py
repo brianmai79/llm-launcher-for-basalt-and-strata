@@ -309,6 +309,21 @@ class FromTheApp(Base):
         self.assertEqual([p.name for p in self.dir.iterdir() if p.is_file()], ["altro.gguf"])
         self.assertFalse(app.state({})["engines"]["basalt"]["models"][0]["rest"])
 
+    def test_a_file_another_stopped_download_needs_stays(self):
+        one, two, both = ({**FILE, "path": f"{n}.gguf"} for n in ("uno", "due", "tabella"))
+        app = self.app(files=[one, both])
+        models = app.found["basalt"]["models"]
+        models.append({**models[0], "id": "b", "files": [two, both]})
+        for f in (one, two, both):
+            (self.dir / f["path"]).write_bytes(BODY)
+        for i, left in (("a", ["due.gguf", "tabella.gguf"]), ("b", [])):
+            ask = {"engine": "basalt", "id": i}
+            got = app.delete(ask)
+            self.assertEqual("Resta tabella.gguf" in got["confirm"], i == "a")
+            app.delete({**ask, "confirm": got["key"]})
+            app.found["basalt"]["models"] = models
+            self.assertEqual(sorted(p.name for p in self.dir.glob("*.gguf")), left)
+
     def test_what_is_published_now_replaces_the_saved_list(self):
         app = self.app()
         cache, new = self.dir / "data/hf.json", [{**FILE, "sha256": "1" * 64}]

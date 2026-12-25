@@ -97,6 +97,15 @@ class FilesTest(Temp):
         self.put(self.dir / "install/strata-x.json").write_text(json.dumps({"model_name": "x", "args": ["--native", str(w)]}), encoding="utf-8")
         self.assertEqual(strata.leftover(m), [])
 
+    def test_the_other_parts_of_an_installed_model_are_not_leftovers(self):
+        m = self.row(parts=3)  # il profilo nomina solo la prima parte
+        m["files"] = [{**f, "sha256": "a" * 64} for f in m["files"]]
+        for d in ("glimmer", m["repo"].replace("/", "--")):
+            w = [self.put(self.dir / f"Models/{d}/{Path(f['path']).name}", f["bytes"]) for f in m["files"]]
+            self.assertTrue(strata.leftover(m))
+            self.put(self.dir / f"install/strata-{d[:4]}.json").write_text(json.dumps({"model_name": d[:4], "args": ["--native", str(w[0])]}), encoding="utf-8")
+            self.assertEqual(strata.leftover(m), [])
+
     def test_a_stopped_install_resumes_in_its_folder(self):
         m, other = self.row(), self.dir / "altra"
         with mock.patch.object(strata, "FOLDERS", [self.dir / "prima", other]):
@@ -157,6 +166,7 @@ class ReadTest(Temp):
         self.read()
         for bad, why in (((1, {}, "Traceback\nKeyError: 'x'"), "KeyError"), ((0, {"boh": 1}, ""), "models"), ((0, {"version": "1", "models": []}, ""), "vuoto")):
             self.answer = bad
+            strata.ask_again()
             got = self.read({**HW, "ram_gib": 64})
             self.assertEqual((got["version"], len(got["models"])), ("0.2.42", 1))
             self.assertIn(why, got["error"])
@@ -182,6 +192,16 @@ class ReadTest(Temp):
         self.assertEqual((self.read(hw)["error"], self.read(hw)["waiting"], len(self.calls)), ("guasto", False, 1))
 
 
+    def test_a_failed_read_is_repeated_only_on_request(self):
+        self.put(self.control / "python/python.exe")
+        self.answer = (1, {}, "guasto")
+        self.assertEqual([self.read()["error"] for _ in range(3)], ["guasto"] * 3)
+        self.assertEqual(len(self.calls), 1)
+        self.answer = (0, {"version": "0.2.42", "models": [entry("IQ3_S")]}, "")
+        strata.ask_again()
+        self.assertEqual((self.read()["error"], len(self.calls)), (None, 2))
+
+
 class PartTest(Temp):
     """Il componente ufficiale, per i PC senza Strata."""
     URL = "https://github.com/Niko1221/Strata/releases/download/v0.2.43/strata-control-0.1.95-windows-x86_64.zip"
@@ -205,6 +225,13 @@ class PartTest(Temp):
         old = self.put(self.dir / strata.PART / "vecchio.txt")
         self.get()
         self.assertEqual(((self.dir / strata.PART / "python/python.exe").read_text(), old.exists()), ("nuovo", False))
+        self.assertEqual([p.name for p in self.dir.glob("strata-control*")], [strata.PART])
+
+    def test_a_component_in_use_stays_whole(self):
+        keep = [self.put(self.dir / strata.PART / f) for f in ("python/python.exe", "tools/strata_mcp.py")]
+        with keep[1].open("rb"), self.assertRaisesRegex(ValueError, "in uso"):
+            self.get()
+        self.assertEqual([f.read_bytes() for f in keep], [b"x", b"x"])
         self.assertEqual([p.name for p in self.dir.glob("strata-control*")], [strata.PART])
 
     def test_what_is_not_strata_s_own_is_refused_and_the_old_one_stays(self):
