@@ -210,6 +210,12 @@ class WattsTest(unittest.TestCase):
 
 
 class Compare(unittest.TestCase):
+    def test_rows_added_later_do_not_hide_older_tests(self):
+        """Una voce che allora non c'era vale come nel profilo."""
+        old = row("mtp", 32768, [178, 181, 184], params={"kv": "int8", "vision-mode": "cpu"})
+        new = lambda loop: row("off", 32768, [97, 98, 99], params={"kv": "int8", "loop": loop}, profile={"kv": "int8", "loop": "off"})
+        self.assertEqual([len(compare([old, new(x)])["cells"]) for x in ("off", "on")], [2, 1])
+
     def test_clear_winner(self):
         c = compare([row("dmtp", 32768, [183, 186, 189]), row("off", 32768, [97, 98, 99]), row("off", 131072, [91, 92, 93])])
         self.assertEqual((c["drafters"], c["contexts"]), (["dmtp", "off"], [32768, 131072]))

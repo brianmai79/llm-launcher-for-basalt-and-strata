@@ -80,37 +80,43 @@ def ready(i, qwen4):
 def qwen4(i, card, ram):
     from strata_control import qwen4_family as fam
     from strata_control import qwen4_fit as q
-    ctx, kv, size = i.get("ctx"), i.get("kv"), i.get("bytes") or 0
+    ctx, kv, size, loop = i.get("ctx"), i.get("kv"), i.get("bytes") or 0, bool(i.get("loop"))
+    mtp = i.get("drafter", True) and not loop
     if i.get("strata"):
         build = known(i["name"], q.BUILD_BYTES)
         if not build or not size:
             return None
-        need = q.main_vram_need_gib(build, ctx, True, True, False, kv) + (size - q.BUILD_BYTES[build]) / GIB
+        need = q.main_vram_need_gib(build, ctx, i.get("vision", True), mtp, loop, kv) + (size - q.BUILD_BYTES[build]) / GIB
         # la regola di mode_of per i pacchetti .strata sul motore principale
         engine = q.MAIN_ENGINE_RAM_GIB[build] + q.OS_RESERVE_GIB
         same = size == q.BUILD_BYTES[build]
         return spread("motore" if same else "stima", need, max(0.0, need - card) + engine, q.OS_RESERVE_GIB, card, ram, "") | chooses(i, q, card)
     build = known(i["name"], q.GGUF_QUANT_NAMES)
     if build:
-        need, ram_need, _ = q.gguf_plan(card, ram, ctx=ctx, kv=kv, build=build)
+        need, ram_need, _ = q.gguf_plan(card, ram, ctx=ctx, kv=kv, build=build, mtp=mtp, loop=loop)
         return {**spread("motore", need, ram_need, q.OS_RESERVE_GIB, card, ram, ""), "kv_options": fam.kv_choices(build), "repo": fam.gguf_source(build)[0], **chooses(i, q, card)}
     if not size:
         return None
     # file di un altro autore: la stessa somma di gguf_plan con il peso del suo file e la tabella n-gram di Strata
-    need = (size + q.GGUF_MTP_BYTES) / GIB + q.kv_gib(ctx, kv=kv) + q.WORK_GIB
+    need = (size + q.GGUF_MTP_BYTES * mtp + q.LOOP_BYTES * loop) / GIB + q.kv_gib(ctx, kv=kv) + q.WORK_GIB
     ram_need = q.GGUF_PLE_BYTES / GIB + max(0.0, need - card) + q.OS_RESERVE_GIB
     return {**spread("stima", need, ram_need, q.OS_RESERVE_GIB, card, ram, " Stima dal peso del file."), **chooses(i, q, card)}
 
 
 def nemochonk(i, card, ram):
+    from strata_control import nemochonk_family as fam
     from strata_control import nemochonk_fit as n
-    build = known(i["name"], ("Compact", "Balanced", "Ultra"))
+    build = known(i["name"], (*fam.ALL_BUILDS, "Balanced"))
     if not build:
         return None
-    p = n.plan(build, [card], ram, **({"ctx": i["ctx"]} if i.get("ctx") else {}))
+    ctx, work = i.get("ctx") or n.DEFAULT_CONTEXT, bool(i.get("work"))
+    p = n.plan(build, [card], ram, ctx=ctx, vision=i.get("vision", True), dmtp5=bool(i.get("drafter")), vision_device_choice=i["device"] if i.get("device") in ("cpu", "gpu") else None,
+               **({"card": {"name": i.get("gpu"), "vram_gb": card}} if i.get("drafter") else {}),  # con la scheda Strata conta il drafter anche quando e' spento
+               **({"profile": "work", "vram_reserve_gib": fam.vram_reserve_mib("work", card) / 1024} if work else {}))
     ssd = p["ssd_gib"]
     why = f"{num(ssd)} GiB di esperti letti dall'SSD." if ssd >= 0.05 else "Diviso tra scheda e RAM, niente letto dall'SSD."
-    return result("motore", min(p["vram_use_gib"], card), min(p["ram_use_gib"], ram), ssd, p["vram_use_gib"] + p["ram_use_gib"] + ssd, why)
+    contexts = {str(c): round(n.kv_gib(c, dmtp5=bool(i.get("drafter"))), 1) for c in n.CONTEXTS}
+    return result("motore", min(p["vram_use_gib"], card), min(p["ram_use_gib"], ram), ssd, p["vram_use_gib"] + p["ram_use_gib"] + ssd, why, contexts=contexts)
 
 
 def gguf_sizes(module):
@@ -174,9 +180,45 @@ def one(i, card, ram):
     family = FAMILIES.get(i.get("family"))
     try:
         got = (family and family(i, card, ram)) or {**blank, "why": "Strata non ha un calcolo di memoria per questo file."}
-        return got | (ready(i, i["family"] == "qwen4") if i.get("args") and i.get("family") in ("qwen4", "flashnext") else {})
+        return got | ({"extras": extras({**i, "vram": card})} if i.get("args") else {}) | (ready(i, i["family"] == "qwen4") if i.get("args") and i.get("family") in ("qwen4", "flashnext") else {})
     except Exception as e:  # una firma cambiata con un aggiornamento non deve nascondere gli altri modelli
         return {**blank, "why": f"Il calcolo di Strata non ha risposto: {type(e).__name__}: {e}"}
+
+
+def extras(i):
+    """I file che si possono aggiungere a un modello installato: solo quelli di cui Strata dichiara dimensione e impronta."""
+    def pin(name, file, repo, path, bytes_sha, **more):
+        return {"name": name, "file": file, "repo": repo, "path": path, "bytes": bytes_sha[0], "sha256": bytes_sha[1], **more}
+    try:
+        if i["family"] == "qwen4":
+            from strata_control import qwen4_family as fam
+            files = {"loop": ("Loop", fam.LOOP_FILE), **({"drafting": ("MTP", fam.MTP_FILE)} if i.get("strata") else {})}
+            return {k: pin(name, f, fam.HF_REPO, fam.REMOTE_NAMES.get(f, f), fam.FILES[f]) for k, (name, f) in files.items()}
+        if i["family"] == "nemochonk":
+            from strata_control import nemochonk_family as n
+            advised = n.default_dmtp5("cuda", {"vendor": "nvidia", "name": i.get("gpu")}, vram_gib=i.get("vram"))
+            return {"drafting": pin("DMTP 5", n.DMTP5_FILE, n.HF_REPO, n.DMTP5_FILE, n.FILES[n.DMTP5_FILE], advised=advised)}
+        if i["family"] == "inkling":
+            from strata_control import inkling_family as k
+            return {"drafting": pin("DFlash 2", k.DFLASH2_FILE, k.DFLASH2_REPO, k.DFLASH2_Q_FILE, k.DFLASH2_Q_PIN)}
+    except Exception:  # nomi cambiati con un aggiornamento: si aggiungono dall'app di Strata
+        pass
+    return {}
+
+
+ALONE = ("hy4flash", "inkling2_loop", "ling32", "nemochonk", "muse-glimmer", "deepseek41")  # le famiglie a cui Strata non applica le regolazioni salvate
+
+
+def start(cfg):
+    """Gli argomenti con cui Strata avvierebbe il motore. Quello che dice intanto va altrove: stdout e' la risposta."""
+    import contextlib
+    import io
+    with contextlib.redirect_stdout(io.StringIO()):
+        from serve import server
+        for step in ("split_joined_args", "apply_saved_tuning", "lift_reasoning_effort_arg", "apply_vision_defaults", "vision_policy"):  # i passi di serve prima dell'avvio, nel suo ordine
+            if hasattr(server, step) and (step != "apply_saved_tuning" or cfg.get("arch") not in ALONE):
+                cfg = getattr(server, step)(cfg) or cfg
+        return [str(a) for a in server.engine_args(cfg, None)]
 
 
 def published(name, file, repo, path, pin, family):
@@ -236,6 +278,9 @@ def drafter(i):
 if __name__ == "__main__":
     newest(sys.argv[1])
     ask = json.loads(sys.stdin.buffer.read())
+    if "start" in ask:
+        sys.stdout.buffer.write(json.dumps({"args": start(ask["start"])}).encode())
+        sys.exit()
     if "drafter" in ask:
         try:
             got = drafter(ask["drafter"])

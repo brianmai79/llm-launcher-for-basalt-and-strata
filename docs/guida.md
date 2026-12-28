@@ -134,11 +134,28 @@ In fondo ci sono i repository che il launcher non sa installare, con il motivo d
 
 ## Cambiare i parametri
 
-I parametri del motore sono a destra nel Cruscotto. Nel Banco prova si aprono con «Parametri del motore». Un valore viola è il default, uno bianco è stato cambiato; un clic sul nome mostra la spiegazione.
+I parametri del motore sono nel Cruscotto, accanto alla memoria che serve al modello. Nel Banco prova si aprono con «Parametri del motore». Un valore viola è il default, uno bianco è stato cambiato; un clic sul nome mostra la spiegazione.
 
 «Usa i default» riporta tutto ai valori del motore. Con Basalt c'è anche «Usa i consigliati», con valori scelti per un PC con scheda da 16 GB e 32 GB di RAM; con Strata, «Usa il mio profilo» riprende quelli di Strata Desktop.
 
 Le modifiche valgono dal prossimo avvio. Se il modello è acceso, la pagina scrive «Parametri cambiati» e «Avvia» lo ricarica.
+
+### Modelli di Strata
+
+Le scelte principali sono pulsanti. Vedi solo quelle che il modello ha:
+
+- «Contesto»: quanto testo il modello tiene a mente. Sotto c'è la memoria che occupa la cache.
+- «Visione»: spenta, sul processore, sulla scheda, oppure «Auto» per far decidere a Strata. Se il profilo non ha il lettore di immagini, si aggiunge dall'app di Strata.
+- «Drafter»: quelli che il modello ha. Se il file manca e Strata ne pubblica dimensione e impronta, un pulsante lo scarica accanto al modello e lo controlla. Negli altri casi la pagina ti manda all'app di Strata.
+- «Ragionamento»: i livelli cambiano con la famiglia del modello.
+- «Loop»: solo per Qwen4. Il modello rilegge ogni parola due volte, quindi va più piano e risponde meglio. Finché è acceso, Strata tiene spento il drafter.
+- «Uso del computer»: «Lascia spazio» tiene libera un po' di memoria per gli altri programmi. Solo per Qwen4 e NemoChonk. Se la memoria riservata l'hai scritta tu, vale il tuo numero.
+
+In «Altre impostazioni» ci sono il formato della cache, la memoria riservata, la temperatura e gli altri valori di campionamento, il limite di ragionamento, la chiave API e gli «Argomenti liberi», che arrivano al motore di Strata come li scrivi. Indirizzo, porta e chiavi lì non si possono scrivere.
+
+Le barre della memoria seguono le tue scelte con il conto di Strata. Per Qwen4 quel conto non considera «Uso del computer» né dove gira il lettore di immagini, quindi per queste due scelte le barre non si muovono. Per Glimmer, DeepSeek e Ling le barre restano ai valori del profilo, e la pagina lo scrive. «Al prossimo avvio» elenca le differenze dal profilo di Strata e gli argomenti che il motore riceverà. Per Qwen4 possono volerci circa 15 secondi. Per Ling, Inkling e Hy4 l'elenco non comprende visione e drafter, che Strata aggiunge all'avvio se il motore li sa usare.
+
+Il launcher avvia una copia del profilo: quello dell'app di Strata resta com'era.
 
 ## Controllare Codex
 

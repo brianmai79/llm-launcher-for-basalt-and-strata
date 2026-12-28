@@ -70,7 +70,26 @@ async function loadParams() {
   });
   if (asked !== sel.id) return; // una risposta lenta non deve finire sotto un altro modello
   params = got;
+  foresee();
   await loadTrials();
+}
+
+// ---------- con i parametri scelti adesso ----------
+let ahead = {}; // id del modello; fit: la memoria ricalcolata; args: gli argomenti veri del motore
+const fitOf = m => (ahead.id === m.id && ahead.fit) || m.fit;
+async function foresee() {
+  const { engine, id } = sel, mine = ahead = { id, fit: ahead.id === id ? ahead.fit : null };
+  if (engine !== 'strata' || sel.view !== 'cruscotto' || !current()?.path || !params.length) return;
+  mine.wait = true;
+  const ask = more => api('preview', { engine, id, ...more }).catch(e => ({ error: e.message }));
+  const fit = (await ask()).fit;
+  if (mine !== ahead) return; // nel frattempo è cambiata la scelta
+  mine.fit = fit;
+  render();
+  const { args, error } = await ask({ args: true });
+  if (mine !== ahead) return;
+  Object.assign(mine, { args, error, wait: false });
+  render();
 }
 
 // ---------- pezzi ----------
@@ -173,40 +192,72 @@ async function act(name, engine, id, more) {
 }
 
 function detail(m) {
-  const f = m.fit, known = f.vram != null, over = f.missing && !f.ram;
+  const f = fitOf(m), known = f.vram != null, over = f.missing && !f.ram;
   const tank = (cls, name, val, cap, share, miss) => `<div class="tank"><div class="box"><div class="fill ${cls}" style="height:${pct(share)}"></div>
     ${miss ? `<div class="miss">mancano ${num(miss)}</div>` : ''}<div class="val">${val}</div></div><b>${name}</b><div class="small muted">${cap}</div></div>`;
   return `<section class="panel" aria-label="Modello scelto"><div class="head"><div><h2>${esc(m.name)}</h2></div><p class="where muted">${where(m)}</p></div>${versions(m)}${actions(m)}
-    <h3>Entra nella memoria di questo PC?</h3><div class="tanks">
+    <div class="withmem"><div class="fields"><h3>Entra nella memoria di questo PC?</h3><div class="tanks">
       ${tank('vram', 'Scheda video', known ? num(over ? f.vram + f.missing : f.vram) : '?', `su ${num(S.hw.vram_gib)} GiB`, known ? 100 * f.vram / S.hw.vram_gib : 0, over && f.missing)}
       ${tank('ram', 'RAM', num(f.ram), `su ${num(S.hw.ram_gib)} GiB`, known ? 100 * f.ram / S.hw.ram_gib : 0, !over && f.missing)}
       ${tank('ssd', 'SSD a ogni token', num(f.ssd), !known || f.ssd == null ? 'da misurare' : f.ssd ? 'rallenta' : over ? 'non conta' : 'niente: veloce', known && m.gib ? 100 * f.ssd / m.gib : 0)}
-    </div>${whyLine(m)}</section>`;
+    </div>${whyLine({ ...m, fit: f })}${nextStart(m)}</div><div class="fields params" role="group" aria-label="Parametri del motore">${paramBody(m)}</div></div></section>`;
 }
 
-function paramPanel(m) {
+const DECIDED = 'deciso da Strata';
+const NAMES = { ctx: 'Contesto', 'max-context': 'Contesto', vision: 'Visione', loop: 'Loop', drafting: 'Drafter', effort: 'Ragionamento', computer: 'Uso del computer', 'sampling.temperature': 'Temperatura', 'sampling.top_p': 'Top-p', 'sampling.top_k': 'Top-k',
+  'sampling.min_p': 'Min-p', 'sampling.repetition_penalty': 'Penalità di ripetizione', reasoning_budget_tokens: 'Limite di ragionamento', parallel: 'Richieste insieme', 'extra-args': 'Argomenti liberi' };
+const WORDS = { off: 'Spento', on: 'Acceso', auto: 'Auto', cpu: 'CPU', gpu: 'Scheda', low: 'Basso', medium: 'Medio', high: 'Alto', xhigh: 'Molto alto', max: 'Massimo', mtp: 'MTP', dflash2: 'DFlash 2', performance: 'Al massimo', work: 'Lascia spazio' };
+const paramName = p => p.strict || p.main || p.key.includes('sampling.') || ['reasoning_budget_tokens', 'parallel', 'extra-args'].includes(p.key) ? NAMES[p.key] || p.key : p.key; // Basalt tiene i nomi del suo file
+const isContext = p => p.key === 'ctx' || p.key === 'max-context';
+const say = (p, v) => !p.main ? v : v === DECIDED ? 'Strata' : isContext(p) ? /^\d+$/.test(v) ? size(+v) : v : p.key === 'vision' && { off: 'Spenta', on: 'Auto' }[v] || WORDS[v] || v;
+
+function nextStart(m) { // cosa cambia rispetto al profilo, e cosa riceve davvero il motore
+  if (!params.length || !m.path) return '';
+  const diff = params.filter(p => !p.blocked && p.value !== (p.profile ?? p.default)), mine = ahead.id === m.id ? ahead : {};
+  return `<div class="ahead" role="group" aria-label="Al prossimo avvio"><h4>Al prossimo avvio</h4>
+    ${diff.length ? `<ul>${diff.map(p => `<li><span>${esc(paramName(p))}</span> <b>${esc(say(p, p.profile ?? p.default))}</b> <span aria-label="diventa">→</span> <b>${esc(say(p, p.value))}</b></li>`).join('')}</ul>` : `<p class="small">${sel.engine === 'basalt' ? 'Nessuna modifica: parte con i default.' : 'Nessuna modifica: parte come nel profilo.'}</p>`}
+    ${sel.engine !== 'basalt' && diff.length && mine.fit === null && !mine.wait ? '<p class="small muted">La memoria qui sopra è quella del profilo: per questo modello Strata non la ricalcola.</p>' : ''}
+    ${mine.args && /^(hy4|ling|inkling)/i.test(m.version) ? '<p class="small muted">Visione e drafter non compaiono qui sotto: Strata li aggiunge all\'avvio, se il motore li sa usare.</p>' : ''}
+    ${sel.engine === 'basalt' ? '' : mine.args ? `<p class="small muted">Argomenti che il motore riceve:</p><p class="mono args" translate="no" tabindex="0" role="region" aria-label="Argomenti del motore">${esc(mine.args.join(' '))}</p>`
+    : `<p class="small muted">${mine.wait ? 'Chiedo a Strata gli argomenti veri. Può volerci un quarto di minuto.' : esc(mine.error || '')}</p>`}</div>`;
+}
+
+const helpBox = (p, isB) => `<div class="help"><p>${esc(p.help)}</p>${p.why && p.why !== p.note ? `<p><b>${isB ? `Consigliato qui: ${esc(p.recommended || p.default)}.` : ''}</b> ${esc(p.why)}</p>` : ''}<p class="muted small">Default letto da: ${esc(p.default_source)}.</p></div>`;
+const backLink = p => p.value === p.default || p.blocked ? '' : `<button class="back" data-default="${p.key}" data-k="d:${p.key}" aria-label="${esc(paramName(p))}: torna al default ${esc(say(p, p.default))}">default ${esc(say(p, p.default))}</button>`;
+function mainField(p) { // le scelte principali: tutte in vista, un clic
+  const known = [...new Set([...(p.default === DECIDED ? [DECIDED] : []), ...p.options, p.value])].filter(o => !isContext(p) || !(+o < 32768) || o === p.value || o === p.default), shown = open === p.key;
+  return `<div class="onep"><div class="top"><button class="k" data-help="${p.key}" data-k="h:${p.key}" aria-expanded="${shown}">${esc(paramName(p))}${p.name ? ` <span>${esc(p.name)}</span>` : ''}</button>${backLink(p)}</div>
+    <div class="popt" role="group" aria-label="${esc(paramName(p))}">${known.map(o => `<button data-set="${p.key}" data-value="${esc(o)}" data-k="s:${p.key}:${esc(o)}" aria-pressed="${o === p.value}" class="${o !== p.value ? '' : p.value === p.default ? 'd' : 'c'}" ${p.blocked ? 'disabled' : ''}>${esc(say(p, o))}</button>`).join('')}</div>
+    ${p.blocked ? `<p class="small stop">${esc(p.blocked)}</p>` : p.note && !(shown && p.note === p.help) ? `<p class="small muted">${esc(p.note)}</p>` : ''}
+    ${p.get ? `<button class="btn" data-extra="${p.get.what}" data-k="x:${p.get.what}" ${live?.job.running || acting ? 'disabled' : ''}>Scarica ${esc(p.get.name)} · ${num(p.get.bytes / 2 ** 30)} GiB</button>` : ''}${shown ? helpBox(p) : ''}</div>`;
+}
+function paramRow(p) {
+  const isB = sel.engine === 'basalt', isDef = p.value === p.default, shown = open === p.key, id = `p-${p.key}`, name = esc(paramName(p));
+  const known = [...new Set([...p.options, ...(p.options.length ? [p.default, p.value] : [])])], off = p.blocked ? 'disabled' : '';
+  // il valore scelto resta corto: se è cambiato, il default è scritto sotto
+  const label = o => o === p.value ? o : o + (o === p.default ? ' (default)' : o === p.recommended ? isB ? ' (consigliato)' : ' (tuo)' : '');
+  const control = known.length
+    ? `<select id="${id}" aria-label="${name}" data-param="${p.key}" data-k="${id}" ${off}>${known.map(o => `<option value="${esc(o)}" ${o === p.value ? 'selected' : ''}>${esc(label(o))}</option>`).join('')}</select>`
+    : `<input id="${id}" aria-label="${name}" data-param="${p.key}" data-k="${id}" value="${/^[\d.]+$/.test(p.value) ? esc(p.value) : p.value === p.default ? '' : esc(p.value)}" placeholder="${esc(p.default)}" autocomplete="off" spellcheck="false" ${off}>`;
+  return `<div class="param ${isDef ? 'is-default' : ''}"><button class="k" data-help="${p.key}" data-k="h:${p.key}" aria-expanded="${shown}" aria-label="${name}: spiegazione">${name}</button>${control}
+    ${backLink(p)}${p.blocked ? `<p class="small stop">${esc(p.blocked)}</p>` : ''}${shown ? helpBox(p, isB) : ''}</div>`;
+}
+let moreOpen = false;
+document.addEventListener('toggle', ev => { if (ev.target.className === 'more') moreOpen = ev.target.open; }, true);
+function paramBody(m) {
   const engine = ENGINES[sel.engine], isB = sel.engine === 'basalt';
   if (!params.length) {
     const why = m.path || isB ? 'Nessun parametro noto per questo modello.' : 'I parametri arrivano dal profilo che Strata crea quando installa il modello.';
-    return `<section class="panel params" aria-label="Parametri del motore"><h3>Parametri del motore</h3><p class="muted">${why}</p></section>`;
+    return `<h3>Parametri del motore</h3><p class="muted">${why}</p>`;
   }
-  const row = p => {
-    const isDef = p.value === p.default, shown = open === p.key, id = `p-${p.key}`;
-    const known = [...new Set([...p.options, ...(p.options.length ? [p.default, p.value] : [])])];
-    // il valore scelto resta corto: se è cambiato, il default è scritto sotto
-    const label = o => o === p.value ? o : o + (o === p.default ? ' (default)' : o === p.recommended ? isB ? ' (consigliato)' : ' (tuo)' : '');
-    const control = known.length
-      ? `<select id="${id}" aria-label="${esc(p.key)}" data-param="${p.key}" data-k="${id}">${known.map(o => `<option value="${esc(o)}" ${o === p.value ? 'selected' : ''}>${esc(label(o))}</option>`).join('')}</select>`
-      : `<input id="${id}" aria-label="${esc(p.key)}" data-param="${p.key}" data-k="${id}" value="${/^[\d.]+$/.test(p.value) ? esc(p.value) : p.value === p.default ? '' : esc(p.value)}" placeholder="${esc(p.default)}" autocomplete="off" spellcheck="false">`;
-    return `<div class="param ${isDef ? 'is-default' : ''}"><button class="k" data-help="${p.key}" data-k="h:${p.key}" aria-expanded="${shown}" aria-label="${p.key}: spiegazione">${esc(p.key)}</button>${control}
-      ${isDef ? '' : `<button class="back" data-default="${p.key}" data-k="d:${p.key}" aria-label="${p.key}: torna al default ${esc(p.default)}">default ${esc(p.default)}</button>`}
-      ${shown ? `<div class="help"><p>${esc(p.help)}</p>${p.why ? `<p><b>${isB ? `Consigliato qui: ${esc(p.recommended || p.default)}.` : ''}</b> ${esc(p.why)}</p>` : ''}<p class="muted small">Default letto da: ${esc(p.default_source)}.</p></div>` : ''}</div>`;
-  };
-  return `<section class="panel params" aria-label="Parametri del motore"><h3>Parametri del motore</h3>
+  const main = params.filter(p => p.main && p.options.length), rest = params.filter(p => !main.includes(p));
+  const rows = `<div class="rows">${rest.map(paramRow).join('')}${isB ? '' : keyForm(m)}</div>`;
+  return `<h3>Parametri del motore</h3>
     <div class="presets"><button class="btn" id="use-rec" data-k="use-rec">${isB ? 'Usa i consigliati' : 'Usa il mio profilo'}</button><button class="btn" id="use-def" data-k="use-def">Usa i default</button></div>
     <p class="small muted"><b class="def">Viola</b> = ${isB ? `default di ${engine}` : 'valore del profilo, o deciso da Strata'}. <b style="color:var(--ink)">Bianco</b> = cambiato. Il nome di un parametro apre la spiegazione.</p>
-    <div>${params.map(row).join('')}${isB ? '' : keyForm(m)}</div></section>`;
+    ${main.length ? `<div class="choices">${main.map(mainField).join('')}</div><details class="more" ${moreOpen ? 'open' : ''}><summary data-k="more">Altre impostazioni <span class="small muted">memoria, stile delle risposte, chiave API, argomenti liberi</span></summary>${rows}</details>` : rows}`;
 }
+const paramPanel = m => `<section class="panel params" aria-label="Parametri del motore">${paramBody(m)}</section>`;
 
 const KEY_FROM = {
   profilo: 'Presa dal profilo di Strata Desktop e riletta a ogni avvio.',
@@ -262,11 +313,11 @@ const VIEW = {
       <div class="step"><div class="rail" id="g-rail1"></div><div><h2>2. Modello</h2><div class="list" id="g-list" tabindex="0" role="region" aria-label="Modelli">${sideList()}</div></div></div>
       <div class="step"><div class="rail" id="g-rail2"></div><div><h2>3. Harness</h2><div id="g-harness"></div></div></div>
       <div class="launch" id="g-start"></div></section>
-    <div class="mid">${detail(m)}${scoreCard(m)}</div><div class="side">${paramPanel(m)}<section class="panel" id="config" aria-label="File di configurazione"></section></div>`,
+    <div class="mid">${detail(m)}<div class="pair">${scoreCard(m)}<section class="panel" id="config" aria-label="File di configurazione"></section></div></div>`,
 
   mappa: (gs, m) => `${mapList()}
       <section class="panel" aria-label="Modello scelto"><div class="head"><div><h2>${esc(m.name)}</h2></div><p class="where muted">${where(m)}</p></div>${versions(m)}${actions(m)}${whyLine(m)}
-      ${params.length ? `<dl class="tiles">${params.map(p => `<div class="tile ${p.value === p.default ? 'is-default' : ''}"><dt>${esc(p.key)}</dt><dd>${esc(p.value)}<small>${p.value === p.default ? 'default' : `default ${esc(p.default)}`}</small></dd></div>`).join('')}</dl>
+      ${params.length ? `<dl class="tiles">${params.filter(p => !p.quiet).map(p => `<div class="tile ${p.value === p.default ? 'is-default' : ''}"><dt>${esc(paramName(p))}</dt><dd>${esc(say(p, p.value))}<small>${p.value === p.default ? 'default' : `default ${esc(say(p, p.default))}`}</small></dd></div>`).join('')}</dl>
         <p class="small muted">Si cambiano nel Cruscotto.</p>` : ''}</section>`,
 
   banco(gs, m) {
@@ -468,7 +519,7 @@ async function save(values) {
   warning = '';
   try {
     const got = (await api('save', { engine, id, values })).params;
-    if (engine === sel.engine && id === sel.id) params = got;
+    if (engine === sel.engine && id === sel.id) { params = got; foresee(); }
   } catch (e) {
     warning = `Non salvato: ${e.message}`;
   }
@@ -492,6 +543,8 @@ document.addEventListener('click', async ev => {
   else if (d.view) go({ view: d.view });
   else if (d.go) go({ engine: d.on || sel.engine, id: d.go });
   else if (d.help) { open = open === d.help ? '' : d.help; render(); }
+  else if (d.extra) act('extra', sel.engine, sel.id, { what: d.extra });
+  else if (d.set) { const p = params.find(x => x.key === d.set); save({ [d.set]: d.value === p.default ? 'default' : d.value }); }
   else if (d.default) save({ [d.default]: 'default' });
   else if (b.id === 'key-off') saveKey('');
   else if (b.id === 'use-rec') save(Object.fromEntries(params.map(p => [p.key, null])));

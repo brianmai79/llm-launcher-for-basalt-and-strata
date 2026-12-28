@@ -67,9 +67,9 @@ The numbers in the screenshots are made up: they show the page and are not bench
 
 In the Dashboard you choose engine, model and harness, which for now is Codex. The model list only shows what the chosen engine can run, with the models you already have at the top. "Start" loads the model, writes it into `config.toml` and opens Codex, with each step turning green as it finishes. If another engine is running, the launcher asks before stopping it.
 
-The same page has the engine parameters. Defaults are purple, changed values are white, and each name opens an explanation.
+The engine parameters are next to the memory the model will use. Defaults are purple, changed values are white, and each name opens an explanation. For Strata models you choose the same things as in its app: context, vision, drafter, reasoning, Loop and how much room to leave for other programs. Strata's own functions recalculate the memory after every change, and the page shows the arguments the engine will receive. The profile saved by Strata is never modified.
 
-![Dashboard with the three steps on the left, the memory used by the model in the middle and the engine parameters on the right](docs/img/en/dashboard.png)
+![Dashboard with the three steps on the left, and the memory used by the model next to the engine parameters](docs/img/en/dashboard.png)
 
 ### Browse the models Strata supports
 

@@ -513,10 +513,11 @@ class StrataRemove(Base):
         folder = self.dir / "autore--repo"
         folder.mkdir()
         (folder / "dflash2.safetensors").write_bytes(b"x")
+        (folder / "NemoChonk-Nano-95B-A7B-DMTP5.strata.part").write_bytes(b"x")
         m = {"path": None, "repo": "autore/repo", "files": [{"path": "1.gguf", "bytes": 1, "sha256": SHA}]}
         self.assertEqual(strata.leftover(m, self.dir), [])  # il drafter da solo e' di un altro modello
         (folder / "1.gguf").write_bytes(b"x")
-        self.assertEqual({p.name for p in strata.leftover(m, self.dir)}, {"1.gguf", "dflash2.safetensors"})
+        self.assertEqual({p.name for p in strata.leftover(m, self.dir)}, {"1.gguf", "dflash2.safetensors", "NemoChonk-Nano-95B-A7B-DMTP5.strata.part"})
         (self.dir / "strata-uno.json").write_text(json.dumps({"model_name": "uno", "args": [], "custom_source": str(folder / "2.gguf")}), encoding="utf-8")
         self.assertEqual([p.name for p in strata.leftover(m, self.dir)], ["1.gguf"])
 

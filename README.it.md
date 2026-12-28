@@ -67,9 +67,9 @@ I numeri nelle schermate sono inventati: servono a mostrare la pagina e non sono
 
 Nel Cruscotto scegli motore, modello e harness, che per ora è Codex. L'elenco dei modelli mostra solo quelli del motore scelto, con in cima quelli che hai già. «Avvia» carica il modello, lo scrive in `config.toml` e apre Codex; ogni passo diventa verde quando è finito. Se è acceso un altro motore, il launcher chiede prima di spegnerlo.
 
-Nella stessa pagina ci sono i parametri del motore: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione.
+I parametri del motore stanno accanto alla memoria che userà il modello: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione. Per i modelli di Strata scegli le stesse cose della sua app: contesto, visione, drafter, ragionamento, Loop e quanto spazio lasciare agli altri programmi. A ogni modifica la memoria viene ricalcolata con le funzioni di Strata, e la pagina mostra gli argomenti che il motore riceverà. Il profilo salvato da Strata non viene mai modificato.
 
-![Cruscotto con i tre passi a sinistra, la memoria usata dal modello al centro e i parametri del motore a destra](docs/img/it/dashboard.png)
+![Cruscotto con i tre passi a sinistra, e la memoria usata dal modello accanto ai parametri del motore](docs/img/it/dashboard.png)
 
 ### Sfogliare i modelli che Strata supporta
 

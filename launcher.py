@@ -288,6 +288,7 @@ class App:
         self.measured = read_json(self.data / "measured.json", {})
         self.ran = read_json(self.data / "caricati.json", {})
         self.own_key, self.using = vault.load(self.data / "chiave-strata.bin"), {}
+        self.newest, self.answers, self.asking = {}, {}, {"fit": threading.Lock(), "args": threading.Lock()}
         self.job, self.lock, self.errors = jobs.Job(), threading.Lock(), []
         self.refreshing, self.revision, self.tried, self.card = threading.Lock(), 0, None, None
         self.data.mkdir(parents=True, exist_ok=True)
@@ -612,7 +613,7 @@ class App:
     def state(self, _):
         with self.lock:
             engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self._home(n), "update": self._update_for(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
-                           "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files", "was")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files")) and not m.get("unofficial")} for m in f["models"]]} for n, f in self.found.items()}
+                           "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files", "was", "extras", "hw")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files")) and not m.get("unofficial")} for m in f["models"]]} for n, f in self.found.items()}
             return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "hidden": self.hidden, "support": self.support, "bases": self.bases, "errors": self.errors, "engines": engines,
                     "release": self._release(), "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
 
@@ -678,7 +679,7 @@ class App:
 
     def _fit(self, n, m):
         got = self.measured.get(self._key(n, m))
-        if not got or got["sig"] != self._sig(n, m):
+        if not got or {**got["sig"], "valori": None} != {**self._sig(n, m), "valori": None} or not self._alike(n, m, got["sig"]["valori"]):
             return m["fit"]
         return {**m["fit"], "v": "ok" if m["fit"]["v"] == "?" else m["fit"]["v"], "vram": got["vram"], "ram": got["ram"], "missing": None, "source": "misurato",
                 "why": f"Caricato qui: {basalt.num(got['vram'])} GiB sulla scheda e {basalt.num(got['ram'])} di RAM, contesto compreso."}
@@ -687,7 +688,12 @@ class App:
         """Questo modello e' gia' acceso, con i parametri di adesso?"""
         on = self._on(n)
         same = bool(on and on["slug"]) and (on["id"] == m["id"] if on["id"] else on["slug"] == (m["version"] or "").lower())
-        return same and on.get("values", now := self._values(n, m)) == now
+        return same and ("values" not in on or self._alike(n, m, on["values"]))
+
+    def _alike(self, n, m, was):
+        """I valori di allora sono quelli di adesso? Una voce che allora non c'era vale se e' rimasta come nel profilo."""
+        rows = {p["key"]: p for p in self.engines[n].params(m, self._saved_for(n, m))}
+        return was.keys() - {"vision-mode"} <= rows.keys() and all(p["value"] == was.get(k, p.get("profile")) for k, p in rows.items())  # vision-mode adesso e' dentro vision
 
     def _values(self, n, m):
         return {p["key"]: p["value"] for p in self.engines[n].params(m, self._saved_for(n, m))}
@@ -1038,7 +1044,7 @@ class App:
             job.log("Watt da misurare: la scheda non ha mai lavorato abbastanza da leggerne il limite.")
         return {"date": datetime.now(timezone.utc).isoformat(), "engine": n, "version": self.versions[n], "model": m.get("version") or m["id"], "bytes": m.get("local_bytes"), "watt": watt,
                 "drafter": want["drafter"], "name": want["name"], "context": want["context"], "vision": want["vision"], "values": {r["key"]: r["value"] for r in rows if r["key"] in picked},
-                "params": {r["key"]: r["value"] for r in e.params(m, lit) if r["key"] not in CHOSEN}, **got, "quality": got.get("quality"), "images": images, "common": texts, "seconds": round(time.monotonic() - begin)}
+                "params": {r["key"]: r["value"] for r in e.params(m, lit) if r["key"] not in CHOSEN}, "profile": {r["key"]: r["profile"] for r in e.params(m, lit) if "profile" in r and r["key"] not in CHOSEN}, **got, "quality": got.get("quality"), "images": images, "common": texts, "seconds": round(time.monotonic() - begin)}
 
     def _heavy(self, n, m):
         """Il file piu' pesante del modello: sta sul disco che conta."""
@@ -1347,6 +1353,44 @@ class App:
         m = self._model(a)
         return {"params": self.engines[a["engine"]].params(m, self._saved_for(a["engine"], m))}
 
+    def preview(self, a):
+        """Con i valori scelti adesso: la memoria, o con "args" gli argomenti che il motore ricevera'. None = non si sa, o nel frattempo la scelta e' cambiata."""
+        n, m = a.get("engine"), self._model(a)
+        what, e = "args" if a.get("args") else "fit", self.engines[n]
+        if not m["path"] or not hasattr(e, "started"):
+            return {what: None}
+        if what == "fit" and (known := self._fit(n, m)).get("source") == "misurato":
+            return {"fit": known}
+        rows = e.params(m, self._saved_for(n, m))
+        key = json.dumps([what, self.revision, n, m["id"], [r["value"] for r in rows]])
+        with self.lock:
+            self.newest[what] = key
+        with self.asking[what]:  # una domanda alla volta: chi aspettava con una scelta gia' cambiata rinuncia
+            if key not in self.answers:
+                if self.newest[what] != key:
+                    return {what: None}
+                got = e.started(m, rows) if what == "args" else e.fit_with(m, rows, self.hw)
+                with self.lock:  # l'altra domanda puo' aver risposto intanto
+                    self.answers = {**dict(list(self.answers.items())[-40:]), key: got}
+                return {what: got}
+            return {what: self.answers.get(key)}
+
+    def extra(self, a):
+        """Scarica un file che manca a un modello installato: il drafter o Loop."""
+        n, m, what = a.get("engine"), self._model(a), a.get("what")
+        x = (m.get("extras") or {}).get(what) if isinstance(what, str) else None
+        if not x or not m["path"]:
+            raise ValueError("Strata non dice da dove prendere questo file")
+
+        def work(job):
+            try:
+                got = self.engines[n].fetch_extra(job, m, what)
+            finally:
+                self.refresh()
+            if got:
+                job.update(100, f"{x['name']} è sul PC: adesso puoi accenderlo nei parametri")
+        return {"started": self.job.start(f"Download di {x['name']}", work)}
+
     def save(self, a):
         """values = {parametro: valore}; None torna al consigliato, "default" segue il default del motore."""
         m, values = self._model(a), a.get("values") or {}
@@ -1355,6 +1399,12 @@ class App:
             if k not in rows:
                 raise ValueError("questo modello non ha quel parametro")
             if v is None or v == "default":
+                continue
+            if rows[k].get("strict") and v not in [*rows[k]["options"], rows[k].get("profile")]:
+                raise ValueError(f"valore non valido per {k}")
+            if hasattr(self.engines[a["engine"]], "check_value"):
+                self.engines[a["engine"]].check_value(rows[k], str(v))
+            if rows[k].get("type") == "text":
                 continue
             if not re.fullmatch(r"[\w.,:+-]{1,40}", str(v)):
                 raise ValueError(f"valore non valido per {k}")
@@ -1467,7 +1517,7 @@ class App:
             write_json(self.data / "updates.json", self.updates)
 
     def api(self):
-        return {"upgrade": self.upgrade, "catalogue": self.catalogue, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "skip": self.skip, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
+        return {"preview": self.preview, "extra": self.extra, "upgrade": self.upgrade, "catalogue": self.catalogue, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "skip": self.skip, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
 
 
 def _listening(port):

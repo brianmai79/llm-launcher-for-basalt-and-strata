@@ -134,11 +134,28 @@ At the bottom are the repositories the launcher can't install, with the reason f
 
 ## Change the parameters
 
-The engine parameters are on the right of the Dashboard. In the Test bench, open them with "Engine parameters". Purple values are defaults and white ones have been changed. Click a name to read what it does.
+The engine parameters are in the Dashboard, next to the memory the model needs. In the Test bench, open them with "Engine parameters". Purple values are defaults and white ones have been changed. Click a name to read what it does.
 
 "Use defaults" resets everything to the engine's values. With Basalt there is also "Use recommended", with values chosen for a PC with a 16 GB card and 32 GB of RAM. With Strata, "Use my profile" goes back to the ones in Strata Desktop.
 
 Changes apply from the next start. If the model is running, the page says "Parameters changed" and "Start" reloads it.
+
+### Strata models
+
+The main choices are buttons. You only see the ones the model has:
+
+- "Context": how much text the model keeps in mind. Under it is the memory the cache takes.
+- "Vision": off, on the processor, on the graphics card, or "Auto" to let Strata decide. If the profile has no image reader, add it from the Strata app.
+- "Drafter": the ones the model has. If the file is missing and Strata publishes its size and hash, a button downloads it next to the model and checks it. Otherwise the page sends you to the Strata app.
+- "Reasoning": the levels change with the model family.
+- "Loop": only for Qwen4. The model goes over every word twice, so it is slower and answers better. While it is on, Strata keeps the drafter off.
+- "Computer use": "Leave room" keeps some memory free for other programs. Only for Qwen4 and NemoChonk. If you set the reserved memory yourself, your number is used.
+
+"Other settings" has the cache format, the reserved memory, temperature and the other sampling values, the reasoning limit, the API key and "Free arguments", which go to Strata's engine as you write them. Address, port and keys can't be written there.
+
+The memory bars follow your choices, using Strata's own calculation. For Qwen4 that calculation ignores "Computer use" and where the image reader runs, so the bars don't move for those two. For Glimmer, DeepSeek and Ling the bars stay at the profile's values, and the page says so. "At the next start" lists what differs from the Strata profile and the arguments the engine will receive. For Qwen4 they can take about 15 seconds to appear. For Ling, Inkling and Hy4 the list leaves out vision and drafter, which Strata adds at start if the engine can use them.
+
+The launcher starts a copy of the profile, so the one in the Strata app stays as it was.
 
 ## Check Codex
 

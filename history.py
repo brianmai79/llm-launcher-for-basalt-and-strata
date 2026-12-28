@@ -51,7 +51,8 @@ def compare(rows, vision, test):
     if not rows:
         return None
     last = rows[-1]
-    same = lambda r: all(r[k] == last[k] for k in ("engine", "model", "version", "bytes", "params")) and r.get("engine_version") == last.get("engine_version") and abs((r["watt"] or 0) - (last["watt"] or 0)) <= 0.1 * (last["watt"] or 0)
+    params = lambda r: {**(last.get("profile") or {}), **{k: v for k, v in r["params"].items() if k != "vision-mode"}}  # una voce che allora non c'era vale come nel profilo; vision-mode adesso e' dentro vision
+    same = lambda r: all(r[k] == last[k] for k in ("engine", "model", "version", "bytes")) and params(r) == params(last) and r.get("engine_version") == last.get("engine_version") and abs((r["watt"] or 0) - (last["watt"] or 0)) <= 0.1 * (last["watt"] or 0)
     cells = {f"{r['drafter']}|{r['context']}": {**r["speeds"][test], **{k: r[k] for k in ("drafter", "context", "quality", "date")}, "name": r.get("name") or r["drafter"]} for r in rows if same(r)}
     right = lambda c: (c["quality"] or {}).get("right")
     top_right = max((right(c) for c in cells.values() if right(c) is not None), default=0)

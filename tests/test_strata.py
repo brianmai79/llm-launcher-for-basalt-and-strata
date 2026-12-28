@@ -205,11 +205,12 @@ class ListTest(unittest.TestCase):
         self.assertIn(gone.name, m["note"])
         self.assertTrue(all(x["path"] for x in self.models() if x["version"] != UKISAI))
 
-    def test_plan_already_written_by_strata_wins(self):
-        m = next(m for m in self.models() if m["version"] == "nemochonk-compact")
-        f = m["fit"]
+    def test_plan_written_by_strata_counts_only_without_a_new_one(self):
+        compact = lambda: next(m for m in self.models() if m["version"] == "nemochonk-compact")["fit"]
+        self.assertEqual(compact()["v"], "ok")  # quello scritto non segue i valori scelti
+        self.fake_fits = lambda hw, items: {i["id"]: {"v": "?", "why": "", "source": None} for i in items}
+        f = compact()
         self.assertEqual((f["v"], f["vram"], f["ram"], f["ssd"], f["source"]), ("lento", 14.1, 20.8, 5.1, "motore"))
-        self.assertNotIn(m["id"], [i["id"] for i in self.asked])
 
     def test_fit_uses_the_context_and_cache_of_the_profile(self):
         self.models()
