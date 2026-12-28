@@ -217,8 +217,8 @@ function nextStart(m) { // cosa cambia rispetto al profilo, e cosa riceve davver
   return `<div class="ahead" role="group" aria-label="Al prossimo avvio"><h4>Al prossimo avvio</h4>
     ${diff.length ? `<ul>${diff.map(p => `<li><span>${esc(paramName(p))}</span> <b>${esc(say(p, p.profile ?? p.default))}</b> <span aria-label="diventa">→</span> <b>${esc(say(p, p.value))}</b></li>`).join('')}</ul>` : `<p class="small">${sel.engine === 'basalt' ? 'Nessuna modifica: parte con i default.' : 'Nessuna modifica: parte come nel profilo.'}</p>`}
     ${sel.engine !== 'basalt' && diff.length && mine.fit === null && !mine.wait ? '<p class="small muted">La memoria qui sopra è quella del profilo: per questo modello Strata non la ricalcola.</p>' : ''}
-    ${mine.args && /^(hy4|ling|inkling)/i.test(m.version) ? '<p class="small muted">Visione e drafter non compaiono qui sotto: Strata li aggiunge all\'avvio, se il motore li sa usare.</p>' : ''}
-    ${sel.engine === 'basalt' ? '' : mine.args ? `<p class="small muted">Argomenti che il motore riceve:</p><p class="mono args" translate="no" tabindex="0" role="region" aria-label="Argomenti del motore">${esc(mine.args.join(' '))}</p>`
+    ${mine.args?.bare ? '<p class="small muted">Visione e drafter non compaiono qui sotto: il motore di questa famiglia non è installato, e Strata lo chiede a lui.</p>' : ''}
+    ${sel.engine === 'basalt' ? '' : mine.args ? `<p class="small muted">Argomenti che il motore riceve:</p><p class="mono args" translate="no" tabindex="0" role="region" aria-label="Argomenti del motore">${esc(mine.args.list.join(' '))}</p>`
     : `<p class="small muted">${mine.wait ? 'Chiedo a Strata gli argomenti veri. Può volerci un quarto di minuto.' : esc(mine.error || '')}</p>`}</div>`;
 }
 
@@ -229,7 +229,7 @@ function mainField(p) { // le scelte principali: tutte in vista, un clic
   return `<div class="onep"><div class="top"><button class="k" data-help="${p.key}" data-k="h:${p.key}" aria-expanded="${shown}">${esc(paramName(p))}${p.name ? ` <span>${esc(p.name)}</span>` : ''}</button>${backLink(p)}</div>
     <div class="popt" role="group" aria-label="${esc(paramName(p))}">${known.map(o => `<button data-set="${p.key}" data-value="${esc(o)}" data-k="s:${p.key}:${esc(o)}" aria-pressed="${o === p.value}" class="${o !== p.value ? '' : p.value === p.default ? 'd' : 'c'}" ${p.blocked ? 'disabled' : ''}>${esc(say(p, o))}</button>`).join('')}</div>
     ${p.blocked ? `<p class="small stop">${esc(p.blocked)}</p>` : p.note && !(shown && p.note === p.help) ? `<p class="small muted">${esc(p.note)}</p>` : ''}
-    ${p.get ? `<button class="btn" data-extra="${p.get.what}" data-k="x:${p.get.what}" ${live?.job.running || acting ? 'disabled' : ''}>Scarica ${esc(p.get.name)} · ${num(p.get.bytes / 2 ** 30)} GiB</button>` : ''}${shown ? helpBox(p) : ''}</div>`;
+    ${p.get ? `<button class="btn" data-extra="${p.get.what}" data-k="x:${p.get.what}" ${live?.job.running || acting ? 'disabled' : ''}>${p.get.bytes ? `Scarica ${esc(p.get.name)} · ${num(p.get.bytes / 2 ** 30)} GiB` : `Prepara ${esc(p.get.name)}`}</button>` : ''}${shown ? helpBox(p) : ''}</div>`;
 }
 function paramRow(p) {
   const isB = sel.engine === 'basalt', isDef = p.value === p.default, shown = open === p.key, id = `p-${p.key}`, name = esc(paramName(p));

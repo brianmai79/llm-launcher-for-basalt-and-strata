@@ -146,14 +146,16 @@ The main choices are buttons. You only see the ones the model has:
 
 - "Context": how much text the model keeps in mind. Under it is the memory the cache takes.
 - "Vision": off, on the processor, on the graphics card, or "Auto" to let Strata decide. If the profile has no image reader, add it from the Strata app.
-- "Drafter": the ones the model has. If the file is missing and Strata publishes its size and hash, a button downloads it next to the model and checks it. Otherwise the page sends you to the Strata app.
-- "Reasoning": the levels change with the model family.
+- "Drafter": the ones the model has. If the file is missing, "Download" puts it next to the model and checks it. For Qwen4 models in GGUF format Strata prepares it, either from the model you already have ("Prepare") or after downloading the pieces. Once it is ready, turn it on here. If the page has no button, add the drafter from the Strata app.
+- "Reasoning": the levels change with the model family. "Start" also writes the level you chose into the Codex configuration, if the model has a matching one.
 - "Loop": only for Qwen4. The model goes over every word twice, so it is slower and answers better. While it is on, Strata keeps the drafter off.
 - "Computer use": "Leave room" keeps some memory free for other programs. Only for Qwen4 and NemoChonk. If you set the reserved memory yourself, your number is used.
 
 "Other settings" has the cache format, the reserved memory, temperature and the other sampling values, the reasoning limit, the API key and "Free arguments", which go to Strata's engine as you write them. Address, port and keys can't be written there.
 
-The memory bars follow your choices, using Strata's own calculation. For Qwen4 that calculation ignores "Computer use" and where the image reader runs, so the bars don't move for those two. For Glimmer, DeepSeek and Ling the bars stay at the profile's values, and the page says so. "At the next start" lists what differs from the Strata profile and the arguments the engine will receive. For Qwen4 they can take about 15 seconds to appear. For Ling, Inkling and Hy4 the list leaves out vision and drafter, which Strata adds at start if the engine can use them.
+The memory bars follow your choices, using Strata's own calculation. For Glimmer that calculation leaves out the context cache. The launcher adds it, so the total is an estimate. If the model doesn't fit with the parameters you chose, "Start" stops and says why.
+
+"At the next start" lists what differs from the Strata profile and the arguments the engine will receive. For Qwen4 they can take about 15 seconds to appear. For Ling, Inkling and Hy4, Strata asks the engine whether it can use vision and a drafter. If that engine isn't installed yet, the list leaves those two out and the page says so.
 
 The launcher starts a copy of the profile, so the one in the Strata app stays as it was.
 
@@ -162,6 +164,8 @@ The launcher starts a copy of the profile, so the one in the Strata app stays as
 The "Configuration file" panel shows the path of `config.toml` and the model it points to. "Show the file" opens it in the page, with `***` in place of values that may contain a key. "Align Codex" only rewrites the lines needed for the running model.
 
 Codex reads the file when it starts. If the page says "Needs reopening", Codex is still using the previous model.
+
+Codex sends a reasoning level with every request, and Strata's engine follows it. If you change the level inside Codex, that one is used until the next "Start" or "Align Codex". With a model that has no level to choose here, such as the Basalt ones, the file goes back to the level you had before.
 
 ## Download and delete
 
@@ -184,7 +188,7 @@ If the engine or model repository has an open issue saying the model doesn't loa
 
 ## Measure a model
 
-Press "Test…" in the Dashboard or the Test bench, then choose models, drafters, contexts and vision. You can tick several models, even from both engines: they are tested one at a time, each with the drafters it has. The drafter suggests words ahead and the model confirms them, which changes the speed but not the answers. With Strata you see only the drafters the model already has, because Strata starts without one when the file is missing. To get a missing drafter, turn it on in Strata's app, which downloads it. Before starting you see the number of combinations and the estimated time, for each model and in total.
+Press "Test…" in the Dashboard or the Test bench, then choose models, drafters, contexts and vision. You can tick several models, even from both engines: they are tested one at a time, each with the drafters it has. The drafter suggests words ahead and the model confirms them, which changes the speed but not the answers. With Strata you see only the drafters the model already has, because Strata starts without one when the file is missing. To get a missing drafter, press "Download" or "Prepare" in the model's parameters, in the Dashboard. Before starting you see the number of combinations and the estimated time, for each model and in total.
 
 Each combination runs 3 speed rounds. The full test adds 12 questions with known answers; "Model comparison only" just measures speed on three texts shared by all models. If you cancel, finished combinations stay saved. The test asks before stopping a running engine, and leaves it off at the end.
 

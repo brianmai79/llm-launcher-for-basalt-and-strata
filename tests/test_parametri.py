@@ -1,13 +1,16 @@
 """I parametri di un avvio, come li sceglie l'app di Strata: cio' che si vede e' cio' che il motore riceve."""
 import json
+import sys
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import launcher
 import strata
+import strata_fit
 
 HW = {"gpu": "RTX 5090 Laptop", "vram_gib": 15.9, "ram_gib": 31.8, "disks": {}}
 NEMO = {"model_name": "nemochonk-gsq-rco-iq2_xs", "arch": "nemochonk", "nemochonk_vision": "V", "nemochonk_vision_device": "cpu", "ui_vision_device": "yes", "ui_vision_enabled": True,
@@ -177,6 +180,69 @@ class Drafter(Base):
         with self.assertRaises(ValueError):
             strata.fetch_extra(mock.Mock(), m, "altro", fetch)
 
+    def test_a_revision_and_a_fingerprint_read_from_the_page(self):
+        """Il file di Glimmer sta a una versione precisa del repository; di quello di DeepSeek Strata dichiara solo la dimensione."""
+        pin = {**self.PIN["drafting"], "repo": "a/b", "path": "d.gguf", "bytes": 5}
+        for more, page, url in (({"revision": "abc"}, None, "/a/b/resolve/abc/d.gguf"), ({"sha256": None}, {"size": 5, "lfs": {"sha256": "f" * 64}}, "/a/b/resolve/main/d.gguf"), ({"sha256": None}, {"size": 6, "lfs": {"sha256": "f" * 64}}, None), ({"sha256": None}, {"size": 5}, None)):
+            with self.subTest(more, page=page):
+                m, fetch = self.model(NEMO, {"drafting": {**pin, **more}}), mock.Mock(return_value=False)
+                with mock.patch.object(strata.hf, "_fetch", return_value={"siblings": [{"rfilename": "d.gguf", **(page or {})}]}) as ask:
+                    if url:
+                        strata.fetch_extra(mock.Mock(cancelled=False), m, "drafting", fetch)
+                        self.assertTrue(fetch.call_args.args[1].endswith(url))
+                        self.assertEqual(fetch.call_args.args[3], "f" * 64 if page else "0" * 64)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "impronta"):
+                            strata.fetch_extra(mock.Mock(cancelled=False), m, "drafting", fetch)
+                        fetch.assert_not_called()
+                self.assertEqual(ask.called, bool(page))
+
+    def test_the_layer_of_qwen4_is_prepared_by_strata(self):
+        made = self.dir / "mtp-rt-blk40"
+        pin = {"drafting": {"name": "MTP", "file": "mtp-rt-blk40", "make": ["b", "shard.gguf"], "bytes": 0, "room": 10, "folder": str(self.dir)}}
+        m = self.model(QWEN, pin, qwen4_mtp=None)
+        m["ready"] = {"mtp": False, "dflash2": False}
+        r = self.rows(m)["drafting"]
+        self.assertEqual((r["options"], r["get"], "MTP" in r["why"]), (["auto", "off"], {"what": "drafting", "name": "MTP", "bytes": 0}, True))
+
+        def follow(job, argv, read):
+            read("tensori: 1.50 / 3.00 GB (50%)")
+            self.assertEqual(argv[-5:], ["make", str(self.dir), "b", "shard.gguf", str(self.dir)])
+            made.mkdir()
+            (made / "dense.bin").write_bytes(b"x")
+            (made / ".strata-prepared.json").write_text("{}", encoding="utf-8")
+            return 0
+
+        def stopped(job, argv, read):
+            made.mkdir()
+            (made / "dense.bin").write_bytes(b"x")
+        with mock.patch.object(strata, "_follow", stopped):
+            self.assertFalse(strata.fetch_extra(mock.Mock(cancelled=True), m, "drafting"))
+        self.assertFalse(made.exists())  # lasciato a meta' sembrerebbe pronto
+        job = mock.Mock(cancelled=False)
+        with mock.patch.object(strata, "_follow", follow):
+            self.assertTrue(strata.fetch_extra(job, m, "drafting"))
+        self.assertIn(50, [c.args[0] for c in job.update.call_args_list])
+        with mock.patch.object(strata, "_follow", side_effect=lambda job, argv, read: read("[!]  manca lo spazio") or 1), self.assertRaisesRegex(ValueError, "manca lo spazio"):
+            strata.fetch_extra(job, m, "drafting")
+        with mock.patch.object(strata, "_follow", return_value=None):
+            self.assertFalse(strata.fetch_extra(job, m, "drafting"))
+        m["ready"], m["extras"]["drafting"]["at"] = {"mtp": True, "dflash2": False}, str(made)
+        self.assertEqual(self.rows(m)["drafting"]["options"], ["auto", "mtp", "off"])
+        got = self.run_with(m, {"drafting": "mtp"})
+        self.assertEqual((got["qwen4_mtp"], got["qwen4_mtp_mode"]), (str(made), "on"))
+        self.assertEqual(self.run_with(m, {})["qwen4_mtp"], str(made))  # con «auto» Strata lo usa solo se il profilo lo nomina
+        self.assertNotIn("qwen4_mtp", self.run_with(m, {"drafting": "off"}))
+        self.assertNotIn("qwen4_mtp", json.loads(Path(m["path"]).read_text(encoding="utf-8")))
+
+    def test_strata_builds_the_layer_the_way_its_installer_does(self):
+        for inside in (True, False):
+            setup = types.ModuleType("setup")
+            setup.qwen4_gguf_file_mtp_rt, setup.qwen4_gguf_mtp_rt = mock.Mock(return_value=self.dir), mock.Mock(return_value=None)
+            with self.subTest(inside), mock.patch.dict(sys.modules, {"setup": setup}), mock.patch.dict("os.environ"):
+                self.assertEqual(strata_fit.make(str(self.dir), "b", "s.gguf" if inside else "", str(self.dir)), 0 if inside else 1)
+                self.assertEqual((setup.qwen4_gguf_file_mtp_rt.called, setup.qwen4_gguf_mtp_rt.called), (inside, not inside))
+
 
 class Rest(Base):
     def test_context_is_a_list(self):
@@ -236,15 +302,38 @@ class Rest(Base):
         m = self.model(QWEN, api_key="sk-segreto")
         with mock.patch.object(strata.subprocess, "run", return_value=mock.Mock(stdout=json.dumps({"args": ["--native", "C:\\m\\x.gguf", "--spec", "3", "--hf-token", "abc", "--api-key=sk-1", "--api-key sk-2"]}).encode())) as run:
             got = strata.started(m, strata.params(m, {}))
-        self.assertEqual(got, ["--native", "x.gguf", "--spec", "3", "--hf-token", "***", "--api-key=***", "--api-key=***"])
+        self.assertEqual(got["list"], ["--native", "x.gguf", "--spec", "3", "--hf-token", "***", "--api-key=***", "--api-key=***"])
         self.assertNotIn(b"sk-segreto", run.call_args.kwargs["input"])
+
+
+class RealArguments(unittest.TestCase):
+    """Hy4, Ling e Inkling aggiungono visione e drafter solo se il programma del motore dice che li sa usare."""
+    def start(self, cfg, engine):
+        def component(c):
+            if not engine:
+                raise SystemExit(5)  # come Strata quando il motore non e' installato
+            return {**c, "exe": engine}
+        server = types.ModuleType("serve.server")
+        server.with_component_engine = component
+        server.engine_args = lambda c, exe: ["--ctx", "8192", *(["--vision", exe] if exe else [])]
+        package = types.ModuleType("serve")
+        package.server = server
+        with mock.patch.dict(sys.modules, {"serve": package, "serve.server": server}):
+            return strata_fit.start(cfg)
+
+    def test_the_engine_is_asked_when_it_is_installed(self):
+        for arch in ("ling32", "hy4flash", "inkling2_loop"):
+            with self.subTest(arch):
+                self.assertEqual(self.start({"arch": arch}, __file__), {"args": ["--ctx", "8192", "--vision", __file__], "bare": False})
+                self.assertEqual(self.start({"arch": arch}, None), {"args": ["--ctx", "8192"], "bare": True})
+        self.assertEqual(self.start({"arch": "nemochonk"}, __file__), {"args": ["--ctx", "8192"], "bare": False})
 
 
 class Panel(Base):
     """Le azioni della pagina, con la vera strata.py e senza Strata."""
     def app(self, m):
         hw = lambda: {**HW, "driver": "1", "vram_used_gib": 1.0, "ram_used_gib": 9.0, "watt": 175}
-        with mock.patch.object(strata, "list_models", return_value=[m]):
+        with mock.patch.object(strata, "list_models", return_value=[m]), mock.patch.object(strata, "read_catalog", return_value={"models": [], "at": None, "version": None, "installed": True, "error": None, "waiting": False}):  # il catalogo vero vuole 15 secondi e qui non serve
             app = launcher.App(data=self.dir / "data", engines={"strata": strata}, read_hw=hw, scan=lambda *a: {"errors": []}, old_params=self.dir / "no", codex=self.dir / "codex/config.toml", sync=lambda *a: [])
         self.at = {"engine": "strata", "id": m["id"]}
         return app
@@ -272,6 +361,14 @@ class Panel(Base):
             app.preview(self.at)
         self.assertEqual(fit.call_count, 1)
 
+    def test_the_question_about_memory_names_every_choice(self):
+        m = self.model(QWEN, user_args=None)
+        ask = lambda m, saved: strata._item(m, strata._applied(m, strata.params(m, saved)))
+        self.assertEqual([(q["device"], q["reserve"]) for q in (ask(m, {"vision": "gpu"}), ask(m, {"computer": "work"}))], [("gpu", 512), ("on", 1536)])
+        self.assertEqual(ask(self.model(QWEN, vision={**QWEN["vision"], "gpu": True}), {})["device"], "gpu")
+        for arch, family in (("ling32", "ling"), ("muse-glimmer", "glimmer"), ("deepseek41", "deepseek")):
+            self.assertEqual(ask(self.model(NEMO, model_name=family, arch=arch), {})["family"], family)
+
     def test_the_memory_follows_the_values_and_a_measure_wins(self):
         m = self.model(NEMO)
         app, asked = self.app(m), []
@@ -297,6 +394,31 @@ class Panel(Base):
         self.assertEqual(app._fit("strata", m)["source"], "misurato")
         app.save({**self.at, "values": {"computer": "work"}})
         self.assertNotEqual(app._fit("strata", m).get("source"), "misurato")
+
+    def test_whether_it_fits_is_judged_with_the_values_you_chose(self):
+        m = self.model(NEMO)
+        app = self.app(m)
+        big = lambda model, rows, hw: {"v": "no" if {r["key"]: r["value"] for r in rows}["ctx"] == "524288" else "ok", "vram": 1.0, "ram": 1.0, "why": "servono 90 GiB"}
+        ask = {**self.at, "drafters": ["off"], "contexts": [524288], "visions": [False]}
+        with mock.patch.object(strata, "fit_with", big), mock.patch.object(app, "_clear", return_value=([], {"confirm": "x"})):
+            app.start_engine(self.at)
+            app.bench({**ask, "contexts": [32768]})
+            for call in (lambda: app.start_engine({**self.at, **(app.save({**self.at, "values": {"ctx": "524288"}}) and {})}), lambda: app.bench(ask)):
+                with self.assertRaisesRegex(ValueError, "non entra.*90 GiB"):
+                    call()
+            m["fit"] = {"v": "no", "why": "grande"}  # con i valori del profilo non entrerebbe: quelli scelti contano di piu'
+            app.save({**self.at, "values": {"ctx": "8192"}})
+            app.start_engine(self.at)
+        with mock.patch.object(strata, "fit_with", return_value=None), self.assertRaisesRegex(ValueError, "grande"):
+            app.answers = {}
+            app.start_engine(self.at)
+
+    def test_a_model_that_was_loaded_here_fits(self):
+        m = self.model(NEMO)
+        app = self.app(m)
+        m["fit"] = {"v": "no", "why": "grande"}
+        app.measured = {app._key("strata", m): {"sig": app._sig("strata", m), "vram": 13.0, "ram": 17.0}}
+        self.assertEqual(app._fit("strata", m)["v"], "ok")
 
     def test_real_arguments_are_asked_once(self):
         app = self.app(self.model(QWEN))
@@ -329,7 +451,7 @@ class Memory(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             j = {"model_name": "x", "arch": "nemochonk", "ui_vision_enabled": False, "args": ["--model", str(Path(d) / "m.gguf"), "--ctx=8192", "--vision", "v.strata"]}
             (Path(d) / "p.json").write_text(json.dumps(j), encoding="utf-8")
-            got = strata.started({"path": str(Path(d) / "p.json")}, [])
+            got = strata.started({"path": str(Path(d) / "p.json")}, [])["list"]
         self.assertEqual((strata._flags(got)["ctx"], "--vision" in got), ("8192", False))
 
     def test_every_choice_moves_the_memory(self):
@@ -344,6 +466,57 @@ class Memory(unittest.TestCase):
         self.assertLess(got["qoff"]["need_vram"], got["q"]["need_vram"])
         self.assertLess(got["qloop"]["need_vram"], got["q"]["need_vram"])  # Loop pesa meno del drafter che spegne
         self.assertIn("1048576", got["a"]["contexts"])
+
+    def test_the_drafter_of_every_family_can_be_added(self):
+        with tempfile.TemporaryDirectory() as d:
+            for n in ("trunk40.gguf", "Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf"):
+                (Path(d) / n).write_bytes(b"x")
+            args = ["--native", str(Path(d) / "trunk40.gguf")]
+            ask = lambda family, name, **more: strata.fits(HW, [{"id": "x", "family": family, "name": name, "bytes": 0, "ctx": 32768, "kv": None, "args": args, **more}])["x"]
+            got = {f: ask(f, n)["extras"]["drafting"] for f, n in (("ling", "ling-3.2-air"), ("glimmer", "muse-glimmer-1.5-30b-gsq-rco-iq2_xs"), ("deepseek", "deepseek-v4.1-flash-1214-gsq-rco-iq1_s"))}
+            self.assertEqual({k: x["file"] for k, x in got.items()}, {k: strata.BESIDES[k][1] for k in got})
+            self.assertTrue(all(x["bytes"] > 9e8 and "/" in x["repo"] for x in got.values()))
+            self.assertEqual([k for k, x in got.items() if not x["sha256"]], ["deepseek"])
+            self.assertNotEqual(got["glimmer"]["revision"], "main")
+            x = ask("qwen4", "qwen4-35b-a3b-gsq-rco-iq3_s")["extras"]["drafting"]
+            self.assertEqual((x["file"], x["bytes"], x["folder"], Path(x["make"][1]).parent), ("mtp-rt-blk40", 0, d, Path(d)))
+            (Path(d) / "mtp-rt-blk40").mkdir()
+            (Path(d) / "mtp-rt-blk40/dense.bin").write_bytes(b"x")
+            self.assertFalse(ask("qwen4", "qwen4-35b-a3b-gsq-rco-iq3_s")["ready"]["mtp"])  # interrotto a meta'
+            (Path(d) / "mtp-rt-blk40/.strata-prepared.json").write_text("{}", encoding="utf-8")
+            q = ask("qwen4", "qwen4-35b-a3b-gsq-rco-iq3_s")
+            self.assertEqual((q["ready"]["mtp"], q["extras"]["drafting"]["at"]), (True, str(Path(d) / "mtp-rt-blk40")))
+            self.assertNotIn("drafting", ask("qwen4", "qwen4-mio")["extras"])
+
+    def test_qwen4_counts_the_reader_on_the_card_and_the_room_left_to_others(self):
+        qwen = {"family": "qwen4", "name": "qwen4-35b-a3b-gsq-rco-iq3_s", "bytes": 0, "ctx": 131072, "kv": "int8", "vision": True, "reserve": 512}
+        asked = {"cpu": {**qwen, "device": "cpu"}, "gpu": {**qwen, "device": "gpu"}, "work": {**qwen, "work": True, "reserve": 2304}, "mine": {**qwen, "work": True}}
+        got = strata.fits(HW, [{"id": k, **v} for k, v in asked.items()])
+        self.assertEqual(round(got["gpu"]["need_vram"] - got["cpu"]["need_vram"], 1), 1.2)
+        self.assertEqual(round(got["cpu"]["vram"] - got["work"]["vram"], 1), 1.0)  # 1280 MiB li lascia gia' il motore
+        self.assertEqual(round(got["work"]["ram"] - got["cpu"]["ram"], 1), 1.0)
+        self.assertEqual(got["mine"]["vram"], got["cpu"]["vram"])  # il numero scritto da te vince
+        self.assertLess(strata.fits(HW, [{"id": "x", **qwen, "reserve": 4096}])["x"]["vram"], got["cpu"]["vram"])  # anche senza «Lascia spazio»
+
+    def test_a_refusal_says_the_right_reason(self):
+        m = {"family": "glimmer", "name": "muse-glimmer-1.5-30b-gsq-rco-iq2_xs", "bytes": 0, "ctx": 1048576, "kv": "fp16", "vision": True}
+        got = strata.fits({**HW, "vram_gib": 8, "ram_gib": 12}, [{"id": "x", **m}])["x"]
+        self.assertEqual((got["v"], "non bastano" in got["why"]), ("no", True))
+
+    def test_ling_glimmer_and_deepseek_follow_the_choices(self):
+        base = {"bytes": 0, "ctx": 131072, "kv": None, "vision": True, "device": "cpu", "drafter": False}
+        for family, name in (("ling", "ling-3.2-air"), ("glimmer", "muse-glimmer-1.5-30b-gsq-rco-iq2_xs"), ("deepseek", "deepseek-v4.1-flash-1214-gsq-rco-iq1_s")):
+            m = {**base, "family": family, "name": name}
+            got = strata.fits(HW, [{"id": k, **m, **v} for k, v in {"a": {}, "novis": {"vision": False}, "bozze": {"drafter": True}, "gpu": {"device": "gpu"}, "ctx": {"ctx": 524288}}.items()])
+            total = {k: v["vram"] + v["ram"] for k, v in got.items()}
+            with self.subTest(family):
+                self.assertNotIn("?", [v["v"] for v in got.values()])
+                self.assertGreater(got["bozze"]["vram"] + got["bozze"]["ssd"], got["a"]["vram"] + got["a"]["ssd"])
+                self.assertNotEqual({k: got["gpu"][k] for k in ("vram", "ram", "ssd")}, {k: got["a"][k] for k in ("vram", "ram", "ssd")})
+                self.assertTrue(got["novis"]["ssd"] < got["a"]["ssd"] or total["novis"] < total["a"])
+                if family == "glimmer":
+                    self.assertGreater(got["ctx"]["vram"], got["a"]["vram"])
+                    self.assertEqual(got["a"]["source"], "stima")
 
 
 if __name__ == "__main__":

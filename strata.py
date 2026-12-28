@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 import bench
 import files as hub
+import hf
 import history
 import runner
 import support
@@ -443,10 +444,13 @@ def list_models(hw, remote, install_dir=None, fits=None, catalogue=()):
 def _item(m, j, published=0):
     """La domanda per strata_fit: questo modello, avviato con questo profilo."""
     f, files = _flags(j["args"]), _weights(_flags(j["args"]))
-    ctx, pack, name = f.get("max-context") or f.get("ctx"), bool(files) and files[0].suffix == ".strata", j["model_name"]
-    return {"id": m["id"], "name": name, "family": family_of(name) or family_of(j.get("base_family")), "bytes": next((p.stat().st_size for p in files[:1] if p.is_file()), published), "strata": pack,
+    ctx, pack, name, kind = f.get("max-context") or f.get("ctx"), bool(files) and files[0].suffix == ".strata", j["model_name"], _kind(j)
+    where, keep = _vision(j), f.get("vram-reserve-mib")
+    if where == "on" and isinstance(j.get("vision"), dict) and j["vision"].get("gpu") is True:  # nessuna scelta nell'app, ma il profilo lo mette sulla scheda
+        where = "gpu"
+    return {"id": m["id"], "name": name, "family": kind if kind in ("ling", "glimmer", "deepseek") else family_of(name) or family_of(j.get("base_family")), "bytes": next((p.stat().st_size for p in files[:1] if p.is_file()), published), "strata": pack,
             "ctx": int(ctx) if str(ctx).isdigit() else None, "kv": f.get("kv") if isinstance(f.get("kv"), str) else None, "args": j["args"], "mtp": j.get("qwen4_mtp") or (pack and _kind(j) == "qwen4" and _side(j, BESIDES["qwen4"][1])) or None,
-            "catalog": m["family"], "vision": _vision(j) != "off", "device": _vision(j), "drafter": _drafting(j) != "off", "loop": _loop(j) == "on", "work": j.get("ui_resource_profile") == "work"}
+            "catalog": m["family"], "vision": where != "off", "device": where, "reserve": int(keep) if str(keep).isdigit() else None, "drafter": _drafting(j) != "off", "auto": _drafting(j) == "auto", "loop": _loop(j) == "on", "work": j.get("ui_resource_profile") == "work"}
 
 
 # ---------- parametri ----------
@@ -695,7 +699,7 @@ def params(model, saved):
         loop["note"] = HELP["loop"]
     now, offered = _drafting(p), _drafters(model)
     if now:
-        absent = f"Il profilo non ha il suo drafter ({ONE_DRAFTER.get(kind, 'DFlash 2')})." if offered and not {"on", "mtp", "dflash2"} & set(offered) else ""
+        absent = f"Il profilo non ha il suo drafter ({ONE_DRAFTER.get(kind) or (_get(model, 'drafting') or {}).get('name', 'DFlash 2')})." if offered and not {"on", "mtp", "dflash2"} & set(offered) else ""
         get = absent and _get(model, "drafting")
         r = add("drafting", now, offered or OPTIONS["drafting"], main=True, strict=True, name=ONE_DRAFTER.get(kind), **({"get": get} if get else {}))
         r["note"] = absent + ("" if get or not absent else " Accendilo nell'app di Strata, che lo scarica se manca.")
@@ -814,6 +818,10 @@ def _applied(model, rows):
     special = {"loop", "vision", "effort", "drafting", "computer", "reasoning_budget_tokens", "parallel", "extra-args"}
     for r in rows:
         key, value = r["key"], r["value"]
+        if key == "drafting" and _kind(j) == "qwen4" and value in ("auto", "mtp") and not Path(j.get("qwen4_mtp") or "-").exists():  # arrivato dopo l'installazione: il profilo di Strata non lo nomina, e il motore partirebbe senza
+            pack = any(w.suffix == ".strata" for w in _weights(flags))
+            if made := (model.get("extras") or {}).get("drafting", {}).get("at") or (pack and _side(j, BESIDES["qwen4"][1])):
+                j["qwen4_mtp"] = made
         if key == "effort" and value != _effort(j):
             _set_effort(j, value)
         elif key == "drafting" and not r.get("blocked") and (value != _drafting(j) or value == "off" and _kind(j) in ONE_DRAFTER):  # spento nell'app: va scritto lo stesso, vedi _set_drafting
@@ -862,11 +870,12 @@ def fit_with(model, rows, hw):
 
 
 def started(model, rows):
-    """Gli argomenti che il motore ricevera' davvero, chiesti alla funzione con cui Strata lo avvia. La prima risposta puo' volere un quarto di minuto: Strata chiede a Windows che schede ci sono."""
+    """{list, bare}: gli argomenti che il motore ricevera' davvero (bare = mancano visione e drafter, perche' il motore non e' installato), chiesti alla funzione con cui Strata lo avvia. La prima risposta puo' volere un quarto di minuto: Strata chiede a Windows che schede ci sono."""
     j = {k: v for k, v in _applied(model, rows).items() if not SECRET.search(k)}
     try:
         r = subprocess.run([str(PYTHON), "-B", "-X", "utf8", str(HERE / "strata_fit.py"), str(CONTROL)], input=json.dumps({"start": j}).encode(), env=env(), capture_output=True, timeout=90, creationflags=NO_WINDOW)
-        args = json.loads(r.stdout)["args"]
+        got = json.loads(r.stdout)
+        args = got["args"]
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
         raise ValueError("Strata non ha detto quali argomenti userebbe") from None
     out = []
@@ -874,20 +883,58 @@ def started(model, rows):
         if (m := JOINED.fullmatch(a)) and SECRET.search(m[1]):
             a = f"{m[1]}=***"
         out.append("***" if out and out[-1].startswith("--") and SECRET.search(out[-1]) and not a.startswith("--") else Path(a).name if _is_path(a) else a)
-    return out
+    return {"list": out, "bare": bool(got.get("bare"))}
+
+
+def _fingerprint(x, revision):
+    """L'impronta pubblicata sulla pagina, per un file di cui Strata dichiara solo la dimensione."""
+    page = hf._fetch(f"{hf.API}models/{quote(x['repo'])}/revision/{quote(revision)}?blobs=true")
+    f = next((f for f in page.get("siblings") or [] if f.get("rfilename") == x["path"]), {})
+    sha = (f.get("lfs") or {}).get("sha256")
+    if f.get("size") != x["bytes"] or not re.fullmatch(r"[0-9a-f]{64}", str(sha)):
+        raise ValueError(f"{x['name']}: la pagina non dà un'impronta per il file che Strata si aspetta")
+    return sha
+
+
+def _make(job, model, x):
+    """Lo strato di bozza di un Qwen4 GGUF lo prepara Strata, dal modello o dai pezzi che scarica."""
+    hub.room([(x["folder"], x["room"])])
+    said = []
+
+    def read(line):
+        if line.startswith("[!]"):
+            said.append(line[3:].strip())
+        if m := re.search(r"(\d+\.\d+) / (\d+\.\d+) GB", line):
+            job.update(100 * float(m[1]) / max(float(m[2]), 0.01), f"Scarico {x['name']}: {_num(float(m[1]))} di {_num(float(m[2]))} GB")
+        elif line:
+            job.log(line)
+    job.update(None, f"Strata prepara {x['name']}")
+    made = Path(x["folder"]) / x["file"]
+    fresh = not made.exists()
+    code = _follow(job, [str(PYTHON), "-B", "-X", "utf8", str(HERE / "strata_fit.py"), str(CONTROL), "make", x["folder"], *x["make"], str(Path(model["path"]).parent)], read)
+    if code != 0 and fresh and made.is_dir():  # interrotto: a meta' sembrerebbe pronto. I pezzi scaricati stanno altrove e restano
+        shutil.rmtree(made)
+    if code == 0 and not (made / ".strata-prepared.json").is_file():  # resto di un'interruzione, che Strata tiene per buono
+        raise ValueError(f"{made} è incompleta: eliminala e riprova")
+    if code:
+        raise ValueError(f"Strata non ha preparato {x['name']}: {said[-1] if said else f'codice {code}'}")
+    return code == 0
 
 
 def fetch_extra(job, model, what, fetch=None):
-    """Il drafter o il file di Loop, dalla pagina ufficiale e con l'impronta che Strata si aspetta, accanto al modello. True se e' arrivato."""
+    """Il drafter o il file di Loop, dalla pagina ufficiale e con l'impronta attesa, accanto al modello. True se e' arrivato."""
     x = (model.get("extras") or {}).get(what)
     if not x or not model.get("path"):
         raise ValueError("Strata non dice da dove prendere questo file")
+    if x.get("make"):
+        return _make(job, model, x)
     target = _weights(_flags(model["profile"]["args"]))[0].with_name(x["file"])
     if target.is_file():
         return True
     part = target.with_name(target.name + ".part")
     hub.room([(target.parent, x["bytes"] - (part.stat().st_size if part.is_file() else 0))])
-    if not (fetch or hub.fetch)(job, f"{hub.HOST}/{x['repo']}/resolve/main/{quote(x['path'])}", x["bytes"], x["sha256"], part, x["name"]):
+    revision = x.get("revision") or "main"
+    if not (fetch or hub.fetch)(job, f"{hub.HOST}/{x['repo']}/resolve/{quote(revision)}/{quote(x['path'])}", x["bytes"], x["sha256"] or _fingerprint(x, revision), part, x["name"]):
         return False
     part.replace(target)
     return True
@@ -1169,7 +1216,7 @@ def _path_key(p):
 
 
 # i drafter che il launcher mette accanto a un modello, anche scaricati a meta' (allora hanno il nome pubblicato)
-BESIDE = re.compile(r"(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-DMTP5)\.strata(\.part)?|Qwen4-35B-A3B-Loop\.safetensors(\.part)?|Inkling-2-Mini-DFlash2[\w-]*\.\w+\.part|dflash2\.safetensors|(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-DMTP5|Inkling-2-Mini-DFlash2)[\w-]*\.(strata|safetensors)\.\w{8}\.part")
+BESIDE = re.compile(r"(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-DMTP5|Ling-3\.2-Air-MTP)\.strata(\.part)?|(dflash-Muse-Glimmer-1\.5-30B-Q4_K|dspark-DeepSeek-V4\.1-Flash-1214-MXFP4)\.gguf(\.part)?|Qwen4-35B-A3B-Loop\.safetensors(\.part)?|Inkling-2-Mini-DFlash2[\w-]*\.\w+\.part|dflash2\.safetensors|(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-DMTP5|Inkling-2-Mini-DFlash2)[\w-]*\.(strata|safetensors)\.\w{8}\.part")
 
 
 def _used_by_others(model, install_dir):

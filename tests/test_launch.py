@@ -250,6 +250,14 @@ class Launch(unittest.TestCase):
         self.assertEqual(self.synced[0][3], "sk-del-profilo")
         self.assertEqual(app.live({})["on"]["strata"]["slug"], "finto")
 
+    def test_codex_gets_the_reasoning_the_engine_was_started_with(self):
+        app = self.app()
+        for values, want in (({"effort": "off"}, "off"), ({}, None), (None, None)):
+            with mock.patch.object(app, "_mine", return_value=values if values is None else {"id": "a", "values": values}), mock.patch.object(app, "_live_model", return_value={"slug": "x", "efforts": ["none"]}):
+                app.using["basalt"] = ""
+                app._align("basalt", "X", mock.Mock())
+            self.assertEqual(self.synced[-1][1]["effort"], want)
+
     def test_key_written_in_the_page(self):
         app = self.app(other=Keyed("ok"))
         for bad in ("corta", "con spazio dentro", "a\nb=cccccccc"):

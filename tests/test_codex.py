@@ -150,6 +150,46 @@ class SyncTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "slug"):
                 codex._accepted(json.dumps({"models": [{}]}))
 
+    def test_the_reasoning_you_chose_is_the_one_codex_sends(self):
+        """Codex manda sempre un livello, e nel motore vince la richiesta: senza scriverlo qui la scelta del launcher non vale."""
+        for chosen, efforts, want in (("off", ["none", "high"], "none"), ("on", ["none", "high"], "high"), ("max", ["low", "xhigh"], "xhigh"), ("xhigh", ["low", "max"], "max"), ("low", ["low", "high"], "low")):
+            with self.subTest(chosen):
+                codex.sync("strata", {**LIVE, "efforts": efforts, "effort": chosen}, self.home, "k")
+                text = self.config.read_text(encoding="utf-8")
+                self.assertEqual(tomllib.loads(text)["model_reasoning_effort"], want)
+                self.assertEqual(json.loads((self.home / "strata-codex-models.json").read_text(encoding="utf-8"))["models"][0]["default_reasoning_level"], want)
+                self.assertTrue(next(r for r in codex.view(self.config) if r["text"].startswith("model_reasoning_effort"))["own"])
+        codex.sync("basalt", LIVE, self.home)
+        self.assertFalse(next(r for r in codex.view(self.config) if r["text"].startswith("model_reasoning_effort"))["own"])
+
+    def test_your_own_level_comes_back(self):
+        level = lambda: tomllib.loads(self.config.read_text(encoding="utf-8")).get("model_reasoning_effort")
+        for mine in ("medium", None):
+            with self.subTest(mine):
+                self.config.write_text(f'model_reasoning_effort = "{mine}"\n' if mine else 'a = 1\n', encoding="utf-8")
+                for chosen in ("off", "on"):  # due avvii di fila: il primo valore resta quello da ricordare
+                    codex.sync("strata", {**LIVE, "efforts": ["none", "high"], "effort": chosen}, self.home, "k")
+                self.assertEqual(level(), "high")
+                codex.sync("basalt", LIVE, self.home)
+                self.assertEqual(level(), mine)
+        codex.sync("strata", {**LIVE, "effort": "off"}, self.home, "k")
+        self.config.write_text(self.config.read_text(encoding="utf-8").replace('effort = "none"', 'effort = "xhigh"'), encoding="utf-8")  # cambiato dentro Codex
+        codex.sync("basalt", LIVE, self.home)
+        self.assertEqual(level(), "xhigh")
+
+    def test_the_catalog_default_is_a_level_the_model_has(self):
+        read = lambda: json.loads((self.home / "strata-codex-models.json").read_text(encoding="utf-8"))["models"][0]["default_reasoning_level"]
+        codex.sync("strata", {**LIVE, "effort": "off"}, self.home, "k")
+        codex.sync("strata", {**LIVE, "efforts": ["low", "max"]}, self.home, "k")
+        self.assertEqual(read(), "max")
+
+    def test_a_level_the_model_does_not_have_is_left_alone(self):
+        for more in ({}, {"effort": None}, {"effort": "low", "efforts": ["none", "high"]}):
+            with self.subTest(more):
+                before = tomllib.loads(self.config.read_text(encoding="utf-8")).get("model_reasoning_effort")
+                codex.sync("basalt", {**LIVE, **more}, self.home)
+                self.assertEqual(tomllib.loads(self.config.read_text(encoding="utf-8")).get("model_reasoning_effort"), before)
+
     def test_a_context_too_small_for_codex_is_told(self):
         self.assertIn("Attenzione", codex.sync("basalt", {**LIVE, "context": 8192}, self.home)[-1])
         self.assertIn("Attenzione", codex.sync("basalt", {**LIVE, "context": 8192}, self.home)[-1])  # anche se era già allineato
@@ -254,7 +294,7 @@ class View(unittest.TestCase):
 
     def test_the_lines_of_the_launcher_are_marked(self):
         got = self.show('model_reasoning_effort = "high"\nmodel = "qwen"\nmodel_provider = "strata"\n\n[tools]\nmodel = "mio"\n[model_providers.strata]\nname = "Strata"\nenv_key = "STRATA_API_KEY"\n[model_providers.altro]\nname = "Altro"\n')
-        self.assertEqual([(x["n"], x["text"]) for x in got if x["own"]], [(2, 'model = "qwen"'), (3, 'model_provider = "strata"'), (7, "[model_providers.strata]"), (8, 'name = "Strata"'), (9, 'env_key = "STRATA_API_KEY"')])
+        self.assertEqual([(x["n"], x["text"]) for x in got if x["own"]], [(1, 'model_reasoning_effort = "high"'), (2, 'model = "qwen"'), (3, 'model_provider = "strata"'), (7, "[model_providers.strata]"), (8, 'name = "Strata"'), (9, 'env_key = "STRATA_API_KEY"')])
         self.assertEqual((len(got), got[0]["text"], got[5]["text"]), (11, 'model_reasoning_effort = "high"', 'model = "mio"'))
 
     def test_no_secret_reaches_the_page(self):

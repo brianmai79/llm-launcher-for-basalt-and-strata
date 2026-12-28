@@ -83,7 +83,7 @@ function harnessBox(m) {
     return `<button class="pick" data-harness="${id}" data-k="harness:${id}" aria-pressed="${id === harness}" ${ready ? '' : 'disabled'}><span class="radio" aria-hidden="true"></span><span class="t"><span class="n">${name}</span><span class="small muted">${ready ? esc(x[2]) : 'Non installato'}</span></span></button>`; }).join('')}</div>`).join('');
 }
 function launchBox(m) {
-  const k = sel.engine, plan = todo(m), busy = live.job.running && live.job.engine === k, stop = !m.path ? 'Prima scarica il modello.' : m.fit.v === 'no' ? 'Questo modello è troppo grande per questo PC.' : m.needs_update ? `Prima aggiorna ${ENGINES[k]}.` : '';
+  const k = sel.engine, plan = todo(m), busy = live.job.running && live.job.engine === k, stop = !m.path ? 'Prima scarica il modello.' : fitOf(m).v === 'no' ? m.fit.v === 'no' ? 'Questo modello è troppo grande per questo PC.' : 'Con questi parametri il modello non entra in questo PC.' : m.needs_update ? `Prima aggiorna ${ENGINES[k]}.` : '';
   const look = busy || stop ? '' : plan.length ? ' ready' : ' done'; // ready lampeggia: le tre scelte ci sono, manca solo il clic
   return `<button class="btn main${look}" data-act="start" data-on="${k}" data-id="${esc(m.id)}" data-off="${stop || !plan.length ? 1 : ''}" data-k="a:start">${look === ' done' ? 'Avviato' : 'Avvia'}</button>
     ${busy ? '<p class="small muted">In corso…</p>' : stop ? `<p class="small muted">${stop}</p>` : plan.length ? `<ul class="small">${plan.map(p => `<li>${esc(p[0].toUpperCase() + p.slice(1))}</li>`).join('')}</ul>` : '<p class="small muted">Tutto pronto.</p>'}`;

@@ -681,7 +681,7 @@ class App:
         got = self.measured.get(self._key(n, m))
         if not got or {**got["sig"], "valori": None} != {**self._sig(n, m), "valori": None} or not self._alike(n, m, got["sig"]["valori"]):
             return m["fit"]
-        return {**m["fit"], "v": "ok" if m["fit"]["v"] == "?" else m["fit"]["v"], "vram": got["vram"], "ram": got["ram"], "missing": None, "source": "misurato",
+        return {**m["fit"], "v": "ok" if m["fit"]["v"] in ("?", "no") else m["fit"]["v"], "vram": got["vram"], "ram": got["ram"], "missing": None, "source": "misurato",
                 "why": f"Caricato qui: {basalt.num(got['vram'])} GiB sulla scheda e {basalt.num(got['ram'])} di RAM, contesto compreso."}
 
     def _has(self, n, m):
@@ -707,7 +707,7 @@ class App:
             raise ValueError(f"{self.harness.NAMES[h]} non è installato su questo PC")
         if not m["path"]:
             raise ValueError("il modello non è sul PC")
-        self._must_fit(m)
+        self._must_fit(self._ahead(n, m))
         if m.get("needs_update"):
             raise ValueError(f"la versione installata di {TITLES.get(n, n)} non conosce questo modello: aggiornala")
         loaded, c = "harness" in a and self._has(n, m), self._codex()
@@ -761,9 +761,13 @@ class App:
         return busy, {"confirm": " ".join(filter(None, [doubt, key and text, reopen and "Codex Desktop è aperto e legge il modello solo quando parte: lo chiudo e lo riapro, le risposte in corso si interrompono."])), "key": asked}
 
     @staticmethod
-    def _must_fit(m):
-        if m["fit"]["v"] == "no":
-            raise ValueError(f"non entra su questo PC: {m['fit']['why']}")
+    def _must_fit(fit, what=""):
+        if fit["v"] == "no":
+            raise ValueError(f"non entra su questo PC ({what}): {fit['why']}" if what else f"non entra su questo PC: {fit['why']}")
+
+    def _ahead(self, n, m):
+        """La memoria con i parametri scelti adesso; quella di partenza se il motore non sa rifare il conto."""
+        return self.preview({"engine": n, "id": m["id"]}).get("fit") or m["fit"]
 
     def _settled(self):
         """La memoria quando ha smesso di scendere: dopo la chiusura di un motore Windows la libera in qualche secondo."""
@@ -816,7 +820,7 @@ class App:
             live = self._live_model(n)
             if not live:
                 raise ValueError("il motore non dice quale modello ha caricato")
-            lines = self.sync(n, {**live, "name": name}, self.codex.parent, self.using[n], self.settings["lang"])
+            lines = self.sync(n, {**live, "name": name, "effort": ((self._mine(n) or {}).get("values") or {}).get("effort")}, self.codex.parent, self.using[n], self.settings["lang"])
         except (OSError, ValueError) as e:
             self.codex_errors[n] = str(e)
             return False, f"Codex non è allineato: {e}"
@@ -875,6 +879,14 @@ class App:
         n, m = a.get("engine"), self._model(a)
         return {**self._offered(n, m), "minutes": self._lasts(n, m, False), "quick": self._lasts(n, m, True)}
 
+    def _fit_picked(self, n, m, drafter, context, vision):
+        e, mine = self.engines[n], self._saved_for(n, m)
+        rows = hasattr(e, "fit_with") and e.params(m, {**mine, **e.pick(e.params(m, mine), drafter, context, vision)})
+        got = self.measured.get(self._key(n, m))
+        if rows and got and got["sig"] == {**self._sig(n, m), "valori": {r["key"]: r["value"] for r in rows}}:  # con questi valori si e' gia' caricato qui
+            return {**m["fit"], "v": "ok"}
+        return rows and e.fit_with(m, rows, self.hw) or m["fit"]
+
     def _lasts(self, n, m, short):
         """Minuti di una combinazione: la media delle ultime, o una stima se non ce ne sono."""
         took = [r["seconds"] for r in self._tried(n, m) if r.get("seconds") and bool(r.get("short")) == short][-6:]
@@ -909,13 +921,14 @@ class App:
         n, m = a.get("engine"), self._model(a)
         if not m["path"]:
             raise ValueError("il modello non è sul PC")
-        self._must_fit(m)
         offered = self._offered(n, m)
         allowed = {"drafters": [d["id"] for d in offered["drafters"]], "contexts": [c["tokens"] for c in offered["contexts"] if not c["no"]], "visions": offered["vision"]}
         for k, ok in allowed.items():
             if not isinstance(a.get(k), list) or not a[k] or any(type(x) is not type(ok[0]) or x not in ok for x in a[k]):
                 raise ValueError("scegli almeno un drafter, un contesto e uno stato della visione tra quelli offerti")
-        names = {d["id"]: d["name"] for d in offered["drafters"]}
+        names, top, seen = {d["id"]: d["name"] for d in offered["drafters"]}, max(a["contexts"]), max(a["visions"])
+        for d in a["drafters"]:  # il contesto piu' lungo e la visione occupano di piu': se entra cosi', entrano anche le altre combinazioni
+            self._must_fit(self._fit_picked(n, m, d, top, seen), self._label({'name': names[d], 'context': top, 'vision': seen}))
         return n, m, [{"drafter": d, "name": names[d], "lit": allowed["drafters"][0], "context": c, "vision": v, "short": short} for c in sorted(set(a["contexts"])) for v in sorted(set(a["visions"])) for d in allowed["drafters"] if d in a["drafters"]]
 
     def skip(self, a):
@@ -1212,7 +1225,7 @@ class App:
             raise ValueError("non c'è nessun file da scaricare")
         if m.get("unofficial"):
             raise ValueError("Strata non ha questo modello nel suo catalogo")
-        self._must_fit(m)
+        self._must_fit(m["fit"])
         base = files.folder(a["folder"], self.read_hw()["disks"]) if a.get("folder") and not m["path"] else None
         if m["path"]:
             self._busy_with(n, m)
@@ -1389,7 +1402,7 @@ class App:
                 self.refresh()
             if got:
                 job.update(100, f"{x['name']} è sul PC: adesso puoi accenderlo nei parametri")
-        return {"started": self.job.start(f"Download di {x['name']}", work)}
+        return {"started": self.job.start(f"Download di {x['name']}" if x["bytes"] else f"Preparazione di {x['name']}", work)}
 
     def save(self, a):
         """values = {parametro: valore}; None torna al consigliato, "default" segue il default del motore."""

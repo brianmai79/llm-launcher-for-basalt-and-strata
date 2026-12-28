@@ -146,14 +146,16 @@ Le scelte principali sono pulsanti. Vedi solo quelle che il modello ha:
 
 - «Contesto»: quanto testo il modello tiene a mente. Sotto c'è la memoria che occupa la cache.
 - «Visione»: spenta, sul processore, sulla scheda, oppure «Auto» per far decidere a Strata. Se il profilo non ha il lettore di immagini, si aggiunge dall'app di Strata.
-- «Drafter»: quelli che il modello ha. Se il file manca e Strata ne pubblica dimensione e impronta, un pulsante lo scarica accanto al modello e lo controlla. Negli altri casi la pagina ti manda all'app di Strata.
-- «Ragionamento»: i livelli cambiano con la famiglia del modello.
+- «Drafter»: quelli che il modello ha. Se il file manca, «Scarica» lo mette accanto al modello e lo controlla. Per i Qwen4 in formato GGUF lo prepara Strata: a volte dal modello che hai già, con «Prepara», a volte dopo aver scaricato i pezzi. Quando è pronto lo accendi qui. Se la pagina non ha il pulsante, il drafter si aggiunge dall'app di Strata.
+- «Ragionamento»: i livelli cambiano con la famiglia del modello. «Avvia» scrive il livello scelto anche nella configurazione di Codex, se il modello ne ha uno equivalente.
 - «Loop»: solo per Qwen4. Il modello rilegge ogni parola due volte, quindi va più piano e risponde meglio. Finché è acceso, Strata tiene spento il drafter.
 - «Uso del computer»: «Lascia spazio» tiene libera un po' di memoria per gli altri programmi. Solo per Qwen4 e NemoChonk. Se la memoria riservata l'hai scritta tu, vale il tuo numero.
 
 In «Altre impostazioni» ci sono il formato della cache, la memoria riservata, la temperatura e gli altri valori di campionamento, il limite di ragionamento, la chiave API e gli «Argomenti liberi», che arrivano al motore di Strata come li scrivi. Indirizzo, porta e chiavi lì non si possono scrivere.
 
-Le barre della memoria seguono le tue scelte con il conto di Strata. Per Qwen4 quel conto non considera «Uso del computer» né dove gira il lettore di immagini, quindi per queste due scelte le barre non si muovono. Per Glimmer, DeepSeek e Ling le barre restano ai valori del profilo, e la pagina lo scrive. «Al prossimo avvio» elenca le differenze dal profilo di Strata e gli argomenti che il motore riceverà. Per Qwen4 possono volerci circa 15 secondi. Per Ling, Inkling e Hy4 l'elenco non comprende visione e drafter, che Strata aggiunge all'avvio se il motore li sa usare.
+Le barre della memoria seguono le tue scelte con il conto di Strata. Per Glimmer quel conto non comprende la cache del contesto: la aggiunge il launcher, quindi il totale è una stima. Se con i parametri scelti il modello non entra, «Avvia» si ferma e dice perché.
+
+«Al prossimo avvio» elenca le differenze dal profilo di Strata e gli argomenti che il motore riceverà. Per Qwen4 possono volerci circa 15 secondi. Per Ling, Inkling e Hy4 Strata chiede al motore se sa usare visione e drafter: se quel motore non è ancora installato le due voci mancano dall'elenco, e la pagina lo scrive.
 
 Il launcher avvia una copia del profilo: quello dell'app di Strata resta com'era.
 
@@ -162,6 +164,8 @@ Il launcher avvia una copia del profilo: quello dell'app di Strata resta com'era
 Il riquadro «File di configurazione» mostra il percorso di `config.toml` e il modello che indica. «Mostra il file» lo apre nella pagina, con `***` al posto dei valori che possono contenere una chiave. «Allinea Codex» riscrive solo le righe che servono al modello acceso.
 
 Codex legge il file quando parte. Se la pagina dice «Da riaprire», sta ancora usando il modello di prima.
+
+Codex manda un livello di ragionamento con ogni richiesta, e il motore di Strata segue quello. Se lo cambi dentro Codex, vale il livello di Codex fino al prossimo «Avvia» o «Allinea Codex». Con un modello che qui non ha un livello da scegliere, come quelli di Basalt, nel file torna quello che avevi prima.
 
 ## Scaricare ed eliminare
 
@@ -184,7 +188,7 @@ Se nei repository del motore o del modello c'è una segnalazione aperta che dice
 
 ## Misurare un modello
 
-Premi «Prova…» nel Cruscotto o nel Banco prova, poi scegli modelli, drafter, contesti e visione. Puoi spuntare più modelli, anche di tutti e due i motori: si provano uno alla volta, ognuno con i drafter che ha. Il drafter propone parole in anticipo e il modello le conferma: cambia la velocità, non le risposte. Con Strata vedi solo i drafter che il modello ha già, perché se il file manca Strata parte senza. Per averlo, accendilo nell'app di Strata, che lo scarica. Prima di partire vedi il numero di combinazioni e il tempo stimato, per ogni modello e in tutto.
+Premi «Prova…» nel Cruscotto o nel Banco prova, poi scegli modelli, drafter, contesti e visione. Puoi spuntare più modelli, anche di tutti e due i motori: si provano uno alla volta, ognuno con i drafter che ha. Il drafter propone parole in anticipo e il modello le conferma: cambia la velocità, non le risposte. Con Strata vedi solo i drafter che il modello ha già, perché se il file manca Strata parte senza. Per averlo, premi «Scarica» o «Prepara» nei parametri del modello, nel Cruscotto. Prima di partire vedi il numero di combinazioni e il tempo stimato, per ogni modello e in tutto.
 
 Ogni combinazione fa 3 giri di velocità. La prova completa aggiunge 12 domande a risposta nota; «Solo confronto tra modelli» misura soltanto la velocità su tre testi uguali per tutti. Se annulli, le combinazioni finite restano salvate. La prova spegne il motore acceso, dopo una conferma, e alla fine lo lascia spento.
 

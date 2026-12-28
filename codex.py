@@ -24,6 +24,24 @@ PACKAGES = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentV
 PROVIDERS = {"basalt": ("Basalt (locale)", 8080), "strata": ("Strata (locale)", 47831)}
 
 
+def _level(live):
+    """Il livello di Codex che vale quanto la scelta fatta nel launcher; None se il modello non ne ha uno. Codex ne manda sempre uno, e nel motore vince quello della richiesta."""
+    same = {"off": ["none"], "on": ["high"], "max": ["max", "xhigh"], "xhigh": ["xhigh", "max"]}.get(live.get("effort"), [live.get("effort")])
+    return next((e for e in same if e and e in (live["efforts"] or [])), None)
+
+
+def _remember(file, now, level):
+    """(livello da scrivere, vero se la riga va tolta, cosa ricordare): il livello che c'era prima del launcher torna quando il modello acceso non ne ha uno scelto qui."""
+    try:
+        was = json.loads(file.read_text(encoding="utf-8"))
+        ours = isinstance(was, dict) and was["wrote"] == now
+    except (OSError, ValueError, KeyError):
+        was, ours = {}, False
+    if level:
+        return level, False, {"wrote": level, "before": was.get("before") if ours else now}
+    return (was.get("before"), not was.get("before"), None) if ours else (None, False, None)
+
+
 def _norm(s):
     return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
 
@@ -91,7 +109,9 @@ def _catalog(file, engine, live, limit, lang="it"):
     efforts = sorted(live["efforts"] or ["none", "high"], key=lambda e: order.index(e) if e in order else len(order))
     # lo slug e' quello del motore: config.toml punta a quello
     entry.update(slug=slug, context_window=live["context"], max_context_window=live["context"], auto_compact_token_limit=limit, input_modalities=live["modalities"],
-                 supported_reasoning_levels=[{"effort": e, "description": (EFFORTS_EN if lang == "en" else EFFORTS).get(e, e)} for e in efforts])
+                 supported_reasoning_levels=[{"effort": e, "description": (EFFORTS_EN if lang == "en" else EFFORTS).get(e, e)} for e in efforts], )
+    if _level(live) or entry.get("default_reasoning_level") not in efforts:
+        entry["default_reasoning_level"] = _level(live) or ("high" if "high" in efforts else efforts[-1])
     models = [{**FIELDS, **m} for m in models]
     for m in models:
         if "input_modalities" in m:
@@ -99,11 +119,11 @@ def _catalog(file, engine, live, limit, lang="it"):
     return json.dumps({"models": models}, ensure_ascii=False, indent=2)
 
 
-def _config(text, engine, slug, catalog, context, limit, lang="it"):
-    """Cambia le righe prima della prima tabella; il resto del file resta uguale carattere per carattere."""
+def _config(text, engine, slug, catalog, context, limit, lang="it", level=None, drop=False):
+    """Cambia le righe prima della prima tabella; il resto del file resta uguale carattere per carattere. drop = toglie il livello di ragionamento scritto da qui."""
     path = str(catalog)
     values = {"model": json.dumps(slug), "model_provider": json.dumps(engine), "model_catalog_json": f"'{path}'" if "'" not in path else json.dumps(path),
-              "model_context_window": str(context), "model_auto_compact_token_limit": str(limit)}
+              "model_context_window": str(context), "model_auto_compact_token_limit": str(limit), **({"model_reasoning_effort": json.dumps(level)} if level else {})}
     try:
         before = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
@@ -117,6 +137,9 @@ def _config(text, engine, slug, catalog, context, limit, lang="it"):
         top, n = re.subn(rf"""^{key}[ \t]*=[ \t]*(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^"'#\s]+)([ \t]*(?:#[^\r\n]*)?)(?=\r?$)""", lambda m: line + m[1], top, count=1, flags=re.M)
         if not n:
             top = (top.rstrip() + nl if top.strip() else "") + line + nl
+    if drop:
+        top = re.sub(r"^model_reasoning_effort[ \t]*=[^\r\n]*(?:\r?\n|$)", "", top, count=1, flags=re.M)
+        before.pop("model_reasoning_effort", None)
     if rest and not top.endswith("\n" + nl) and not table_follows(text, table):
         top += nl
     if engine not in before.get("model_providers", {}):
@@ -157,7 +180,7 @@ def _dotenv(raw, name, key, engine):
     return text + ("\n" if text and not text.endswith("\n") else "") + f"{name}={value}\n"
 
 
-MINE = ("model", "model_provider", "model_catalog_json", "model_context_window", "model_auto_compact_token_limit")
+MINE = ("model", "model_provider", "model_catalog_json", "model_context_window", "model_auto_compact_token_limit", "model_reasoning_effort")
 PRIVATE = re.compile(r"(?<!env_)key|token|secret|passw|auth|bearer|credential|cookie|headers$|^(env|set|query_params|mcp_servers)$", re.I)
 OPAQUE = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|hf|xox[a-z]|AKIA|eyJ)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
 # di un indirizzo si mostra il server; il resto puo' contenere una chiave, tranne il percorso di un motore di questo PC
@@ -221,6 +244,8 @@ def view(file):
         i = end
     if not any(x["own"] and re.match(rf"model_provider\s*=\s*[\"'](?:{'|'.join(PROVIDERS)})[\"']", x["text"]) for x in out):
         out = [{**x, "own": False} for x in out]  # il modello scelto non e' di questo PC: quelle righe non sono del launcher
+    if not any(x["own"] and re.match(r"model_provider\s*=\s*[\"']strata", x["text"]) for x in out):  # il livello di ragionamento lo scrive solo per Strata
+        out = [{**x, "own": x["own"] and not x["text"].startswith("model_reasoning_effort")} for x in out]
     return out
 
 
@@ -231,7 +256,7 @@ def _write(file, text):
 
 
 def sync(engine, live, home, key="", lang="it"):
-    """live = {slug, name, context, modalities, efforts}, key = quella che il motore chiede, lang = per le voci che Codex mostra. Restituisce cosa ha fatto; ValueError se non ha toccato niente."""
+    """live = {slug, name, context, modalities, efforts, effort (la scelta del launcher, se c'e')}, key = quella che il motore chiede, lang = per le voci che Codex mostra. Restituisce cosa ha fatto; ValueError se non ha toccato niente."""
     home, context = Path(home), int(live["context"] or 0)
     if context <= 0:
         raise ValueError("il motore non dichiara il contesto")
@@ -248,7 +273,13 @@ def sync(engine, live, home, key="", lang="it"):
         raise ValueError("config.toml non è in UTF-8: non lo tocco") from None
     models = _catalog(catalog, engine, live, limit, lang)
     _accepted(models)
-    text, parsed = _config(text, engine, live["slug"], catalog, context, limit, lang)
+    note = home / ".effort-engine-launcher.json"
+    try:
+        now = tomllib.loads(text).get("model_reasoning_effort")
+    except tomllib.TOMLDecodeError:
+        now = None  # lo dice _config, qui sotto
+    level, drop, memo = _remember(note, now, _level(live))
+    text, parsed = _config(text, engine, live["slug"], catalog, context, limit, lang, level, drop)
     variable, env = parsed["model_providers"][engine].get("env_key"), home / ".env"
     old = env.read_bytes() if env.exists() else b""
     secrets = _dotenv(old, variable, key, engine) if variable else None
@@ -269,10 +300,14 @@ def sync(engine, live, home, key="", lang="it"):
         # la copia serve a tornare alle impostazioni di prima: una versione gia' scritta da qui non la sostituisce
         if raw and not (backup.exists() and tomllib.loads(raw.decode("utf-8-sig")).get("model_provider") in PROVIDERS):
             backup.write_bytes(raw)
+        if memo:
+            _write(note, json.dumps(memo))
         _write(config, text)
         done.append("Codex allineato: riaprilo per usare il modello.")
     else:
         done.append("Codex era già allineato." if not done else "Codex allineato: riaprilo per usare il modello.")
+    if not memo:
+        note.unlink(missing_ok=True)
     if key and not variable:
         done.append(f'{done.pop()} Attenzione: il motore chiede una chiave, ma in config.toml la sezione model_providers.{engine} non ha env_key = "STRATA_API_KEY", quindi Codex non la manda.')
     if context < SMALL:

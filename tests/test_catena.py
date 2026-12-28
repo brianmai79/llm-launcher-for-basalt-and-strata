@@ -153,6 +153,10 @@ class Catena(unittest.TestCase):
             self.assertIn(want, html)
             self.assertIn('data-off="1"', html)
         self.assertIn('data-off=""', self.page("launchBox(M)"))
+        ahead = lambda v, **k: self.page(f"ahead = {{ id: M.id, fit: {{ v: '{v}' }} }}; launchBox(M)", **k)  # con i parametri scelti adesso
+        self.assertIn("Con questi parametri", ahead("no"))
+        self.assertIn('data-off="1"', ahead("no"))
+        self.assertIn('data-off=""', ahead("ok", fit={"v": "no"}))
 
     def test_il_tasto_dice_pronto_a_partire_e_avviato(self):
         on, done = {"strata": MINE}, {**DONE, "app": "pronta"}

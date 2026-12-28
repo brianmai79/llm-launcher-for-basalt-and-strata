@@ -1,8 +1,9 @@
 """Gira con il Python di Strata: calcola la memoria con le sue funzioni. JSON da stdin a stdout.
 
-Uso: python -B strata_fit.py <cartella control>
+Uso: python -B strata_fit.py <cartella control> [make <cartella> <build> <prima parte> <cartella dei profili>]
 """
 import json
+import os
 import sys
 
 GIB = 1 << 30
@@ -60,6 +61,27 @@ def chooses(i, q, card):
     return out
 
 
+def layer(i):
+    """Dove va lo strato di bozza di un Qwen4 GGUF e da cosa si prepara: (build, cartella, prima parte del modello o ""). None se Strata non lo sa fare per questo file."""
+    from pathlib import Path
+    from strata_control import qwen4_family as fam
+    from strata_control import qwen4_fit as q
+    build, args = known(i["name"], q.GGUF_QUANT_NAMES), i.get("args") or []
+    places = [Path(args[args.index(k) + 1]).parent for k in ("--native", "--ple-gguf") if k in args[:-1]]
+    if i.get("strata") or not build or not places:
+        return None
+    if not fam.gguf_mtp_in_file(build):
+        return build, places[0] / fam.gguf_mtp_rt_name(build), ""
+    name = fam.gguf_files(build)["shard1"][0].rsplit("/", 1)[-1]
+    first = next((p / name for p in places if (p / name).is_file()), "")
+    return (build, places[0] / fam.gguf_mtp_rt_name(build), str(first)) if first else None
+
+
+def whole(rt):
+    """Preparato fino in fondo: il segno di Strata arriva per ultimo, dense.bin per primo."""
+    return (rt / "dense.bin").is_file() and (rt / ".strata-prepared.json").is_file()
+
+
 def ready(i, qwen4):
     """Quali drafter partono con questo profilo: i loro file ci sono e il motore li legge."""
     try:
@@ -70,7 +92,8 @@ def ready(i, qwen4):
             return {"ready": {"mtp": drafting.mtp_ready(args) is True, "dflash2": drafting.drafter_ready(folder, i["name"], "cuda")}}
         from pathlib import Path
         from strata_control import qwen4_family as fam
-        mtp, own = i.get("mtp"), bool(i.get("strata"))
+        own, made = bool(i.get("strata")), layer(i)
+        mtp = i.get("mtp") or (made and whole(made[1]) and str(made[1]))
         return {"ready": {"mtp": bool(mtp) and fam.mtp_files_missing(mtp, gguf=not own, main=own and Path(mtp).is_dir()) is None,
                           "dflash2": drafting.qwen4_pack_ready(folder, drafting.installed_qwen4_engine_exe(i["name"], "cuda"))}}
     except Exception:  # regole cambiate: decide il launcher dai file nominati nel profilo
@@ -81,24 +104,28 @@ def qwen4(i, card, ram):
     from strata_control import qwen4_family as fam
     from strata_control import qwen4_fit as q
     ctx, kv, size, loop = i.get("ctx"), i.get("kv"), i.get("bytes") or 0, bool(i.get("loop"))
-    mtp = i.get("drafter", True) and not loop
+    mtp, where = i.get("drafter", True) and not loop, i.get("device")
+    # la memoria riservata toglie alla scheda solo cio' che supera la parte che il motore lascia comunque libera su Windows
+    card = max(0.0, card - max(0, (i.get("reserve") or 0) - (fam.wddm_reserve_floor_mib(card) or 512)) / 1024)
     if i.get("strata"):
         build = known(i["name"], q.BUILD_BYTES)
         if not build or not size:
             return None
-        need = q.main_vram_need_gib(build, ctx, i.get("vision", True), mtp, loop, kv) + (size - q.BUILD_BYTES[build]) / GIB
+        need = q.main_vram_need_gib(build, ctx, i.get("vision", True) and where != "cpu", mtp, loop, kv) + (size - q.BUILD_BYTES[build]) / GIB
         # la regola di mode_of per i pacchetti .strata sul motore principale
         engine = q.MAIN_ENGINE_RAM_GIB[build] + q.OS_RESERVE_GIB
         same = size == q.BUILD_BYTES[build]
         return spread("motore" if same else "stima", need, max(0.0, need - card) + engine, q.OS_RESERVE_GIB, card, ram, "") | chooses(i, q, card)
     build = known(i["name"], q.GGUF_QUANT_NAMES)
+    eye = q.VISION_GPU_GIB if i.get("vision") and where == "gpu" else 0.0  # gguf_plan non conta il lettore di immagini
     if build:
-        need, ram_need, _ = q.gguf_plan(card, ram, ctx=ctx, kv=kv, build=build, mtp=mtp, loop=loop)
+        need, ram_need, _ = q.gguf_plan(max(0.0, card - eye), ram, ctx=ctx, kv=kv, build=build, mtp=mtp, loop=loop)
+        need += eye
         return {**spread("motore", need, ram_need, q.OS_RESERVE_GIB, card, ram, ""), "kv_options": fam.kv_choices(build), "repo": fam.gguf_source(build)[0], **chooses(i, q, card)}
     if not size:
         return None
     # file di un altro autore: la stessa somma di gguf_plan con il peso del suo file e la tabella n-gram di Strata
-    need = (size + q.GGUF_MTP_BYTES * mtp + q.LOOP_BYTES * loop) / GIB + q.kv_gib(ctx, kv=kv) + q.WORK_GIB
+    need = (size + q.GGUF_MTP_BYTES * mtp + q.LOOP_BYTES * loop) / GIB + q.kv_gib(ctx, kv=kv) + q.WORK_GIB + eye
     ram_need = q.GGUF_PLE_BYTES / GIB + max(0.0, need - card) + q.OS_RESERVE_GIB
     return {**spread("stima", need, ram_need, q.OS_RESERVE_GIB, card, ram, " Stima dal peso del file."), **chooses(i, q, card)}
 
@@ -152,6 +179,51 @@ def hy4(i, card, ram):
     return _compute(f, known(i["name"], f.build_names()), i, card, ram)
 
 
+def placed(source, vram, ram, ssd, card, have, fits, note=""):
+    """Una ripartizione gia' fatta da Strata: se entra lo dice lei."""
+    why = (f"{num(ssd)} GiB letti dall'SSD." if ssd >= 0.05 else "Niente letto dall'SSD.") + note
+    why = why if fits else "Per Strata la scheda o la RAM di questo PC non bastano."
+    return {**result(source, min(vram, card), min(ram, have), ssd, 0, why), "v": "no" if not fits else "lento" if ssd >= 0.05 else "ok"}
+
+
+def ling(i, card, ram):
+    from strata_control import ling32_fit as f
+    p = f.plan(card, ram, ctx=i.get("ctx"), vision=i.get("vision", True), vision_device=i["device"] if i.get("device") in ("cpu", "gpu") else "auto", mtp="auto" if i.get("auto") else bool(i.get("drafter")), backend="cuda")
+    return placed("motore", p["vram_total_planned"] / GIB, p["ram_total_planned"] / GIB, p["ssd_bytes"] / GIB, card, ram, p["ok"])
+
+
+def deepseek(i, card, ram):
+    from strata_control import dsv41_family as fam
+    from strata_control import dsv41_fit as f
+    build = known(i["name"], fam.ALL_BUILDS)
+    if not build:
+        return None
+    ask = {"context": i.get("ctx") or fam.DEFAULT_CONTEXT, "dspark": bool(i.get("drafter")), "vision_mode": i["device"] if i.get("device") in ("cpu", "gpu") else None}
+    p, row = f.plan(card, ram, build=build, **ask), f.fit_row(build, card, ram, vision=i.get("vision", True), **ask)
+    near = (fam.DSPARK_GIB if p.dspark_mode == "on" else fam.DSPARK_TRUNK_GIB) if p.use_dspark else 0.0  # fit_row non mette nel conto il drafter
+    at = row["placement"]
+    return placed("motore", at["vram_gb"] + near, at["ram_gb"] + (fam.DSPARK_GIB - near if p.use_dspark else 0.0), at["ssd_gb"], card, ram, row["feasible"])
+
+
+CELL = {"fp16": 2, "q8_0": 34 / 32, "q5_0": 22 / 32, "q4_1": 20 / 32, "nvfp4": 9 / 16, "q4_0": 18 / 32}  # byte per numero nella cache del contesto
+
+
+def glimmer(i, card, ram):
+    from strata_control import glimmer_family as fam
+    from strata_control import glimmer_fit as f
+    build = known(i["name"], fam.MODEL_FILES)
+    if not build:
+        return None
+    ctx = i.get("ctx") or fam.DEFAULT_CONTEXT
+    row = f.fit_row(build, card, ram, context=ctx, vision=i.get("vision", True), vision_mode=i["device"] if i.get("device") in ("cpu", "gpu") else None, draft=bool(i.get("drafter")), kv=i.get("kv"))
+    # Strata conta i pesi e non la cache del contesto: si aggiunge dalla forma del modello
+    cache = (ctx * fam.GLOBAL_LAYERS + min(ctx, fam.SLIDING_WINDOW) * fam.LOCAL_LAYERS) * 2 * fam.KV_HEADS * fam.HEAD_DIM * CELL.get(row["kv"], 2) / GIB
+    at, room = row["placement"], max(0.0, card - 0.94)  # la parte di scheda che anche fit_row lascia libera
+    over = max(0.0, at["vram_gb"] + cache - room)
+    used = at["ram_gb"] + over
+    return placed("stima", at["vram_gb"] + cache - over, used, 0.0, card, ram, row["feasible"] and used <= max(0.0, ram - 6.0))
+
+
 def flash_drafter(i, card):
     try:
         from strata_control import drafting
@@ -172,7 +244,7 @@ def flashnext(i, card, ram):
     return result("stima", min(f["vram_use_gb"], card), min(f["ram_use_gb"], ram), f["spill_gb"], size, why) | flash_drafter(i, card)
 
 
-FAMILIES = {"qwen4": qwen4, "nemochonk": nemochonk, "inkling": inkling, "hy4": hy4, "flashnext": flashnext}
+FAMILIES = {"qwen4": qwen4, "nemochonk": nemochonk, "inkling": inkling, "hy4": hy4, "flashnext": flashnext, "ling": ling, "deepseek": deepseek, "glimmer": glimmer}
 
 
 def one(i, card, ram):
@@ -186,14 +258,20 @@ def one(i, card, ram):
 
 
 def extras(i):
-    """I file che si possono aggiungere a un modello installato: solo quelli di cui Strata dichiara dimensione e impronta."""
+    """I file che si possono aggiungere a un modello installato, con la dimensione e l'impronta che dichiara Strata."""
     def pin(name, file, repo, path, bytes_sha, **more):
         return {"name": name, "file": file, "repo": repo, "path": path, "bytes": bytes_sha[0], "sha256": bytes_sha[1], **more}
     try:
         if i["family"] == "qwen4":
             from strata_control import qwen4_family as fam
             files = {"loop": ("Loop", fam.LOOP_FILE), **({"drafting": ("MTP", fam.MTP_FILE)} if i.get("strata") else {})}
-            return {k: pin(name, f, fam.HF_REPO, fam.REMOTE_NAMES.get(f, f), fam.FILES[f]) for k, (name, f) in files.items()}
+            got = {k: pin(name, f, fam.HF_REPO, fam.REMOTE_NAMES.get(f, f), fam.FILES[f]) for k, (name, f) in files.items()}
+            if made := layer(i):
+                from strata_control import qwen4_fit as q
+                build, rt, first = made
+                load = q.gguf_mtp_fetch_bytes(build)
+                got["drafting"] = {"name": "MTP", "file": rt.name, "folder": str(rt.parent), "make": [build, first], "bytes": load, "room": load + 2 * q.gguf_mtp_bytes(build), **({"at": str(rt)} if whole(rt) else {})}
+            return got
         if i["family"] == "nemochonk":
             from strata_control import nemochonk_family as n
             advised = n.default_dmtp5("cuda", {"vendor": "nvidia", "name": i.get("gpu")}, vram_gib=i.get("vram"))
@@ -201,12 +279,24 @@ def extras(i):
         if i["family"] == "inkling":
             from strata_control import inkling_family as k
             return {"drafting": pin("DFlash 2", k.DFLASH2_FILE, k.DFLASH2_REPO, k.DFLASH2_Q_FILE, k.DFLASH2_Q_PIN)}
+        if i["family"] == "ling":
+            from strata_control import ling32_family as l
+            return {"drafting": pin("MTP", l.MTP_FILE, "strata-engine/Ling-3.2-Air-Strata", l.MTP_FILE, l.MTP_PINS[l.MTP_FILE])}
+        if i["family"] == "glimmer":
+            from strata_control import glimmer_family as g
+            return {"drafting": pin("DFlash 2", g.DFLASH_FILE, g.gsq_repo(), g.DFLASH_FILE, g.pin_of(g.DFLASH_FILE), revision=g.gsq_revision())}
+        if i["family"] == "deepseek":  # di questo Strata dichiara solo la dimensione: l'impronta si legge dalla pagina prima di scaricare
+            from strata_control import dsv41_family as v
+            return {"drafting": pin("DSpark 3", v.DSPARK_FILE, v.gsq_repo(), v.DSPARK_FILE, (v.DSPARK_BYTES, None), revision=v.gsq_revision())}
     except Exception:  # nomi cambiati con un aggiornamento: si aggiungono dall'app di Strata
         pass
     return {}
 
 
 ALONE = ("hy4flash", "inkling2_loop", "ling32", "nemochonk", "muse-glimmer", "deepseek41")  # le famiglie a cui Strata non applica le regolazioni salvate
+
+
+ASKED = ("hy4flash", "inkling2_loop", "ling32")  # per queste Strata chiede al programma del motore se sa usare visione e drafter
 
 
 def start(cfg):
@@ -218,7 +308,22 @@ def start(cfg):
         for step in ("split_joined_args", "apply_saved_tuning", "lift_reasoning_effort_arg", "apply_vision_defaults", "vision_policy"):  # i passi di serve prima dell'avvio, nel suo ordine
             if hasattr(server, step) and (step != "apply_saved_tuning" or cfg.get("arch") not in ALONE):
                 cfg = getattr(server, step)(cfg) or cfg
-        return [str(a) for a in server.engine_args(cfg, None)]
+        exe = None
+        if cfg.get("arch") in ASKED:
+            try:
+                exe = server.with_component_engine(cfg).get("exe")
+                exe = exe if exe and os.path.isfile(exe) else None
+            except (Exception, SystemExit):  # motore non installato: gli argomenti escono senza quelle due voci, e la pagina lo dice
+                pass
+        return {"args": [str(a) for a in server.engine_args(cfg, exe)], "bare": cfg.get("arch") in ASKED and not exe}
+
+
+def make(folder, build, first, install):
+    """Lo strato di bozza di un Qwen4 GGUF, preparato dalle funzioni dell'installer di Strata come fa la sua app. 0 se c'e'."""
+    from pathlib import Path
+    os.environ.update(STRATA_CONTROL_INSTALL="1", STRATA_INSTALL_DIR=install)  # come la sua app: solo i suoi strumenti
+    import setup
+    return 0 if (setup.qwen4_gguf_file_mtp_rt(Path(folder), build, Path(first)) if first else setup.qwen4_gguf_mtp_rt(Path(folder), build)) else 1
 
 
 def published(name, file, repo, path, pin, family):
@@ -277,9 +382,11 @@ def drafter(i):
 
 if __name__ == "__main__":
     newest(sys.argv[1])
+    if sys.argv[2:3] == ["make"]:
+        sys.exit(make(*sys.argv[3:]))
     ask = json.loads(sys.stdin.buffer.read())
     if "start" in ask:
-        sys.stdout.buffer.write(json.dumps({"args": start(ask["start"])}).encode())
+        sys.stdout.buffer.write(json.dumps(start(ask["start"])).encode())
         sys.exit()
     if "drafter" in ask:
         try:
