@@ -788,7 +788,12 @@ class App:
             self._kill(w)
         before = self._settled() if busy else self.read_hw()
         sig, log = self._sig(n, m), self.data / f"{n}.log"
-        plan = engine.command(m, engine.params(m, self._saved_for(n, m)), self.data, **({"own_key": self.own_key} if hasattr(engine, "api_key") else {}))
+        rows = engine.params(m, self._saved_for(n, m))
+        if hasattr(engine, "prepare"):
+            engine.prepare(job, m, rows)
+            if job.cancelled:
+                return None
+        plan = engine.command(m, rows, self.data, **({"own_key": self.own_key} if hasattr(engine, "api_key") else {}))
         self.using.pop(n, None)
         for line in [f"Avvio: {' '.join(plan['argv'])}", *plan["lines"]]:
             job.log(runner.clean(line))
@@ -1001,6 +1006,10 @@ class App:
         lit = {**mine, **e.pick(e.params(m, mine), want["lit"], want["context"], want["vision"])}  # senza drafter le bozze sono 0: per confrontare vale la lunghezza di quando e' acceso
         keyed = hasattr(e, "api_key")
         key = e.api_key(m, self.own_key)[0] if keyed else ""
+        if hasattr(e, "prepare"):
+            e.prepare(job, m, rows)
+            if job.cancelled:
+                return None
         plan = e.command(m, rows, self.data, **({"own_key": self.own_key} if keyed else {}))
         watts = bench.Watts(self.read_load)
         got, texts = {}, None

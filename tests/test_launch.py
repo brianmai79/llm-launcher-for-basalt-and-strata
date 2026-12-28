@@ -204,6 +204,17 @@ class Launch(unittest.TestCase):
         self.addCleanup(lambda: [runner.kill(p) for e in app.engines.values() if (p := runner.owner(e.PORT))])
         return app
 
+    def test_the_engine_prepares_what_it_needs_before_the_command(self):
+        app, seen = self.app(), []
+        self.engine.pick = lambda *a: {}
+        self.engine.prepare = lambda job, m, rows: seen.append((m["id"], isinstance(rows, list)))
+        with mock.patch.object(self.engine, "command", side_effect=ValueError("fermo qui")):
+            m = self.engine.list_models({}, {})[0]
+            for go in (lambda: app._load(mock.Mock(cancelled=False), "basalt", m, []), lambda: app._measure(mock.Mock(cancelled=False), "basalt", m, {"drafter": "off", "lit": "off", "context": 8192, "vision": False, "short": True})):
+                with self.assertRaisesRegex(ValueError, "fermo qui"):
+                    go()
+        self.assertEqual(seen, [(m["id"], True)] * 2)
+
     def wait(self, app, seconds=15):
         end = time.monotonic() + seconds
         while app.job.state()["running"]:

@@ -1,5 +1,6 @@
 """I parametri di un avvio, come li sceglie l'app di Strata: cio' che si vede e' cio' che il motore riceve."""
 import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -234,6 +235,62 @@ class Drafter(Base):
         self.assertEqual(self.run_with(m, {})["qwen4_mtp"], str(made))  # con «auto» Strata lo usa solo se il profilo lo nomina
         self.assertNotIn("qwen4_mtp", self.run_with(m, {"drafting": "off"}))
         self.assertNotIn("qwen4_mtp", json.loads(Path(m["path"]).read_text(encoding="utf-8")))
+
+    def borrowed(self):
+        """Un modello il cui profilo nomina il drafter nato da un'altra versione."""
+        shared, mine = self.dir / "mtp-rt-blk40", self.dir / "drafter-b"
+        shared.mkdir()
+        m = self.model(QWEN, {"drafting": {"name": "MTP", "file": "mtp-rt-blk40", "make": ["b", "shard.gguf"], "bytes": 0, "room": 10, "size": 520697856, "folder": str(mine), "mine": True}}, qwen4_mtp=str(shared))
+        m["ready"] = {"mtp": True, "dflash2": True}
+        return m, shared, mine / "mtp-rt-blk40"
+
+    def test_a_drafter_of_another_version_is_replaced_by_its_own_before_a_start(self):
+        m, shared, own = self.borrowed()
+        self.assertIn("0,5 GB", self.rows(m)["drafting"]["note"])
+        m["profile"]["qwen4_loop"] = str(self.dir / "loop.safetensors")
+        self.assertNotIn("0,5 GB", self.rows(m, {"loop": "on"})["drafting"]["note"])  # con Loop il drafter e' spento
+        del m["profile"]["qwen4_loop"]
+        calls = []
+
+        def follow(job, argv, read):
+            calls.append(own.exists())
+            own.mkdir(parents=True)
+            for n in ("dense.bin", ".strata-prepared.json"):
+                (own / n).write_text("{}", encoding="utf-8")
+            return 0
+        job = mock.Mock(cancelled=False)
+        with mock.patch.object(strata, "_follow", follow):
+            for off in ({"drafting": "off"}, {"drafting": "dflash2"}):
+                strata.prepare(job, m, strata.params(m, off))
+            self.assertEqual(calls, [])  # non gli serve
+            own.mkdir(parents=True)
+            (own / "dense.bin").write_text("a meta'", encoding="utf-8")
+            for saved in ({}, {"drafting": "mtp"}):
+                strata.prepare(job, m, strata.params(m, saved))
+                self.assertEqual(self.run_with(m, saved)["qwen4_mtp"], str(own))
+        self.assertEqual(calls, [False])  # una volta sola, e il resto di un'interruzione se n'e' andato
+        self.assertNotIn("0,5 GB", self.rows(m)["drafting"]["note"])
+        self.assertEqual((list(shared.iterdir()), json.loads(Path(m["path"]).read_text(encoding="utf-8"))["qwen4_mtp"]), ([], str(shared)))  # quelli di Strata restano com'erano
+
+    def test_without_its_own_drafter_the_model_starts_with_the_shared_one(self):
+        m, shared, own = self.borrowed()
+        job = mock.Mock(cancelled=False)
+        with mock.patch.object(strata, "_follow", return_value=1):
+            strata.prepare(job, m, strata.params(m, {}))
+        self.assertEqual(self.run_with(m, {})["qwen4_mtp"], str(shared))
+        self.assertIn("altra versione", job.log.call_args.args[0])
+
+    def test_its_own_drafter_goes_away_with_the_model(self):
+        m, _, own = self.borrowed()
+        own.mkdir(parents=True)
+        (own / "dense.bin").write_bytes(b"x")
+        install = self.dir / "profili"
+        install.mkdir()
+        for mine in (True, False):  # anche se intanto Strata ha rifatto quello in comune per questa versione
+            m["extras"]["drafting"]["mine"] = mine
+            self.assertIn(own / "dense.bin", strata.removable(m, install)[0])
+        (install / "strata-altro.json").write_text(json.dumps({"model_name": "altro", "args": ["--native", str(self.dir / "m.gguf")]}), encoding="utf-8")
+        self.assertNotIn(own / "dense.bin", strata.removable(m, install)[0])
 
     def test_strata_builds_the_layer_the_way_its_installer_does(self):
         for inside in (True, False):
@@ -487,6 +544,26 @@ class Memory(unittest.TestCase):
             q = ask("qwen4", "qwen4-35b-a3b-gsq-rco-iq3_s")
             self.assertEqual((q["ready"]["mtp"], q["extras"]["drafting"]["at"]), (True, str(Path(d) / "mtp-rt-blk40")))
             self.assertNotIn("drafting", ask("qwen4", "qwen4-mio")["extras"])
+            shared, shard = Path(d) / "mtp-rt-blk40", Path(x["make"][1])
+            (shared / ".strata-drafter-source.json").write_text('{"source": "blk40-of:un-altro"}', encoding="utf-8")
+            named = lambda: ask("qwen4", "qwen4-35b-a3b-gsq-rco-iq3_s", mtp=str(shared))["extras"]["drafting"]
+            self.assertEqual((named()["folder"], named().get("mine")), (d, None))  # il file del modello non e' quello che Strata conosce: non si tocca niente
+            pinned = self.sha()
+            shard.with_name(shard.name + ".done").write_text(f"sha256 {pinned}", encoding="utf-8")
+            y = named()
+            self.assertEqual((y["folder"], y["mine"], "at" in y), (str(Path(d) / "drafter-GSQ-RCO-IQ3_S"), True, False))
+            own = Path(y["folder"]) / "mtp-rt-blk40"
+            own.mkdir(parents=True)
+            for n, t in (("dense.bin", "x"), (".strata-prepared.json", "{}"), (".strata-drafter-source.json", json.dumps({"source": f"blk40-of:{pinned}"}))):
+                (own / n).write_text(t, encoding="utf-8")
+            self.assertEqual(named()["at"], str(own))
+            (shared / ".strata-drafter-source.json").write_text(json.dumps({"source": f"blk40-of:{pinned}"}), encoding="utf-8")
+            self.assertEqual((named()["at"], named().get("mine")), (str(shared), None))  # quello del profilo e' gia' il suo
+
+    @staticmethod
+    def sha():
+        code = "import sys; sys.path.insert(0, sys.argv[1]); from strata_control import qwen4_family as f; print(f.GGUF_QUANTS['GSQ-RCO-IQ3_S']['shard1'][2])"
+        return subprocess.run([str(strata.PYTHON), "-B", "-c", code, str(strata.CONTROL)], capture_output=True, text=True, env=strata.env()).stdout.strip()
 
     def test_qwen4_counts_the_reader_on_the_card_and_the_room_left_to_others(self):
         qwen = {"family": "qwen4", "name": "qwen4-35b-a3b-gsq-rco-iq3_s", "bytes": 0, "ctx": 131072, "kv": "int8", "vision": True, "reserve": 512}

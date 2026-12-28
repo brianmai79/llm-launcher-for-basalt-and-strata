@@ -725,6 +725,8 @@ const EN = {
   "Scarico {}: {} di {} GB": "Downloading {}: {} of {} GB",
   "Per Strata la scheda o la RAM di questo PC non bastano.": "According to Strata, this PC's card or RAM is not enough.",
   "{} è incompleta: eliminala e riprova": "{} is incomplete: delete it and try again",
+  "Il drafter del profilo è nato da un'altra versione. Al primo avvio Strata prepara quello di questa, accanto al modello: {} GB su disco, niente da scaricare.": "The profile's drafter was made from another version. At the first start Strata prepares the one for this version, next to the model: {} GB on disk, nothing to download.",
+  "Parto con il drafter nato da un'altra versione: {}": "Starting with the drafter made from another version: {}",
   "Strata prepara {}": "Strata is preparing {}",
   "Strata non ha preparato {}: {}": "Strata did not prepare {}: {}",
   "Preparazione di {}": "Preparation of {}",

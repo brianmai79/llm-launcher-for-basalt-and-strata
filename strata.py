@@ -708,6 +708,9 @@ def params(model, saved):
         if _unmeasured(p) and "on" in (offered or []):
             r["note"] = "Con «auto» parte senza drafter finché Strata non ha misurato se conviene, e lo fa solo con «strata launch». Per averlo scegli «on»."
         r["why"] = r["note"]
+        x = (model.get("extras") or {}).get("drafting", {})
+        if x.get("mine") and not x.get("at") and r["value"] in ("auto", "mtp") and not (loop and loop["value"] == "on"):
+            r["note"] = f"Il drafter del profilo è nato da un'altra versione. Al primo avvio Strata prepara quello di questa, accanto al modello: {_num(x['size'] / 1e9)} GB su disco, niente da scaricare."
         if loop and loop["value"] == "on":
             r.update(value="off", default="off", blocked="Con Loop acceso Strata tiene spento il drafter. Spegni Loop per sceglierlo.")
     if effort := _effort(p):
@@ -818,9 +821,10 @@ def _applied(model, rows):
     special = {"loop", "vision", "effort", "drafting", "computer", "reasoning_budget_tokens", "parallel", "extra-args"}
     for r in rows:
         key, value = r["key"], r["value"]
-        if key == "drafting" and _kind(j) == "qwen4" and value in ("auto", "mtp") and not Path(j.get("qwen4_mtp") or "-").exists():  # arrivato dopo l'installazione: il profilo di Strata non lo nomina, e il motore partirebbe senza
+        layer, named = (model.get("extras") or {}).get("drafting", {}), Path(j.get("qwen4_mtp") or "-").exists()
+        if key == "drafting" and _kind(j) == "qwen4" and value in ("auto", "mtp") and (layer.get("mine") or not named):  # arrivato dopo l'installazione, o nato da un'altra versione: il profilo di Strata non nomina quello giusto
             pack = any(w.suffix == ".strata" for w in _weights(flags))
-            if made := (model.get("extras") or {}).get("drafting", {}).get("at") or (pack and _side(j, BESIDES["qwen4"][1])):
+            if made := layer.get("at") or (pack and not named and _side(j, BESIDES["qwen4"][1])):
                 j["qwen4_mtp"] = made
         if key == "effort" and value != _effort(j):
             _set_effort(j, value)
@@ -919,6 +923,24 @@ def _make(job, model, x):
     if code:
         raise ValueError(f"Strata non ha preparato {x['name']}: {said[-1] if said else f'codice {code}'}")
     return code == 0
+
+
+def prepare(job, model, rows):
+    """Prima di un avvio con MTP: se il drafter del profilo e' nato da un'altra versione, Strata prepara quello di questa. Se non riesce si parte con l'altro, come fa la sua app."""
+    x = (model.get("extras") or {}).get("drafting", {})
+    if not x.get("mine") or next((r["value"] for r in rows if r["key"] == "drafting"), None) not in ("auto", "mtp"):
+        return
+    made = Path(x["folder"]) / x["file"]
+    if x.get("at") and (made / ".strata-prepared.json").is_file():
+        return
+    x.pop("at", None)
+    try:
+        if made.is_dir() and not (made / ".strata-prepared.json").is_file():  # interrotto a meta': e' una cartella del launcher
+            shutil.rmtree(made)
+        if _make(job, model, x):
+            x["at"] = str(made)
+    except (OSError, ValueError) as e:
+        job.log(f"Parto con il drafter nato da un'altra versione: {e}")
 
 
 def fetch_extra(job, model, what, fetch=None):
@@ -1230,6 +1252,9 @@ def _built(model, others):
     for d in (flags.get("pack"), _is_path(flags.get("native")) and str(Path(flags["native"]).parent)):
         if _is_path(d) and Path(d).name.lower() == (model.get("version") or "").lower() and not any(Path(o).is_relative_to(_path_key(d)) for o in others):
             out += [f for f in Path(d).rglob("*") if f.is_file()]
+    x, weights = (model.get("extras") or {}).get("drafting", {}), _weights(flags)
+    if x.get("make") and weights and _path_key(weights[0]) not in others:  # il drafter di questa versione, preparato dal launcher
+        out += [f for f in weights[0].with_name(f"drafter-{x['make'][0]}").rglob("*") if f.is_file()]
     return out
 
 

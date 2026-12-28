@@ -62,8 +62,11 @@ def chooses(i, q, card):
 
 
 def layer(i):
-    """Dove va lo strato di bozza di un Qwen4 GGUF e da cosa si prepara: (build, cartella, prima parte del modello o ""). None se Strata non lo sa fare per questo file."""
+    """Dove va lo strato di bozza di un Qwen4 GGUF e da cosa si prepara: (build, cartella, prima parte del modello o ""). None se Strata non lo sa fare per questo file.
+
+    Le versioni nella stessa cartella ne condividono uno, e Strata lo rifa' per l'ultima installata: a un'altra versione ne tocca uno in una cartella sua."""
     from pathlib import Path
+    from strata_control import drafter_source
     from strata_control import qwen4_family as fam
     from strata_control import qwen4_fit as q
     build, args = known(i["name"], q.GGUF_QUANT_NAMES), i.get("args") or []
@@ -74,7 +77,15 @@ def layer(i):
         return build, places[0] / fam.gguf_mtp_rt_name(build), ""
     name = fam.gguf_files(build)["shard1"][0].rsplit("/", 1)[-1]
     first = next((p / name for p in places if (p / name).is_file()), "")
-    return (build, places[0] / fam.gguf_mtp_rt_name(build), str(first)) if first else None
+    if not first:
+        return None
+    rt = places[0] / fam.gguf_mtp_rt_name(build)
+    if i.get("mtp") and Path(i["mtp"]).name == rt.name:
+        rt = Path(i["mtp"])
+    mark = first.with_name(name + ".done")  # come Strata: solo se il file del modello e' quello che lei conosce
+    if drafter_source.state(rt, build) == "old" and mark.is_file() and fam.GGUF_QUANTS[build]["shard1"][2] in mark.read_text(encoding="utf-8", errors="replace"):
+        rt = places[0] / f"drafter-{build}" / fam.gguf_mtp_rt_name(build)
+    return build, rt, str(first)
 
 
 def whole(rt):
@@ -267,10 +278,13 @@ def extras(i):
             files = {"loop": ("Loop", fam.LOOP_FILE), **({"drafting": ("MTP", fam.MTP_FILE)} if i.get("strata") else {})}
             got = {k: pin(name, f, fam.HF_REPO, fam.REMOTE_NAMES.get(f, f), fam.FILES[f]) for k, (name, f) in files.items()}
             if made := layer(i):
+                from strata_control import drafter_source
                 from strata_control import qwen4_fit as q
                 build, rt, first = made
+                mine = bool(i.get("mtp")) and rt.parent.name == f"drafter-{build}"
+                done = whole(rt) and not (mine and drafter_source.state(rt, build) == "old")
                 load = q.gguf_mtp_fetch_bytes(build)
-                got["drafting"] = {"name": "MTP", "file": rt.name, "folder": str(rt.parent), "make": [build, first], "bytes": load, "room": load + 2 * q.gguf_mtp_bytes(build), **({"at": str(rt)} if whole(rt) else {})}
+                got["drafting"] = {"name": "MTP", "file": rt.name, "folder": str(rt.parent), "make": [build, first], "bytes": load, "room": load + 2 * q.gguf_mtp_bytes(build), "size": q.gguf_mtp_bytes(build), **({"mine": True} if mine else {}), **({"at": str(rt)} if done else {})}
             return got
         if i["family"] == "nemochonk":
             from strata_control import nemochonk_family as n
