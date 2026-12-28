@@ -31,10 +31,10 @@ Quando esce una versione nuova si aggiorna dalla pagina, e impostazioni e storic
 
 ### Dal repository
 
-Servono Git e Python 3.15. Scarica la versione 1.16:
+Servono Git e Python 3.15. Scarica la versione 1.17:
 
 ```powershell
-git clone --branch v1.16 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.17 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 Entra nella cartella creata:
@@ -68,6 +68,8 @@ I numeri nelle schermate sono inventati: servono a mostrare la pagina e non sono
 Nel Cruscotto scegli motore, modello e harness, che per ora è Codex. L'elenco dei modelli mostra solo quelli del motore scelto, con in cima quelli che hai già. «Avvia» carica il modello, lo scrive in `config.toml` e apre Codex; ogni passo diventa verde quando è finito. Se è acceso un altro motore, il launcher chiede prima di spegnerlo.
 
 Mentre il modello lavora, la barra in alto mostra quanti token al secondo legge (prefill) e quanti ne scrive, con Basalt e con Strata.
+
+![Barra in alto mentre il modello scrive, con le velocità di lettura e di scrittura sotto «Modello caricato»](docs/img/it/speed.png)
 
 I parametri del motore stanno accanto alla memoria che userà il modello: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione. Per i modelli di Strata scegli le stesse cose della sua app: contesto, visione, drafter, ragionamento, Loop e quanto spazio lasciare agli altri programmi. A ogni modifica la memoria viene ricalcolata con le funzioni di Strata, e la pagina mostra gli argomenti che il motore riceverà. Se il drafter manca, si scarica o si prepara da qui. Il livello di ragionamento scelto viene scritto anche nella configurazione di Codex. Il profilo salvato da Strata non viene mai modificato.
 

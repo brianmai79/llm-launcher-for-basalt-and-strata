@@ -31,10 +31,10 @@ When a new version is out you update from the page, and your settings and test h
 
 ### From the repository
 
-You need Git and Python 3.15. Download version 1.16:
+You need Git and Python 3.15. Download version 1.17:
 
 ```powershell
-git clone --branch v1.16 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.17 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 Go into the folder it created:
@@ -68,6 +68,8 @@ The numbers in the screenshots are made up: they show the page and are not bench
 In the Dashboard you choose engine, model and harness, which for now is Codex. The model list only shows what the chosen engine can run, with the models you already have at the top. "Start" loads the model, writes it into `config.toml` and opens Codex, with each step turning green as it finishes. If another engine is running, the launcher asks before stopping it.
 
 While the model works, the bar at the top shows how many tokens per second it reads (prefill) and writes, on Basalt and on Strata.
+
+![Bar at the top of the page while the model writes, with the reading and writing speed under "Model loaded"](docs/img/en/speed.png)
 
 The engine parameters are next to the memory the model will use. Defaults are purple, changed values are white, and each name opens an explanation. For Strata models you choose the same things as in its app: context, vision, drafter, reasoning, Loop and how much room to leave for other programs. Strata's own functions recalculate the memory after every change, and the page shows the arguments the engine will receive. A missing drafter can be downloaded or prepared from here. The reasoning level you choose is also written into the Codex configuration. The profile saved by Strata is never modified.
 
