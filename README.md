@@ -31,10 +31,10 @@ When a new version is out you update from the page, and your settings and test h
 
 ### From the repository
 
-You need Git and Python 3.15. Download version 1.15:
+You need Git and Python 3.15. Download version 1.16:
 
 ```powershell
-git clone --branch v1.15 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.16 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 Go into the folder it created:
