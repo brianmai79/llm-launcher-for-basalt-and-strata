@@ -277,7 +277,7 @@ class App:
                  codex=Path.home() / ".codex/config.toml", sync=None):
         self.data, self.engines, self.read_hw, self.scan, self.codex = Path(data), engines or {"basalt": basalt, "strata": strata}, read_hw, scan, codex
         self.sync = sync or codex_sync.sync
-        self.fresh, self.ask, self.read_load = hf.fresh, strata.ask, hw.under_load
+        self.fresh, self.fresh_recipe, self.ask, self.read_load = hf.fresh, hf.fresh_recipe, strata.ask, hw.under_load
         self.read_bugs = bugs.scan
         self.read_support, self.support = support.update, None
         # Codex legge config.toml quando parte: codex.exe e' il suo motore, sia nell'app (lo accende ChatGPT.exe) sia nel terminale o in un editor
@@ -313,6 +313,9 @@ class App:
             if keep_aside(self.data / "settings.json"):
                 self._save(lambda _: {})
         release.tidy(self.data / "aggiornamento")
+        for e in self.engines.values():
+            if hasattr(e, "OWN"):
+                e.OWN = self.data / "strata-profili"
         self.releases, self.asked, self.port = read_json(self.data / "releases.json", []), False, PORTS[0]
         try:
             self._release(), [r["file"] for r in self.releases], [release.order(r["version"]) for r in self.releases]
@@ -402,8 +405,12 @@ class App:
         for m in found[n]["models"]:
             custom = (m.get("profile") or {}).get("custom_source")
             m["unofficial"] = m.get("unofficial") or bool(custom) and not m.get("pick") and Path(str(custom)).name not in names
-        left = {}
+        left, why, told = {}, {}, {f"{r['repo']}/{r['version']}" for r in out if (r.get("recipe") or {}).get("files")}
         for r in out:
+            if (r.get("recipe") or {}).get("missing"):
+                why[f"{r['repo']}/{r['version']}"] = r["recipe"]["missing"]
+            if f"{r['repo']}/{r['version']}" in told:
+                continue
             if catalogue["version"] and not self._muted(r["repo"]):
                 left.setdefault(r["repo"], []).append(r["version"])
         repos = {m["repo"] for m in listed.values()}
@@ -412,7 +419,7 @@ class App:
         news = [{**x, "add": a, "drop": x["drop"]} for x in news for a in [[i for i in x["add"] if i in listed]] if a or x["drop"]]
         last = releases[-1] if releases else {"tag": None, "date": None}
         newer_one = last["tag"] if last["tag"] and catalogue["version"] and newer(last["tag"].removeprefix("v"), catalogue["version"]) else None
-        return [r for r in rows if r["engine"] != n or f"{r['repo']}/{r['version']}" in old], {"tag": last["tag"], "date": last["date"], "left": left, "news": news, "newer": newer_one, "total": len(listed), **{k: catalogue[k] for k in ("at", "version", "installed", "error", "waiting")}}
+        return [r for r in rows if r["engine"] != n or f"{r['repo']}/{r['version']}" in {*old, *told}], {"why": why, "tag": last["tag"], "date": last["date"], "left": left, "news": news, "newer": newer_one, "total": len(listed), **{k: catalogue[k] for k in ("at", "version", "installed", "error", "waiting")}}
 
     def reread(self, _):
         """Il tasto Aggiorna: rilegge questo PC, senza rete."""
@@ -613,7 +620,7 @@ class App:
     def state(self, _):
         with self.lock:
             engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self._home(n), "update": self._update_for(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
-                           "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files", "was", "extras", "hw")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files")) and not m.get("unofficial")} for m in f["models"]]} for n, f in self.found.items()}
+                           "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files", "was", "extras", "hw")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files")) and (not m.get("unofficial") or bool(m.get("recipe")) and not m["path"])} for m in f["models"]]} for n, f in self.found.items()}
             return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "hidden": self.hidden, "support": self.support, "bases": self.bases, "errors": self.errors, "engines": engines,
                     "release": self._release(), "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
 
@@ -1108,7 +1115,7 @@ class App:
 
     def _partial(self, n, m):
         e = self.engines[n]
-        if m.get("pick") and not m["path"]:
+        if (m.get("pick") or m.get("recipe")) and not m["path"]:
             left, total = e.to_get(m, e.base_for(m))
             return int(100 * (total - left) / total) if total else 0
         return files.partial(e.folder_for(m), m["files"]) if m.get("files") and (not m["path"] or m.get("newer")) and hasattr(e, "folder_for") else 0
@@ -1142,11 +1149,18 @@ class App:
             base = files.folder(a["folder"], disks) if a.get("folder") and not fixed else base
         except ValueError as err:
             problem, base = str(err), None
-        need = [(base, e.to_get(m, base)[0] if m.get("pick") else sum(f["bytes"] for f in m["files"]) - sum(min(p.stat().st_size, f["bytes"]) for f in m["files"] for p in [files.part_of(e.folder_for(m, base), f)] if p.is_file()))] if base else []
+        need = [(base, e.to_get(m, base)[0] if m.get("pick") or m.get("recipe") else sum(f["bytes"] for f in m["files"]) - sum(min(p.stat().st_size, f["bytes"]) for f in m["files"] for p in [files.part_of(e.folder_for(m, base), f)] if p.is_file()))] if base else []
         draft = e.drafter(m, self.hw, base) if base and hasattr(e, "drafter") and not hasattr(e, "FAR") and m.get("files") else None
         extra = [(where, size) for size, where in (e.copies(m) if hasattr(e, "copies") else [])]
         if draft and draft.get("bytes") and not draft.get("included"):
             need.append((base, draft["bytes"]))
+        near = None
+        if base and m.get("recipe"):
+            try:
+                near = e.companions(m, base)
+                need += [(base, f["bytes"]) for f in near.values() if f.get("bytes")]
+            except ValueError as err:
+                problem = str(err)
         gib = lambda needs, d: round(sum(size for where, size in needs if Path(where).drive.upper() == d) / files.GIB, 1)
         if not problem:
             try:
@@ -1159,7 +1173,7 @@ class App:
             down, copy = gib(need, d), gib(extra, d)
             drives.append({"name": d, "label": x["label"], "removable": x["removable"], "total": x["total_gib"], "before": x["free_gib"], "download": down, "copy": copy,
                            "after": round(x["free_gib"] - down - copy, 1), "folder": str(known), "here": bool(base) and base.drive.upper() == d})
-        return {"folder": str(base) if base else a["folder"], "target": str(e.folder_for(m, base)) if base else None, "usual": str(e.MODELS_DIR), "fixed": fixed, "drives": drives, "problem": problem, "drafter": draft}
+        return {"folder": str(base) if base else a["folder"], "target": str(e.folder_for(m, base)) if base else None, "usual": str(e.MODELS_DIR), "fixed": fixed, "drives": drives, "problem": problem, "drafter": draft, "near": near and {k: {x: f.get(x) for x in ("name", "bytes", "repo", "path")} for k, f in near.items()}}
 
     def browse(self, a):
         """La finestra di Windows per scegliere una cartella, in un processo suo: tkinter non sopporta i thread del server."""
@@ -1232,7 +1246,7 @@ class App:
         n, m = a.get("engine"), self._model(a)
         if not m.get("files"):
             raise ValueError("non c'è nessun file da scaricare")
-        if m.get("unofficial"):
+        if m.get("unofficial") and not m.get("recipe"):
             raise ValueError("Strata non ha questo modello nel suo catalogo")
         self._must_fit(m["fit"])
         base = files.folder(a["folder"], self.read_hw()["disks"]) if a.get("folder") and not m["path"] else None
@@ -1244,7 +1258,11 @@ class App:
         def work(job):
             new = m
             try:
-                if not m.get("pick"):  # quelli del catalogo li scarica e li controlla Strata
+                if m.get("recipe"):
+                    job.update(None, "Rileggo la pagina dell'autore")
+                    if self.fresh_recipe(m) != m["recipe"]:
+                        raise ValueError("l'autore ha cambiato file o istruzioni dall'ultimo controllo: premi «Cerca novità», rileggili e riprova")
+                elif not m.get("pick"):  # quelli del catalogo li scarica e li controlla Strata
                     job.update(None, "Rileggo la pagina dell'autore")
                     now = self.fresh(m)  # dall'ultimo controllo il file puo' essere cambiato
                     hf.renew(self.data / "hf.json", m, now)

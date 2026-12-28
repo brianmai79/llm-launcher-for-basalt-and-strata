@@ -290,6 +290,16 @@ class AppTest(Temp):
         self.assertEqual(s["support"]["left"], {self.REPO: ["Muse-mai"]})
         self.assertEqual(self.app([], [published(self.REPO, "Muse-mai.gguf", "Muse-mai")], version=None).state({})["support"]["left"], {})  # senza catalogo non si sa
 
+    def test_a_file_outside_the_catalogue_with_its_own_command_can_be_downloaded(self):
+        f = {"path": "M.gguf", "dir": "", "name": "M.gguf", "bytes": 10 * GIB, "sha256": "a" * 64}
+        told = {"args": {"--prefill": "auto"}, "native": "M.gguf", "table": None, "files": [f], "tokenizer": {"repo": "y/Z", "files": []}, "sampling": None, "ignored": []}
+        rows = [{**published("x/Pronto", "M.gguf", "M"), "recipe": told}, {**published("x/Muto", "N.gguf", "N"), "recipe": {"missing": "La pagina non dice con quale comando avviarlo."}}]
+        s = self.app([entry("A", self.REPO)], rows).state({})  # del modello A Hugging Face non ha date
+        self.assertIsNone(s["engines"]["strata"]["error"])
+        got = {m["id"]: (m["downloadable"], m["unofficial"]) for m in s["engines"]["strata"]["models"]}
+        self.assertEqual(got, {"u/Uno/A": (True, False), "x/Pronto/M": (True, True)})
+        self.assertEqual((s["support"]["left"], s["support"]["why"]), ({"x/Muto": ["N"]}, {"x/Muto/N": "La pagina non dice con quale comando avviarlo."}))
+
     def test_a_choice_made_with_the_old_name_is_kept(self):
         app = self.app([entry("B", self.REPO)], [published(self.REPO, "sub/Muse-B.gguf", "Muse-B")], {"chosen": ["u/Uno/Muse-B", "altro/x/y"]})
         self.assertEqual(app.state({})["settings"]["chosen"], ["u/Uno/B", "altro/x/y"])

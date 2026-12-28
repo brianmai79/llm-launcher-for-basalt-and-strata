@@ -22,10 +22,14 @@ def num(b):
     return f"{b / GIB:.1f}".replace(".", ",")
 
 
+def plain(name):
+    return bool(re.fullmatch(r"[\w-][\w.-]*", name)) and len(name) <= 200
+
+
 def name_of(file):
     """Il nome arriva da Internet: solo caratteri che non possono uscire dalla cartella."""
     name = PurePosixPath(file["path"]).name
-    if not re.fullmatch(r"[\w-][\w.-]*", name) or len(name) > 200:
+    if not plain(name):
         raise ValueError(f"nome di file non accettato: {file['path']}")
     if not re.fullmatch(r"[0-9a-f]{64}", str(file.get("sha256") or "")):
         raise ValueError(f"{name}: l'autore non pubblica lo SHA-256, non posso verificarlo")
@@ -81,6 +85,27 @@ def _repo(name):
 
 def _size(path):
     return path.stat().st_size if path.is_file() else 0
+
+
+def small(repo, file, folder):
+    """Un file piccolo che la pagina firma con l'impronta di Git invece che con lo SHA-256."""
+    name = PurePosixPath(file["path"]).name
+    if not plain(name):
+        raise ValueError(f"nome di file non accettato: {file['path']}")
+    right = lambda b: len(b) == file["bytes"] and hashlib.sha1(b"blob %d\0" % len(b) + b).hexdigest() == file["blob"]
+    to = Path(folder) / name
+    if to.is_file() and to.stat().st_size == file["bytes"] and right(to.read_bytes()):
+        return to
+    try:
+        body = head(repo, file["path"])(file["bytes"] + 1)
+    except OSError as e:
+        raise ValueError(f"{name}: non si scarica ({e}). Quello già scaricato resta: riprova") from None
+    if not right(body):
+        raise ValueError(f"{name}: l'impronta non corrisponde a quella dichiarata. File scartato: non era integro")
+    to.parent.mkdir(parents=True, exist_ok=True)
+    to.with_name(name + ".part").write_bytes(body)
+    to.with_name(name + ".part").replace(to)
+    return to
 
 
 def partial(folder, files):

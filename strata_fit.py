@@ -70,6 +70,8 @@ def layer(i):
     from strata_control import qwen4_family as fam
     from strata_control import qwen4_fit as q
     build, args = known(i["name"], q.GGUF_QUANT_NAMES), i.get("args") or []
+    if i.get("own"):  # l'autore non da' un drafter, e quello di un altro Qwen4 non e' il suo
+        return None
     places = [Path(args[args.index(k) + 1]).parent for k in ("--native", "--ple-gguf") if k in args[:-1]]
     if i.get("strata") or not build or not places:
         return None
@@ -340,6 +342,25 @@ def make(folder, build, first, install):
     return 0 if (setup.qwen4_gguf_file_mtp_rt(Path(folder), build, Path(first)) if first else setup.qwen4_gguf_mtp_rt(Path(folder), build)) else 1
 
 
+def prepare(raw, out):
+    """I file del tokenizer come li pubblica Hugging Face, nella forma che legge il server di Strata: la scrive in <out>/tokenizer il suo stesso strumento.
+    Accanto, l'ordine di partenza degli esperti: senza, un pacchetto gia' pronto non si avvia."""
+    from strata_control import qwen4_family as fam
+    sys.path.insert(0, os.path.join(sys.path[0], "tools"))
+    import strata_tokenizer
+    strata_tokenizer.extract_hf(raw, out, pre=fam.TOKENIZER_PRE)
+    fam.write_uniform_profile(os.path.join(out, fam.GGUF_PROFILE_FILE))
+
+
+def companions():
+    """La tabella n-gram e il lettore di immagini di un Qwen4 qualsiasi, i piu' leggeri tra quelli che Strata scarica."""
+    from strata_control import qwen4_family as fam
+    pins = [fam.gguf_files(b) for b in fam.GGUF_BUILDS]
+    got = {k: min((p[role] for p in pins if p[role][1] and p[role][2]), key=lambda p: p[1]) for k, role in (("table", "shard2"), ("vision", "mmproj"))}
+    at = {s[0]: s[3] for s in fam.GGUF_PLE_SHARDS.values()}  # nel repository la tabella sta in una sottocartella
+    return {k: {"repo": fam.GGUF_REPO, "path": at.get(p[0], p[0]), "name": p[0].rsplit("/", 1)[-1], "bytes": p[1], "sha256": p[2]} for k, p in got.items()}
+
+
 def published(name, file, repo, path, pin, family):
     return {"how": "down", "name": name, "file": file, "repo": repo, "path": path, "bytes": pin[0], "sha256": pin[1], "family": family}
 
@@ -398,6 +419,11 @@ if __name__ == "__main__":
     newest(sys.argv[1])
     if sys.argv[2:3] == ["make"]:
         sys.exit(make(*sys.argv[3:]))
+    if sys.argv[2:3] == ["prepare"]:
+        sys.exit(prepare(*sys.argv[3:]))
+    if sys.argv[2:3] == ["companions"]:
+        sys.stdout.buffer.write(json.dumps(companions()).encode())
+        sys.exit()
     ask = json.loads(sys.stdin.buffer.read())
     if "start" in ask:
         sys.stdout.buffer.write(json.dumps(start(ask["start"])).encode())

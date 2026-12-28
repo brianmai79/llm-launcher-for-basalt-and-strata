@@ -7,6 +7,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
+import recipe
+
 API = "https://huggingface.co/api/"
 GIB = 1024 ** 3
 NEW_FOR = timedelta(days=7)
@@ -22,6 +24,11 @@ def _fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": "engine-launcher"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return json.load(r)
+
+
+def _text(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "engine-launcher"}), timeout=20) as r:
+        return r.read(500_000).decode("utf-8", "replace")
 
 
 def _engine(path, repo, base):
@@ -77,6 +84,11 @@ def fresh(row, fetch=_fetch):
     return now["files"]
 
 
+def fresh_recipe(row, fetch=_fetch, text=_text):
+    """Le istruzioni dell'autore com'e' la pagina adesso."""
+    return recipe.read(fetch(API + f"models/{quote(row['repo'])}?blobs=true"), fetch, text)
+
+
 def renew(cache, row, files):
     """Salva nell'elenco i file appena riletti: fino al prossimo controllo la pagina confronta con questi."""
     saved = load(cache)
@@ -108,7 +120,7 @@ def _proper(name, fetch):
     return name
 
 
-def scan(user, cache, follow=(), fetch=_fetch, now=None):
+def scan(user, cache, follow=(), fetch=_fetch, now=None, text=_text):
     """Elenco aggiornato e salvato; senza utente legge gli autori dei motori e `follow`, i profili e i repository aggiunti nel launcher.
     Cio' che non risponde resta com'era nell'ultimo controllo riuscito."""
     now = now or datetime.now(timezone.utc)
@@ -151,7 +163,16 @@ def scan(user, cache, follow=(), fetch=_fetch, now=None):
         def read(info):
             b = _brief(info)
             b["base"] = _root(b["repo"], {b["repo"]: b["base"], **bases})
-            return b, _versions(info, b["base"])
+            rows = _versions(info, b["base"])
+            if any(r["engine"] == "strata" for r in rows) and recipe.has_pack(b["paths"]):
+                try:
+                    said = recipe.read(info, fetch, text)
+                except (OSError, ValueError, KeyError, TypeError, AttributeError):  # la ricetta e' in piu': senza, le versioni del repository si vedono lo stesso
+                    said = {"missing": "La pagina o il modello da cui nasce non si leggono. Riprova con «Cerca novità»."}
+                for r in rows:
+                    if r["files"][0]["path"].rsplit("/", 1)[-1] == said.get("native") or "missing" in said:
+                        r["recipe"] = said
+            return b, rows
         repos = sorted(repos)
         rows, fresh = [], set()
         for repo, got in zip(repos, pool.map(lambda r: get(f"models/{quote(r)}?blobs=true", r, read), repos)):

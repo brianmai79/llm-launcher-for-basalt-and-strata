@@ -128,7 +128,7 @@ Open "Repositories you follow" at the top of the Dashboard with "Show". Pick a p
 
 To add one, type its name in "Follow a profile or a repository", for example `ukisai` or `ukisai/Swift-Qwen4-35B-A3B-GGUF`, or paste the link to its page. "Stop following" takes a profile's models off the lists, except the ones you have on the PC. The launcher keeps these choices to itself: nothing changes in your Hugging Face account.
 
-Here you tick the Basalt versions. If a profile also publishes models from the Strata catalogue, "Show in Strata models" opens them there. Below are the profile's Strata files that are not in the catalogue, which can't be downloaded. Following a profile does not change which models Strata supports.
+Here you tick the Basalt versions. If a profile also publishes models from the Strata catalogue, "Show in Strata models" opens them there. Below are the profile's Strata files that are neither in the catalogue nor ready to start, so they can't be downloaded. If the launcher read the page, it says why. Following a profile does not change which models Strata supports.
 
 At the bottom are the repositories the launcher can't install, with the reason for each one. The authors of the two engines' catalogues are always read and can't be removed.
 
@@ -169,7 +169,7 @@ Codex sends a reasoning level with every request, and Strata's engine follows it
 
 ## Download and delete
 
-Choose a model that is not on the PC and press "Download". The window that opens lists what will be downloaded, shows free space on each drive before and after, and lets you change the folder. For Strata you can download only the models in its catalogue, and Strata's own installer does the work.
+Choose a model that is not on the PC and press "Download". The window that opens lists what will be downloaded, shows free space on each drive before and after, and lets you change the folder. For Strata, the models in its catalogue are downloaded by Strata's own installer. Unofficial versions are described below.
 
 Many models have a drafter, which makes them faster. The window says where it comes from:
 
@@ -185,6 +185,20 @@ The download only starts if it leaves at least 5 GiB free. If you interrupt it, 
 If the engine or model repository has an open issue saying the model doesn't load, you see a warning before downloading or starting it.
 
 "Delete from the PC" removes the files permanently. It lists the files and the space you get back, then asks you to confirm. If an engine or another program is using the files, the launcher says so and deletes nothing.
+
+### Unofficial Strata versions
+
+Some authors publish models that are already converted for Strata but are not in its catalogue. If the repository contains the converted `pack` folder and its page gives the command that starts it, the launcher lists the model with the tag "Unofficial" and lets you download it. This currently works only for models based on Qwen4-35B-A3B, and you need Strata with its Qwen4 engine, which comes with the first Qwen4 model you install from the catalogue.
+
+Before downloading, the window shows where each file comes from:
+
+- the model, from the author's repository;
+- the tokenizer and the chat template, from the model it is based on;
+- the n-gram table and the image reader, which are reused if another Qwen4 on this PC has them and downloaded otherwise.
+
+The window also shows the parameters taken from the author's command and the parts the launcher does not use. The command itself is never run: the launcher reads only the parameters it knows. The window also lists what the launcher adds when the command leaves it out: a 128K context, an int8 context cache, and `--spec 2` and `--expert-profile`, which the engine needs in order to start. After the download you can change the context, cache, vision and the other parameters as with any other model. The drafter stays off, because these repositories don't include one.
+
+The launcher keeps its own profile for these models and does not change Strata's, so they don't show up in the Strata app. "Delete from the PC" removes the profile and the downloaded files, except those another model needs. Strata doesn't support these versions: they may not load, or may stop loading after an update.
 
 ## Measure a model
 

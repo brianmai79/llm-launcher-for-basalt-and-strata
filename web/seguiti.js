@@ -41,7 +41,8 @@ const pill = k => `<span class="eng" style="--h:${RING[k]}">${ENGINES[k]}</span>
 const star = '<svg class="star" viewBox="0 0 16 16" role="img" aria-label="scelto"><path d="M8 1.8l1.9 4 4.3.5-3.2 3 .9 4.3L8 11.5l-3.9 2.1.9-4.3-3.2-3 4.3-.5z"/></svg>';
 const hub = (path, text) => `<a href="https://huggingface.co/${esc(encodeURI(path))}" target="_blank" rel="noreferrer">${text}</a>`;
 const NEW = '<span class="tag new">Nuovo</span>';
-const marks = m => (doubtful(m) ? '<span class="tag warn">Segnalato</span>' : '') + (everyModel().some(x => x.is_new && x.engine === m.engine && x.group === m.group) ? NEW : '');
+const unofficial = m => m.unofficial && m.recipe ? '<span class="tag warn">Non ufficiale</span>' : '';
+const marks = m => unofficial(m) + (doubtful(m) ? '<span class="tag warn">Segnalato</span>' : '') + (everyModel().some(x => x.is_new && x.engine === m.engine && x.group === m.group) ? NEW : '');
 const about = m => `${m.repo && m.version ? `${esc(shortName(m))} · ` : ''}${esc(m.author)}`;
 // la riga accesa: il modello scelto, o quella del suo stesso repository se la versione non è in elenco
 const lit = rows => (rows.find(m => m.id === sel.id && m.engine === sel.engine) || rows.find(m => m.engine === sel.engine && m.group === current()?.group))?.id;
@@ -69,8 +70,8 @@ function fitLine(list) {
   return n ? n === 1 ? `1 di ${list.length} entra` : `${n} di ${list.length} entrano` : has('lento') ? "Lento: legge dall'SSD" : has('?') ? 'Da misurare' : 'Nessuna entra';
 }
 function versionBox(m, name = shortName(m)) {
-  const text = `${icon(m.fit.v)}<span class="t"><b>${esc(name)} ${m.is_new ? NEW : ''}</b><span class="small muted">${VERDICT[m.fit.v][0]} · ${num(m.gib)} GiB</span></span>`;
-  return m.path ? `<div class="ver">${text}<span class="tag">${m.unofficial ? 'tuo file' : 'sul PC'}</span></div>`
+  const text = `${icon(m.fit.v)}<span class="t"><b>${esc(name)} ${m.is_new ? NEW : ''}${unofficial(m)}</b><span class="small muted">${VERDICT[m.fit.v][0]} · ${num(m.gib)} GiB</span></span>`;
+  return m.path ? `<div class="ver">${text}<span class="tag">${m.unofficial && !m.recipe ? 'tuo file' : 'sul PC'}</span></div>`
     : `<label class="ver"><input type="checkbox" data-choose="${esc(m.id)}" data-k="choose:${esc(m.id)}" ${isChosen(m) ? 'checked' : ''}>${text}</label>`;
 }
 function repoRow(list) {
@@ -85,7 +86,7 @@ function notOfficial(p) { // versioni che i due motori forse aprono, ma che Stra
   if (!n) return '';
   return `<div class="cannot"><p><b>${n === 1 ? '1 versione non è supportata ufficialmente da Strata' : `${n} versioni non sono supportate ufficialmente da Strata`}</b> <span class="muted">Strata ${esc(S.support.version)} non le ha nel suo catalogo: qui si vedono, ma non si possono scaricare.</span></p>
     <div class="nots">${[...p.left].sort((a, b) => b.versions.length - a.versions.length).map(l => { const k = `left ${l.repo}`, on = unfolded.has(k), name = familyName(l.repo), mine = l.versions.filter(v => S.settings.chosen.includes(`${l.repo}/${v}`)).length;
-    return `<div>${fold(k, on, `Versioni di ${name} non supportate`)}<div><b>${esc(name)}</b><span class="small muted">${l.versions.length === 1 ? '1 versione' : `${l.versions.length} versioni`}${mine ? ` · ${mine === 1 ? "1 l'avevi scelta" : `${mine} le avevi scelte`}` : ''}</span>${on ? `<p class="small">${hub(l.repo, `${esc(l.repo.split('/')[1])} ↗`)}</p><ul class="small" translate="no">${l.versions.map(v => `<li>${esc(shortName({ repo: l.repo, version: v }))}</li>`).join('')}</ul>` : ''}</div></div>`; }).join('')}</div></div>`;
+    return `<div>${fold(k, on, `Versioni di ${name} non supportate`)}<div><b>${esc(name)}</b><span class="small muted">${l.versions.length === 1 ? '1 versione' : `${l.versions.length} versioni`}${mine ? ` · ${mine === 1 ? "1 l'avevi scelta" : `${mine} le avevi scelte`}` : ''}</span>${on ? `<p class="small">${hub(l.repo, `${esc(l.repo.split('/')[1])} ↗`)}</p><ul class="small">${l.versions.map(v => `<li>${esc(shortName({ repo: l.repo, version: v }))}${S.support.why?.[`${l.repo}/${v}`] ? ` <span class="muted" translate="yes">${esc(S.support.why[`${l.repo}/${v}`])}</span>` : ''}</li>`).join('')}</ul>` : ''}</div></div>`; }).join('')}</div></div>`;
 }
 function strataLine(p) { // i modelli per Strata stanno nel suo catalogo: qui la strada per vederli
   if (!p.strata.length) return '';

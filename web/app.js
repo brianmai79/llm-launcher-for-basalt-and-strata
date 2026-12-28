@@ -122,7 +122,18 @@ function whyLine(m) {
   const f = m.fit;
   return `<div class="why">${icon(f.v)}<p><b>${VERDICT[f.v][0]}.</b> ${esc(f.why)} <span class="muted">${f.v === '?' ? '' : source[f.source]}
     ${f.table ? `Altri ${num(f.table)} GiB sono una tabella che il motore tiene sull'SSD e che non rallenta.` : ''}
-    ${m.needs_update ? `La versione di ${ENGINES[m.engine]} installata non lo conosce ancora: serve aggiornarla.` : ''} ${m.pick && !m.path && !S.support.installed ? 'Per scaricarlo serve Strata.' : ''} ${m.since ? `Strata lo supporta dalla ${esc(m.since)}.` : m.unofficial ? 'Strata non lo supporta ufficialmente: un aggiornamento può smettere di caricarlo.' : ''} ${esc(m.note)}</span></p></div>${reportBox(m)}`;
+    ${m.needs_update ? `La versione di ${ENGINES[m.engine]} installata non lo conosce ancora: serve aggiornarla.` : ''} ${m.pick && !m.path && !S.support.installed ? 'Per scaricarlo serve Strata.' : ''} ${m.since ? `Strata lo supporta dalla ${esc(m.since)}.` : m.unofficial ? 'Strata non lo supporta ufficialmente: un aggiornamento può smettere di caricarlo.' : ''} ${esc(m.note)}</span></p></div>${recipeBox(m)}${reportBox(m)}`;
+}
+
+// una versione che Strata non ha nel catalogo si avvia con il comando del suo autore: qui si vede quale, e cosa ci aggiunge il launcher
+const toldLine = r => Object.entries(r.args).flat().join(' ');
+function recipeBox(m) {
+  const r = m.recipe;
+  if (!r) return '';
+  const added = [['--max-context', '131072'], ['--kv', 'int8'], ['--spec', '2']].filter(([k]) => !(k in r.args)).flat().concat('--expert-profile', 'expert-profile-40x256.bin'); // gli stessi di strata._written
+  return `<p class="small muted">Si avvia con il comando scritto dall'autore nella pagina del repository. I suoi parametri:</p><p class="mono args" translate="no">${esc(toldLine(r))}</p>
+    <p class="small muted">L'autore non li dice, e li aggiunge il launcher:</p><p class="mono args" translate="no">${added.join(' ')}</p><p class="small muted">Prima di avviare puoi cambiare tutto.</p>
+    ${r.ignored.length ? `<p class="small muted">Voci del comando che il launcher non usa:</p><p class="mono args" translate="no">${esc(r.ignored.join(' '))}</p>` : ''}`;
 }
 
 // ---------- segnalazioni aperte ----------
@@ -247,7 +258,7 @@ document.addEventListener('toggle', ev => { if (ev.target.className === 'more') 
 function paramBody(m) {
   const engine = ENGINES[sel.engine], isB = sel.engine === 'basalt';
   if (!params.length) {
-    const why = m.path || isB ? 'Nessun parametro noto per questo modello.' : 'I parametri arrivano dal profilo che Strata crea quando installa il modello.';
+    const why = m.recipe && !m.path ? 'I parametri si vedono dopo il download.' : m.path || isB ? 'Nessun parametro noto per questo modello.' : 'I parametri arrivano dal profilo che Strata crea quando installa il modello.';
     return `<h3>Parametri del motore</h3><p class="muted">${why}</p>`;
   }
   const main = params.filter(p => p.main && p.options.length), rest = params.filter(p => !main.includes(p));

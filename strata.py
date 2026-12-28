@@ -33,13 +33,15 @@ CMD = CONTROL / "bin/strata.cmd"
 INSTALL_DIR = LOCAL / "Strata/install"
 MODELS_DIR = Path.home() / "Documents/Strata/Models"
 FOLDERS = []  # scelte nella pagina: la prima e' per i prossimi download
+EXPERTS = "expert-profile-40x256.bin"  # come lo chiama Strata: l'ordine di partenza degli esperti nella scheda
+OWN = None  # i profili scritti dal launcher, per le versioni che Strata non ha nel catalogo
 OFFICIAL, REPO = "strata-engine", "niko1221/strata"
 PORT = 47831
 BY_STRATA = "deciso da Strata"
 SECRET = re.compile(r"api[-_]?key|secret|password|token(?!s)", re.I)
 FAMILY = (("nemochonk", "nemochonk"), ("inkling2mini", "inkling"), ("hy4flash", "hy4"), ("qwen38flashnext", "flashnext"), ("qwen435ba3b", "qwen4"))
 FAMILIES = {"nemochonk": "nemochonk", "inkling": "inkling-2-mini", "hy4": "hy4-flash", "flashnext": "qwen", "qwen4": "qwen4-35b-a3b"}  # come le chiama il catalogo
-ARCHS = {"ling32": "ling", "muse-glimmer": "glimmer", "deepseek41": "deepseek", "qwen35moe": "qwen36", "hy4-flash": "hy4gguf"}  # le famiglie che si riconoscono da "arch" nel profilo
+ARCHS = {"ling32": "ling", "muse-glimmer": "glimmer", "deepseek41": "deepseek", "qwen35moe": "qwen36", "qwen4exp_q4_lite": "qwen4", "hy4-flash": "hy4gguf"}  # le famiglie che si riconoscono da "arch" nel profilo
 ONE_DRAFTER = {"nemochonk": "DMTP 5", "ling": "MTP", "glimmer": "DFlash 2", "deepseek": "DSpark 3", "inkling": "DFlash 2", "hy4": "DFly 2", "hy4gguf": "MTP", "qwen36": "MTP"}
 HELP = {
     "max-context": "Contesto massimo in token.",
@@ -83,7 +85,7 @@ SAMPLING = {"temperature": (0, 10), "top_p": (0.01, 1), "top_k": (1, 64), "min_p
 REFUSED = {"nemochonk": {"repetition_penalty"}, "ling": {"repetition_penalty", "min_p"}}  # con queste nel profilo il motore rifiuta ogni richiesta
 WORK_MIB = 1536  # quanta scheda lascia l'app con «Lascia spazio»; 1024 sopra i 16 GB
 KEYS = ("args", "user_args", "effort", "reasoning_effort", "thinking", "drafting", "mtp", "qwen4_mtp", "qwen4_mtp_mode", "qwen4_loop", "model_name", "ui_context_chosen", "ui_vision_enabled", "ui_vision_device", "ui_resource_profile",
-        "sampling", "reasoning_budget_tokens", "parallel", "custom_source", "arch", "nemochonk_dmtp5", "ling32_mtp", "ling32_mtp_mode", "glimmer_draft", "dsv41_dspark", "drafting_probe", *READERS.values(), *DEVICES.values())
+        "sampling", "reasoning_budget_tokens", "parallel", "custom_source", "launcher", "arch", "nemochonk_dmtp5", "ling32_mtp", "ling32_mtp_mode", "glimmer_draft", "dsv41_dspark", "drafting_probe", *READERS.values(), *DEVICES.values())
 
 
 def norm(s):
@@ -163,7 +165,7 @@ def _engine_dirs():
 
 
 def watched():
-    found = list(_profiles(INSTALL_DIR))
+    found = list(_known())
     return [CONTROL / "VERSION", LOCAL / "Strata/components/control/active.json", FEED, *_engine_dirs(), *(p for p, _ in found), *(w for _, j in found for w in _weights(_flags(j["args"])))]
 
 
@@ -181,7 +183,7 @@ def engine_versions():
 
 def snapshot(models, folder):
     return {"": {"versione": version(), **{"motore" if d.parent.name == "components" else f"motore {d.parent.name}": _newest(d) for d in _engine_dirs()}},
-            ", profili": {j["model_name"]: hashlib.sha256(json.dumps(j["args"]).encode()).hexdigest() for _, j in _profiles(INSTALL_DIR)},
+            ", profili": {j["model_name"]: hashlib.sha256(json.dumps(j["args"]).encode()).hexdigest() for _, j in _known()},
             ", sul PC": {m["version"]: m["local_bytes"] for m in models if m["path"]},
             ", catalogo": {f"{m['title']} {m['pick']['model']}": "c'è" for m in models if m.get("pick")}}
 
@@ -362,6 +364,13 @@ def _profiles(folder):
             continue
 
 
+def _known(install_dir=None):
+    """I profili di Strata, poi quelli del launcher."""
+    yield from _profiles(install_dir or INSTALL_DIR)
+    if OWN:
+        yield from _profiles(OWN)
+
+
 def _weights(flags):
     return [Path(flags[k]) for k in ("model", "native", "ple-gguf") if _is_path(flags.get(k))]
 
@@ -399,10 +408,12 @@ def list_models(hw, remote, install_dir=None, fits=None, catalogue=()):
     published = {(r["repo"], r["files"][0]["path"]): r for r in remote if r["files"]}
     offered = {c["tag"].lower(): _row(c, published) for c in catalogue}
     out, ask = [], []
-    for path, j in _profiles(install_dir or INSTALL_DIR):
+    for path, j in _known(install_dir):
         f = _flags(j["args"])
         files = _weights(f)
         gone = [p.name for p in files if not p.is_file()]
+        if gone and j.get("launcher"):  # torna tra quelli da scaricare
+            continue
         size = sum(p.stat().st_size for p in files if p.is_file())
         gib = None if gone else round(size / GIB, 1) or None
         # il profilo di un modello del catalogo si chiama come lui; quello di un file tuo si riconosce dal file
@@ -411,7 +422,7 @@ def list_models(hw, remote, install_dir=None, fits=None, catalogue=()):
         r = c or next((r for (_, p), r in published.items() if source and Path(p).name == source), None)
         name = j["model_name"]
         shown = j.get("display_name") or _pretty(name)
-        m = {"id": f"installato/{name}", "engine": "strata", "group": r["repo"] if r else f"installato/{name}", "name": f"{c['title']} {c['version']}" if c and shown == name else shown,
+        m = {"id": f"installato/{path.stem if j.get('launcher') else name}", "engine": "strata", "group": r["repo"] if r else f"installato/{name}", "name": f"{c['title']} {c['version']}" if c and shown == name else shown,
              "version": name, "author": r["author"] if r else "installato", "repo": r["repo"] if r else None, "gib": gib or (r and r["gib"]),
              "path": None if gone else str(path), "note": f"Strata ha il profilo, ma sul disco non c'è più {', '.join(gone)}." if gone else "",
              "is_new": False, "updated": r and r["updated"], "needs_update": False, "fit": _saved_plan(j), "files": r["files"] if r else [], "local_bytes": size,
@@ -420,7 +431,17 @@ def list_models(hw, remote, install_dir=None, fits=None, catalogue=()):
              "profile": {k: j.get(k) for k in KEYS} | {"vision": bool(j.get("vision"))}}
         out.append(m)
         ask.append(_item(m, j, r["files"][0]["bytes"] if r and r["files"] else 0) | {"gpu": hw.get("gpu")})
+        if mine := j.get("launcher"):
+            m.update(repo=mine["repo"], author=mine["repo"].split("/")[0], group=mine["repo"], unofficial=True, recipe=mine)
         m["theirs"] = c and c["fit"]
+    here = {m["repo"] for m in out if m["path"] and m.get("recipe")}
+    for r in published.values():  # quelli che Strata non ha, ma con il comando scritto dal loro autore
+        if (told := r.get("recipe") or {}).get("files") and r["repo"] not in here and f"{r['repo']}/{r['version']}" not in [c["was"] for c in offered.values()]:
+            weigh = [f for f in told["files"] if f["sha256"]]
+            m = {"id": f"{r['repo']}/{r['version']}", "engine": "strata", "group": r["repo"], "name": _titled(r["repo"]), "version": r["version"], "author": r["author"], "repo": r["repo"], "gib": round(sum(f["bytes"] for f in weigh) / GIB, 1),
+                 "path": None, "note": "", "is_new": bool(r.get("is_new")), "updated": r["updated"], "needs_update": False, "unofficial": True, "recipe": told, "profile": None, "files": weigh, "fit": None, "family": FAMILIES["qwen4"]}
+            out.append(m)
+            ask.append(_item(m, _written(m, Path(), Path("tabella.gguf"), None), r["files"][0]["bytes"]) | {"gpu": hw.get("gpu")})
     answers = calc(hw, ask)
     for m in out:
         theirs, plan, got = m.pop("theirs", None), m["fit"], answers[m["id"]]
@@ -450,7 +471,7 @@ def _item(m, j, published=0):
         where = "gpu"
     return {"id": m["id"], "name": name, "family": kind if kind in ("ling", "glimmer", "deepseek") else family_of(name) or family_of(j.get("base_family")), "bytes": next((p.stat().st_size for p in files[:1] if p.is_file()), published), "strata": pack,
             "ctx": int(ctx) if str(ctx).isdigit() else None, "kv": f.get("kv") if isinstance(f.get("kv"), str) else None, "args": j["args"], "mtp": j.get("qwen4_mtp") or (pack and _kind(j) == "qwen4" and _side(j, BESIDES["qwen4"][1])) or None,
-            "catalog": m["family"], "vision": where != "off", "device": where, "reserve": int(keep) if str(keep).isdigit() else None, "drafter": _drafting(j) != "off", "auto": _drafting(j) == "auto", "loop": _loop(j) == "on", "work": j.get("ui_resource_profile") == "work"}
+            "catalog": m["family"], "own": bool(j.get("launcher")), "vision": where != "off", "device": where, "reserve": int(keep) if str(keep).isdigit() else None, "drafter": _drafting(j) != "off", "auto": _drafting(j) == "auto", "loop": _loop(j) == "on", "work": j.get("ui_resource_profile") == "work"}
 
 
 # ---------- parametri ----------
@@ -547,6 +568,8 @@ def _drafters(model):
         return [*(["auto"] if kind in ("ling", "inkling") else []), "on", "off"] if _has_drafter(p) else ["off"]
     if kind not in ("qwen4", "flashnext"):
         return None
+    if p.get("launcher"):
+        return ["off"]
     if ready is None and Path(model.get("path") or "").is_file() and not drafted(model):
         return ["off"]
     return ["auto", *(d for d in ("mtp", "dflash2") if ready is None or ready[d]), "off"]
@@ -699,10 +722,10 @@ def params(model, saved):
         loop["note"] = HELP["loop"]
     now, offered = _drafting(p), _drafters(model)
     if now:
-        absent = f"Il profilo non ha il suo drafter ({ONE_DRAFTER.get(kind) or (_get(model, 'drafting') or {}).get('name', 'DFlash 2')})." if offered and not {"on", "mtp", "dflash2"} & set(offered) else ""
+        absent = "Il repository non dà un drafter per questa versione, e quello di un altro modello non è il suo." if p.get("launcher") else f"Il profilo non ha il suo drafter ({ONE_DRAFTER.get(kind) or (_get(model, 'drafting') or {}).get('name', 'DFlash 2')})." if offered and not {"on", "mtp", "dflash2"} & set(offered) else ""
         get = absent and _get(model, "drafting")
         r = add("drafting", now, offered or OPTIONS["drafting"], main=True, strict=True, name=ONE_DRAFTER.get(kind), **({"get": get} if get else {}))
-        r["note"] = absent + ("" if get or not absent else " Accendilo nell'app di Strata, che lo scarica se manca.")
+        r["note"] = absent + ("" if get or not absent else " Accendilo nell'app di Strata, che lo scarica se manca." if not p.get("launcher") else "")
         if (model.get("extras") or {}).get("drafting", {}).get("advised") and r["value"] == "off":
             r["note"] = f"{r['note']} Strata, su questa scheda, lo accende nelle installazioni nuove.".strip()
         if _unmeasured(p) and "on" in (offered or []):
@@ -722,12 +745,20 @@ def params(model, saved):
         card, ram = _num((int(own) if str(own).isdigit() else _work_mib(hw)) / 1024), hw.get("ram_gib") or 0
         keep = min(8, max(5, -int(-ram * 0.2 // 1)))
         r["note"] = (f"Lascia liberi almeno {card} GiB della scheda." if kind == "qwen4" else f"Lascia liberi {keep} GiB di RAM e {card} GiB della scheda.") if r["value"] == "work" else "Usa tutta la scheda, tranne la memoria riservata." if kind == "qwen4" else "Lascia liberi 2 GiB di RAM."
+    if told := p.get("launcher"):
+        for r in out:
+            r["default_source"] = "scelto dal launcher"
     hidden = {ctx, "vision", *(["vision-mode"] if kind in DEVICES else []), *(["loop-passes", "loop-coda"] if loop and loop["value"] == "off" else [])}
     for key, value in flags.items():
         if key not in hidden and isinstance(value, str) and not _is_path(value) and not SECRET.search(key):
             add(key, value, (model.get("kv_options") or []) if key == "kv" else (), key in mine, **({"type": "list"} if key == "kv" else {}))
+            if told:
+                out[-1]["default_source"] = "comando dell'autore" if f"--{key}" in told["args"] else "scelto dal launcher"
     for key, (low, high) in ((k, v) for k, v in SAMPLING.items() if k not in REFUSED.get(kind, ())):
         add(f"sampling.{key}", _said((p.get("sampling") or {}).get(key)), min=low, max=high, int=key == "top_k")
+    for r in out if told else ():
+        if r["key"].startswith("sampling."):
+            r["default_source"] = "modello da cui nasce" if r["key"][9:] in ((told.get("sampling") or {}).get("values") or {}) else "motore"
     add("reasoning_budget_tokens", _said(p.get("reasoning_budget_tokens")), min=0, max=1048576, int=True)
     if kind in ("inkling", "deepseek", "flashnext") or kind == "qwen4" and any(w.suffix == ".strata" for w in _weights(flags)):
         r = add("parallel", _said(p.get("parallel")), min=1, max=64 if kind == "qwen4" else 8, int=True)
@@ -1113,6 +1144,9 @@ def folder_for(model, base=None):
 
 def to_get(model, base):
     """(quanto manca, quanto pesa) in byte: il totale di Strata, o la somma dei file se e' di piu' (dal suo toglie le tabelle che trova sul PC)."""
+    if model.get("recipe"):
+        total = sum(f["bytes"] for f in model["files"])
+        return total - _got(Path(base) / _sub(model), model["files"]), total
     here = sum(p.stat().st_size for p in _pieces(model, base) if any(p.name == f["name"] for f in model["files"]))
     total = max(model["download"], sum(f["bytes"] for f in model["files"]))
     return total - here, total
@@ -1128,6 +1162,8 @@ def _data_dir():
 
 def copies(model):
     """Dei GGUF di Qwen4 Strata prepara una copia della prima parte: [(byte, dove)]."""
+    if model.get("recipe"):  # arriva gia' preparato
+        return []
     f = (model.get("files") or [{"path": ""}])[0]
     return [(f["bytes"] + round(1.8 * GIB), _data_dir())] if model.get("family") == "qwen4-35b-a3b" and f["path"].endswith(".gguf") else []
 
@@ -1221,9 +1257,103 @@ def install(job, argv):
         raise ValueError(f"Strata non ha completato l'installazione: {errors[0] if errors else f'codice {code}'}")
 
 
+# ---------- versioni fuori dal catalogo, con il comando del loro autore ----------
+
+def _got(folder, files):
+    """Byte gia' sul PC, interi o a meta'."""
+    return sum(f["bytes"] if whole.is_file() and whole.stat().st_size == f["bytes"] else min(part.stat().st_size, f["bytes"]) if part.is_file() else 0
+               for f in files for whole, part in [(folder / f["dir"] / f["name"], hub.part_of(folder / f["dir"], f))])
+
+
+def companions(model, base=None, python=None):
+    """Cio' che il comando lascia prendere altrove: {table, vision} -> {path} se un Qwen4 di questo PC ce l'ha gia', altrimenti da dove si scarica. La tabella dell'autore vince."""
+    here, folder = {}, Path(base or base_for(model)) / _sub(model)
+    for _, j in _known():
+        if _kind(j) == "qwen4":
+            for k, p in (("table", _flags(j["args"]).get("ple-gguf")), ("vision", (j.get("vision") or {}).get("mmproj") if isinstance(j.get("vision"), dict) else None)):
+                if _is_path(p) and Path(p).is_file():
+                    here.setdefault(k, {"path": p, "name": Path(p).name})
+    if own := model["recipe"].get("table"):
+        here["table"] = {"path": str(folder / own), "name": own}
+    if len(here) < 2:
+        try:
+            r = subprocess.run([str(python or PYTHON), "-B", "-X", "utf8", str(HERE / "strata_fit.py"), str(CONTROL), "companions"], env=env(), capture_output=True, timeout=60, creationflags=NO_WINDOW)
+            for k, f in json.loads(r.stdout).items():
+                there = folder / f["name"]
+                here.setdefault(k, {"path": str(there), "name": f["name"]} if there.is_file() and there.stat().st_size == f["bytes"] else {"name": f["name"], "bytes": f["bytes"], "repo": f["repo"], "file": {**f, "dir": ""}})
+        except (OSError, ValueError, KeyError, AttributeError, subprocess.TimeoutExpired):
+            pass
+    if "table" not in here:
+        raise ValueError("manca la tabella n-gram di Qwen4, e Strata non dice da dove prenderla")
+    return here
+
+
+def _written(model, folder, table, vision):
+    """Il profilo di una versione fuori dal catalogo: il comando dell'autore, con i file di qui. Cio' che lui non dice lo sceglie il launcher, e si cambia nella pagina."""
+    told, slug, native = model["recipe"], re.sub(r"[^a-z0-9._-]", "-", model["version"].lower()), folder / model["recipe"]["native"]
+    args = ["--pack", str(folder / "pack"), "--native", str(native), "--native-dense-gguf", str(native), "--ple-gguf", str(table), "--expert-profile", str(folder / EXPERTS), *(x for pair in told["args"].items() for x in pair)]
+    for flag, value in (("--max-context", "131072"), ("--kv", "int8"), ("--spec", "2")):  # senza contesto il motore si ferma a 4096 token; senza --spec non parte, e Strata mette 2 anche a drafter spento
+        if flag not in args:
+            args += [flag, value]
+    engine = LOCAL / "Strata/components/shapes/q4_lite/engine"
+    newest = max((d.name for d in engine.iterdir() if (d / "strata-vision.exe").is_file()) if engine.is_dir() else [], key=_numbers, default=None)
+    sees = {"vision": {"exe": str(engine / newest / "strata-vision.exe"), "mmproj": str(vision), "model": str(native), "gpu": False, "max_tokens": 300, "threads": max(1, min((os.cpu_count() or 8) // 2, 16))}, "ui_vision_enabled": False} if vision and newest else {}
+    return {"exe": "component:strata-q4-lite", "args": [*args, *(["--vision"] if sees else [])], "cwd": str(CONTROL), "tokenizer": str(folder / "tokenizer"), "model_name": slug, "display_name": _titled(model["repo"]), "arch": "qwen4exp_q4_lite",
+            "log": str(Path(OWN or folder) / f"{_sub(model)}.log"), "lib_dirs": [], "port": PORT, "drafting": "off", "mtp": False, "effort": "high", "thinking": "on", "ui_thinking_written": "on", "base_family": FAMILIES["qwen4"],
+            "custom_source": str(native), **({"sampling": told["sampling"]["values"]} if told.get("sampling") else {}), **sees, "launcher": {**told, "repo": model["repo"]}}
+
+
+def _plan(model):
+    return Path(OWN) / f"da-finire-{_sub(model)}.json"
+
+
+def _install_told(job, model, base, get=None, small=None, python=None):
+    """Scarica i file dell'autore e quelli che mancano, prepara il tokenizer con lo strumento di Strata e scrive il profilo per ultimo: finche' non c'e', il modello non risulta sul PC."""
+    get, small, folder, told = get or hub.get, small or hub.small, Path(base) / _sub(model), model["recipe"]
+    if not _newest(LOCAL / "Strata/components/shapes/q4_lite/engine"):
+        raise ValueError("manca il motore di Strata per Qwen4: arriva con il primo modello Qwen4 del suo catalogo")
+    if not OWN:
+        raise ValueError("il launcher non ha una cartella per il profilo")
+    near = companions(model, base, python)
+    fetched = [n["file"] for n in near.values() if n.get("file")]
+    chat = told["tokenizer"]
+    groups = [(model["repo"], told["files"]), *((f["repo"], [f]) for f in fetched), (chat["repo"], chat["files"])]
+    hub.room([(folder, sum(f["bytes"] for _, files in groups for f in files) - sum(_got(folder, [f for f in files if f["sha256"]]) for _, files in groups))])
+    plan = _plan(model)
+    if fetched:  # se il download si ferma, «Elimina» deve sapere anche di questi
+        plan.parent.mkdir(parents=True, exist_ok=True)
+        plan.write_text(json.dumps(fetched), encoding="utf-8")
+    for repo, files in groups:
+        for d in dict.fromkeys(f["dir"] for f in files):
+            if (heavy := [f for f in files if f["dir"] == d and f["sha256"]]) and get(job, repo, heavy, folder / d) is None:
+                return
+        for f in files:
+            if job.cancelled:
+                return
+            if not f["sha256"]:
+                small(repo, f, folder / f["dir"])
+    job.update(None, "Strata prepara il tokenizer e l'ordine degli esperti")
+    r = subprocess.run([str(python or PYTHON), "-B", "-X", "utf8", str(HERE / "strata_fit.py"), str(CONTROL), "prepare", str(folder / "tokenizer-hf"), str(folder)], env=env(), capture_output=True, timeout=300, creationflags=NO_WINDOW)
+    if r.returncode or any(not (folder / "tokenizer" / n).is_file() or not (folder / "tokenizer" / n).stat().st_size for n in ("vocab.json", "merges.txt", "chat_template.jinja")) or not (folder / EXPERTS).is_file():
+        last = (r.stderr.decode("utf-8", "replace").strip().splitlines() or [f"codice {r.returncode}"])[-1][:200]
+        raise ValueError(f"Strata non ha preparato i file del modello: {last}")
+    path = lambda k: near[k].get("path") or folder / near[k]["name"]
+    Path(OWN).mkdir(parents=True, exist_ok=True)
+    j = _written(model, folder, path("table"), path("vision") if "vision" in near else None)
+    if any(x["model_name"] == j["model_name"] and (x.get("launcher") or {}).get("repo") != model["repo"] for _, x in _known()):
+        j["model_name"] = f"{_sub(model)}-{j['model_name']}".lower()
+    j["launcher"]["put"] = [*(str(folder / n["name"]) for n in near.values() if n.get("path") and _path_key(n["path"]) == _path_key(folder / n["name"])), *(str(folder / f["dir"] / f["name"]) for _, files in groups for f in files), str(folder / EXPERTS)] + [str(p) for p in sorted((folder / "tokenizer").iterdir())]
+    to = Path(OWN) / f"strata-{_sub(model)}--{model['version']}.json"
+    to.with_suffix(".tmp").write_text(json.dumps(j, ensure_ascii=False, indent=1), encoding="utf-8")
+    to.with_suffix(".tmp").replace(to)
+    plan.unlink(missing_ok=True)
+
+
 def download(job, model, base=None, argv=_argv):
     """Scarica e installa Strata, con il nome che il modello ha nel suo catalogo."""
-    if not model.get("pick"):
+    if model.get("recipe") and not lacks(HOME):
+        return _install_told(job, model, base or base_for(model))
+    if not model.get("pick") and not model.get("recipe"):
         raise ValueError("Strata non ha questo modello nel suo catalogo")
     if problem := lacks(HOME):
         raise ValueError(f"per scaricare e avviare un modello serve Strata: {problem}")
@@ -1243,7 +1373,12 @@ BESIDE = re.compile(r"(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-DMTP5|Ling-3\.2-
 
 def _used_by_others(model, install_dir):
     own = _path_key(model["path"] or "")
-    return {_path_key(a) for p, j in _profiles(install_dir or INSTALL_DIR) if _path_key(p) != own for a in [*map(str, j["args"]), j.get("custom_source")] if _is_path(a)}
+    return {_path_key(a) for p, j in _known(install_dir) if _path_key(p) != own for a in [*map(str, j["args"]), j.get("custom_source"), *([j["vision"].get("mmproj")] if isinstance(j.get("vision"), dict) else [])] if _is_path(a)}
+
+
+def _needed(path, others):
+    """Un altro profilo nomina questo file, o la cartella in cui sta (quella del pacchetto e del tokenizer)."""
+    return _path_key(path) in others or _path_key(Path(path).parent) in others
 
 
 def _built(model, others):
@@ -1261,6 +1396,10 @@ def _built(model, others):
 def removable(model, install_dir=None):
     """I pesi che usa solo questo profilo, con l'originale se l'ha scaricato il launcher. Il profilo resta: e' di Strata."""
     others, source, note = _used_by_others(model, install_dir), model["profile"].get("custom_source"), ""
+    if told := model["profile"].get("launcher"):  # file e profilo li ha messi il launcher: va via tutto
+        mine = [p for p in map(Path, told.get("put") or []) if p.is_file()]
+        kept = [p.name for p in mine if _needed(p, others)]
+        return [*(p for p in mine if not _needed(p, others)), Path(model["path"])], f"Resta {', '.join(kept)}, che serve anche ad altri modelli. " if kept else ""
     weights = _weights(_flags(model["profile"]["args"]))
     if _is_path(source) and Path(source).is_file():
         ours = _path_key(Path(source).parent.parent) in map(_path_key, _bases()) and "--" in Path(source).parent.name
@@ -1278,6 +1417,16 @@ def removable(model, install_dir=None):
 
 
 def leftover(model, install_dir=None):
+    if model.get("recipe"):
+        if model.get("path") or not OWN:
+            return []
+        try:
+            more = json.loads(_plan(model).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            more = []
+        others = _used_by_others(model, install_dir)
+        groups = [(d, [f for f in [*model["recipe"]["files"], *model["recipe"]["tokenizer"]["files"], *more] if f["dir"] == d and f["sha256"]]) for d in ("", "pack", "tokenizer-hf")]
+        return [p for b in _bases() for d, files in groups for p in hub.leftovers(Path(b) / _sub(model) / d, files) if not _needed(p, others)]
     old = {Path(b) / _sub(model): hub.leftovers(Path(b) / _sub(model), model.get("files")) for b in _bases()}  # dove scaricava il launcher prima del catalogo
     new = [_pieces(model, b) for b in _bases()]
     if not any(new) and not any(old.values()):

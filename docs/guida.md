@@ -128,7 +128,7 @@ Apri «Repository che segui», in alto nel Cruscotto, con «Mostra». Scegli un 
 
 Per aggiungerne uno scrivi il nome in «Segui un profilo o un repository», per esempio `ukisai` o `ukisai/Swift-Qwen4-35B-A3B-GGUF`, oppure incolla il link alla sua pagina. «Smetti di seguire» toglie dagli elenchi i modelli di quel profilo, tranne quelli che hai sul PC. Sono scelte che restano nel launcher: nel tuo account Hugging Face non cambia niente.
 
-Qui si spuntano le versioni per Basalt. Se un profilo pubblica anche modelli del catalogo di Strata, «Mostra in «Modelli di Strata»» li apre lì. Più in basso ci sono i suoi file per Strata che nel catalogo non ci sono e che non si possono scaricare. Seguire un profilo non cambia i modelli che Strata supporta.
+Qui si spuntano le versioni per Basalt. Se un profilo pubblica anche modelli del catalogo di Strata, «Mostra in «Modelli di Strata»» li apre lì. Più in basso ci sono i suoi file per Strata che non sono nel catalogo né pronti da avviare, e che quindi non si possono scaricare. Se il launcher ha letto la pagina, dice il motivo. Seguire un profilo non cambia i modelli che Strata supporta.
 
 In fondo ci sono i repository che il launcher non sa installare, con il motivo di ognuno. Gli autori dei cataloghi dei due motori si leggono sempre e non si possono togliere.
 
@@ -169,7 +169,7 @@ Codex manda un livello di ragionamento con ogni richiesta, e il motore di Strata
 
 ## Scaricare ed eliminare
 
-Scegli un modello che non è sul PC e premi «Scarica». La finestra che si apre elenca cosa scarica, mostra i dischi con lo spazio libero prima e dopo, e ti lascia cambiare cartella. Per Strata si scaricano solo i modelli del suo catalogo, e lo fa il suo programma di installazione.
+Scegli un modello che non è sul PC e premi «Scarica». La finestra che si apre elenca cosa scarica, mostra i dischi con lo spazio libero prima e dopo, e ti lascia cambiare cartella. Per Strata, i modelli del suo catalogo li scarica il suo programma di installazione. Le versioni non ufficiali sono spiegate qui sotto.
 
 Molti modelli hanno un drafter, che li rende più veloci. La finestra dice da dove arriva:
 
@@ -185,6 +185,20 @@ Il download parte solo se dopo restano almeno 5 GiB liberi. Se lo interrompi, ri
 Se nei repository del motore o del modello c'è una segnalazione aperta che dice che non si carica, compare un avviso prima di scaricare o avviare.
 
 «Elimina dal PC» cancella i file per sempre. Prima elenca i file e lo spazio che si libera, e chiede conferma. Se un motore o un altro programma sta usando i file, il launcher lo dice e non elimina niente.
+
+### Versioni di Strata non ufficiali
+
+Alcuni autori pubblicano modelli già convertiti per Strata che non sono nel suo catalogo. Se il repository contiene la cartella `pack` già convertita e la pagina dà il comando per avviarlo, il launcher mette il modello in elenco con l'etichetta «Non ufficiale» e lo lascia scaricare. Per ora vale solo per i modelli nati da Qwen4-35B-A3B. Serve Strata con il suo motore per Qwen4, che arriva con il primo modello Qwen4 installato dal catalogo.
+
+Prima del download la finestra mostra da dove arriva ogni file:
+
+- il modello, dal repository dell'autore;
+- il tokenizer e il modello di chat, dal modello da cui nasce;
+- la tabella n-gram e il lettore di immagini, che si riusano se un altro Qwen4 di questo PC li ha già, altrimenti si scaricano.
+
+La finestra mostra anche i parametri presi dal comando dell'autore e le voci che il launcher non usa. Il comando non viene mai eseguito: il launcher ne legge solo i parametri che conosce. La finestra elenca anche cosa aggiunge il launcher quando nel comando manca: un contesto di 128K, la cache del contesto in int8, e `--spec 2` ed `--expert-profile`, senza i quali il motore non parte. Dopo il download puoi cambiare contesto, cache, visione e gli altri parametri come per ogni altro modello. Il drafter resta spento, perché questi repository non ne danno uno.
+
+Per questi modelli il launcher tiene un profilo suo e non tocca quelli di Strata, quindi nell'app di Strata non compaiono. «Elimina dal PC» toglie il profilo e i file scaricati, tranne quelli che servono a un altro modello. Strata non supporta queste versioni: potrebbero non caricarsi, o smettere di farlo dopo un aggiornamento.
 
 ## Misurare un modello
 

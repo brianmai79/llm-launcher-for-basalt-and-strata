@@ -25,7 +25,18 @@ async function loadPlace(both) {
 }
 
 // il drafter si scarica con il modello: qui si dice da dove arriva e quanto pesa
+const partRow = (v, title, text, tag) => `<div class="part">${icon(v)}<span class="t"><b>${title}</b><span class="small muted">${text}</span></span><b>${tag}</b></div>`;
+function toldParts(m, near) { // da dove arriva ogni file di una versione fuori dal catalogo di Strata
+  const r = m.recipe, from = f => f.repo ? `Da ${hub(f.repo, `${esc(f.repo)} ↗`)}` : 'Lo usa già un altro Qwen4 di questo PC: non si scarica di nuovo.';
+  const extra = (f, title) => f ? partRow('ok', title, from(f), f.bytes ? `+ ${num(f.bytes / 2 ** 30)} GiB` : 'Già qui') : '';
+  return `<h3>Cosa scarico</h3><div class="parts" role="status">${partRow('ok', 'Modello già preparato per Strata', `Da ${hub(m.repo, `${esc(m.repo)} ↗`)}`, `${num(m.gib)} GiB`)}
+    ${partRow('ok', 'Tokenizer e modello di chat', `Dal modello da cui nasce, ${hub(r.tokenizer.repo, `${esc(r.tokenizer.repo)} ↗`)}`, `+ ${num(r.tokenizer.files.reduce((s, f) => s + f.bytes, 0) / 1e6)} MB`)}
+    ${near ? extra(near.table, 'Tabella n-gram') + extra(near.vision, 'Lettore di immagini') : partRow('?', 'Tabella n-gram e lettore di immagini', 'Controllo se sono già sul PC…', '')}
+    ${partRow('?', 'Senza drafter', "L'autore non ne dà uno, e quello di un altro modello non è il suo.", '')}</div>
+    <div class="why" role="note">${icon('limite')}<div><p><b>Strata non supporta ufficialmente questa versione.</b> <span class="muted">Potrebbe non caricarsi, o smettere di farlo dopo un aggiornamento.</span></p>${recipeBox(m)}</div></div>`;
+}
 function partsBox(m, d) {
+  if (m.recipe) return toldParts(m, P.at?.near);
   const basalt = P.engine === 'basalt', gib = d?.bytes ? `+ ${num(d.bytes / 2 ** 30)} GiB` : '', last = 'Alla fine il launcher controlla che ci sia.';
   const [v, title, text, tag] = !d ? ['?', 'Drafter', basalt ? "Leggo l'inizio del file su Hugging Face…" : 'Chiedo a Strata…', '']
     : d.how === 'in' ? ['ok', `Drafter: ${esc(d.name)}, già dentro il file`, `${basalt ? "Letto dall'inizio del file su Hugging Face" : 'Strata lo prende dal file del modello'}: non c'è altro da scaricare.`, 'Incluso']
@@ -34,7 +45,7 @@ function partsBox(m, d) {
     : gib && d.included ? ['ok', `Drafter: ${esc(d.name)}, compreso nel totale`, d.how === 'make' ? `Strata lo scarica e lo prepara con il modello. ${last}` : `Strata lo scarica insieme al modello. ${last}`, 'Incluso']
     : !gib ? ['ok', `Drafter: ${esc(d.name)}, già sul PC`, 'Non si scarica di nuovo.', 'Già qui']
     : ['ok', `Drafter: ${esc(d.name)}, scaricato insieme al modello`, d.how === 'make' ? `Strata lo scarica e lo prepara. ${last}` : last, gib];
-  const part = (v, title, text, tag) => `<div class="part">${icon(v)}<span class="t"><b>${title}</b><span class="small muted">${text}</span></span><b>${tag}</b></div>`;
+  const part = partRow;
   return `<h3>Cosa scarico</h3><div class="parts" role="status">${part('ok', 'Modello', esc(m.version), `${num(m.gib)} GiB`)}${part(v, title, text, tag)}</div>`;
 }
 function driveRow(d, fixed) {
