@@ -110,6 +110,15 @@ Durante il caricamento la linea a sinistra diventa verde un passo alla volta. Al
 
 Per liberare la memoria usa «Spegni». Chiudere la finestra del launcher non spegne il motore.
 
+### Vedere la velocità dal vivo
+
+Sotto «Modello caricato», nella barra in alto di ogni sezione, ci sono due numeri in token al secondo. Arrivano dal motore e si aggiornano ogni secondo.
+
+- «Lettura» è il prefill: quanto in fretta il modello legge la richiesta prima di rispondere. È la media di quella richiesta e non conta il testo che il motore aveva già in memoria. Una richiesta corta può finire prima che il numero compaia. Con Basalt e `max-running` oltre 1 può restare il numero della richiesta precedente, se durante quella la pagina era chiusa.
+- «Scrittura» è la velocità con cui sta uscendo la risposta, ragionamento compreso. Se il motore risponde a più richieste insieme, è la somma; Strata però può non dare il numero mentre legge la più recente.
+
+Il pallino e la riga sotto indicano quale delle due è in corso. A riposo vedi le medie dell'ultima richiesta a cui ha risposto. Durante una prova i numeri non si vedono, perché la prova misura la velocità per conto suo.
+
 ## Scegliere un modello per Strata
 
 Apri «Modelli di Strata», in alto nel Cruscotto, con «Mostra». L'elenco è quello dell'app di Strata: il launcher lo chiede alla versione installata sul PC e lo rilegge quando questa cambia. Scegli una famiglia a sinistra per vedere a destra le sue versioni, divise per autore, con i profili che segui per primi. Le versioni spuntate vanno nell'elenco dei modelli e nella Mappa, e da lì si scaricano.

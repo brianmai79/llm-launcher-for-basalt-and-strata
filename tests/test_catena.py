@@ -28,6 +28,21 @@ class Catena(unittest.TestCase):
     def signs(self, **k):
         return self.page("stages(M).map(s => s[0])", **k)
 
+    def test_velocita_dal_vivo(self):
+        show = lambda pace, on={"strata": MINE}, **k: self.page(f"speed = {{of: 'strata', ...{json.dumps(pace)}}}; [paceBox('strata').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim(), (paceBox('strata').match(/pace now/g) || []).length]", on=on, **k)
+        self.assertEqual(show({"state": "read", "read": 4071.4, "write": None}), ["Legge 4071 token/s Scrittura in attesa Legge la richiesta", 1])
+        self.assertEqual(show({"state": "read", "read": None, "write": None})[0], "Legge misuro Scrittura in attesa Legge la richiesta")
+        self.assertEqual(show({"state": "write", "read": 3457.3, "write": 93.1}), ["Lettura 3457 token/s Scrive 93 token/s Scrive la risposta", 1])
+        self.assertEqual(show({"state": "write", "read": 21, "write": 4.6})[0], "Lettura 21 token/s Scrive 4,6 token/s Scrive la risposta")
+        self.assertEqual(show({"state": "idle", "read": 3435, "write": 83.3}), ["Lettura 3435 token/s Scrittura 83 token/s Ultima richiesta", 0])
+        self.assertEqual(show({"state": "idle", "read": None, "write": None})[0], "Lettura da misurare Scrittura da misurare Ancora nessuna richiesta")
+        # niente riquadro: motore spento, modello che si carica, prova in corso, dati di un altro motore
+        idle = {"state": "idle", "read": 1, "write": 1}
+        self.assertEqual(show(idle, on={})[0], "")
+        self.assertEqual(show(idle, on={"strata": {**MINE, "slug": None}})[0], "")
+        self.assertEqual(show(idle, job={"running": True, "name": "Prova di M", "engine": "strata"})[0], "")
+        self.assertEqual(show({**idle, "of": "basalt"})[0], "")
+
     def test_i_segni_dicono_cosa_e_vero_adesso(self):
         self.assertEqual(self.signs(), ["wait"] * 4)
         self.assertEqual(self.signs(on={"strata": {**MINE, "slug": None, "context": None}}), ["ok", "wait", "wait", "wait"])

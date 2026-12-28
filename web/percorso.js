@@ -68,6 +68,24 @@ function stages(m) {
   const done = [[`${ENGINES[k]} acceso`, ''], ['Modello caricato', m.name], ['config.toml allineato', '']], now = [`Accendo ${ENGINES[k]}`, 'Carico il modello', 'Scrivo config.toml', `Apro ${h[0]}`][step];
   return out.map((x, i) => i < step ? ['ok', ...done[i]] : i > step ? ['wait', x[1], i === 3 ? 'Si apre dopo il modello' : x[2]] : ['busy', now, i === 1 && j.pct != null ? `${Math.round(j.pct)}%` : i === 2 || !j.text || j.text === now ? 'Un momento' : j.text]);
 }
+// quanto va il modello acceso: la richiesta in corso o, a riposo, l'ultima
+let speed = null;
+const onTrial = () => live.job.running && live.job.name.startsWith('Prova di '); // la prova misura da sé: non la si disturba
+function paceBox(k) {
+  if (!speed || speed.of !== k || !live.on[k]?.slug || onTrial()) return '';
+  const cell = (now, title, value, none, tip) => `<div class="pace${now ? ' now' : ''}" title="${tip}"><p><i aria-hidden="true"></i>${title}</p>${value ? `<b>${num(value < 10 ? value : Math.round(value))}</b> <span class="muted">token/s</span>` : `<span class="muted">${none}</span>`}</div>`;
+  const r = speed.state === 'read', w = speed.state === 'write';
+  return `<div class="paces">${cell(r, r ? 'Legge' : 'Lettura', speed.read, r ? 'misuro' : 'da misurare', 'Prefill: quanto in fretta il modello legge la richiesta. È la media della richiesta.')}${cell(w, w ? 'Scrive' : 'Scrittura', speed.write, r ? 'in attesa' : w ? 'misuro' : 'da misurare', 'Quanto in fretta il modello scrive la risposta, ragionamento compreso.')}</div>
+    <p class="muted">${r ? 'Legge la richiesta' : w ? 'Scrive la risposta' : speed.read || speed.write ? 'Ultima richiesta' : 'Ancora nessuna richiesta'}</p>`;
+}
+const paintPace = () => $('pace') && put($('pace'), paceBox(sel.engine));
+async function pulse() {
+  const k = sel.engine;
+  const got = !document.hidden && live?.on[k]?.slug && !onTrial() ? await api(`speed?engine=${k}`).catch(() => ({})) : {}; // se il launcher non risponde lo dice già tick
+  speed = got.speed ? { of: k, ...got.speed } : null;
+  if (live) paintPace();
+  setTimeout(pulse, 1000);
+}
 function todo(m) { // cosa farà «Avvia»: soltanto quello che manca
   const loaded = loadedNow(m), h = harnessRow(route())[0], state = live.codex[harness === 'codex' ? 'app' : 'terminal'], out = [];
   if (!loaded) out.push(...Object.keys(ENGINES).filter(n => live.on[n]).map(n => `spegne ${ENGINES[n]}`), `carica ${m.name}`);
@@ -98,7 +116,9 @@ function routeBar() {
   const offs = `<div class="actions">${off(k)}${others.map(off).join('')}</div>`, rest = [r.app, r.shell].filter(x => x !== harnessRow(r)).map(x => row([x[1], x[0], x[2]])).join('');
   // nel Cruscotto motore, harness e file hanno i loro riquadri; nelle altre viste stanno qui
   if (!$('g-engine')) { s[0] += others.map(n => row(motorRow(n))).join('') + offs; s[2] += lines + buttons; s[3] += rest; }
+  s[1] += '<div id="pace"></div>';
   put($('steps'), s.map(x => `<div class="stage">${x}</div>`).join(''));
+  paintPace();
   const now = String(c.changed);
   if (fileOpen && fileFor !== now) { fileFor = now; readFile(); }
   if (!$('g-engine')) return;

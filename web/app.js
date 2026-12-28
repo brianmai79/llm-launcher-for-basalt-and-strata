@@ -594,4 +594,5 @@ window.addEventListener('hashchange', follow);
     await follow();
   } catch (e) { $('main').innerHTML = `<section class="panel"><h2>Il launcher non risponde</h2><p class="muted">${esc(e.message)}</p></section>`; }
   tick();
+  pulse();
 })();

@@ -53,6 +53,8 @@ a { color: var(--default); overflow-wrap: anywhere; } a:hover { color: var(--ink
 /* avanzamento: quattro segni */
 #steps { background: var(--panel); border-radius: 14px; padding: 16px 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 28px; } #steps:empty { display: none; }
 .stage { min-width: 0; display: flex; flex-direction: column; gap: 12px; } #steps p { font-size: 14px; } #steps .mono { font-size: 13px; } #steps .actions:empty, .guide .actions:empty { display: none; } #steps .actions .btn { padding: 0 14px; }
+#pace:empty { display: none; } #pace > p { margin-top: 6px; } .paces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .pace { background: var(--bg); border-radius: 9px; padding: 8px 12px; min-height: 66px; color: var(--muted); font-size: 14px; } .pace p { display: flex; align-items: center; gap: 7px; } .pace b { font-size: 24px; line-height: 1.2; } .pace > .muted { font-size: 13px; }
+.pace i { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--edge); } .pace.now p, .pace.now b { color: var(--ink); } .pace.now p { font-weight: 600; } .pace.now i { background: var(--ink); border-color: var(--ink); animation: pulse 1.2s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .35; } }
 #tabs { justify-content: space-between; } #file h2 { font-size: 20px; font-weight: 600; }
 /* colonna guidata: la linea segue i passi */
 .guide { padding: 20px 16px 0; gap: 0; } .step { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; } .step > div:last-child { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding-bottom: 24px; }
@@ -351,7 +353,7 @@ footer .version select { flex: 0 1 auto; }
   .tank .box { height: 130px; } .tank .val { font-size: 24px; }
   .big { font-size: 60px; } .hero h2 { font-size: 30px; }
 }
-@media (prefers-reduced-motion: reduce) { .tank .fill { transition: none; } .sign.busy, .rail i.busy, .btn.ready:not(:disabled), .work > svg, .work .badge svg { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tank .fill { transition: none; } .sign.busy, .pace.now i, .rail i.busy, .btn.ready:not(:disabled), .work > svg, .work .badge svg { animation: none; } }
 /* versione e novità */
 .name { display: flex; align-items: center; gap: 12px; } .name h1 { font-size: 24px; }
 #ver { min-height: 32px; padding: 0 12px; border-radius: 99px; background: var(--panel); color: var(--muted); font-weight: 600; font-size: 15px; } #ver:hover { color: var(--ink); background: var(--raised); }

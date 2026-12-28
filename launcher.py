@@ -287,7 +287,7 @@ class App:
         self.open_file = lambda path: subprocess.Popen(["notepad.exe", str(path)])
         self.measured = read_json(self.data / "measured.json", {})
         self.ran = read_json(self.data / "caricati.json", {})
-        self.own_key, self.using = vault.load(self.data / "chiave-strata.bin"), {}
+        self.own_key, self.using, self.paces = vault.load(self.data / "chiave-strata.bin"), {}, {}
         self.newest, self.answers, self.asking = {}, {}, {"fit": threading.Lock(), "args": threading.Lock()}
         self.job, self.lock, self.errors = jobs.Job(), threading.Lock(), []
         self.refreshing, self.revision, self.tried, self.card = threading.Lock(), 0, None, None
@@ -626,6 +626,12 @@ class App:
 
     def live(self, _):
         return {"revision": self.revision, "waiting": self.rescan, "hw": self.read_hw(), "job": self.job.state(), "on": {n: self._on(n) for n in self.engines}, "codex": self._codex(), "harness": {h: self.harness.installed(h) for h in self.harness.NAMES}}
+
+    def speed(self, a):
+        n = a.get("engine")
+        if n not in self.engines:
+            raise ValueError("motore sconosciuto")
+        return {"speed": runner.pace(self.engines[n].PORT, self.using.get(n, ""), self.paces)}
 
     # ---------- motori ----------
 
@@ -1557,7 +1563,7 @@ class App:
             write_json(self.data / "updates.json", self.updates)
 
     def api(self):
-        return {"preview": self.preview, "extra": self.extra, "upgrade": self.upgrade, "catalogue": self.catalogue, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "skip": self.skip, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "params": self.params, "save": self.save, "scan": self.start_scan}
+        return {"preview": self.preview, "extra": self.extra, "upgrade": self.upgrade, "catalogue": self.catalogue, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "skip": self.skip, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "speed": self.speed, "params": self.params, "save": self.save, "scan": self.start_scan}
 
 
 def _listening(port):

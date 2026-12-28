@@ -57,6 +57,32 @@ def live_model(port, key=""):
             "modalities": (m.get("architecture") or {}).get("input_modalities") or m.get("input_modalities") or ["text"], "efforts": [x for x in levels if x]}
 
 
+def _rate(x):
+    return x if type(x) in (int, float) and x > 0 else None
+
+
+def pace(port, key="", seen=None):
+    """Token al secondo in lettura e in scrittura: della richiesta in corso o, a riposo, dell'ultima. None se il motore non lo dice."""
+    got = get(port, "/metrics", key=key) or {}
+    live, rows = got.get("live"), got.get("requests")
+    if not isinstance(live, dict):
+        return None
+    state = {"reading": "read", "generating": "write"}.get(live.get("state"), "idle")
+    rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    if state != "idle":
+        read, last, seen = _rate(live.get("prefill_tok_s_mean")), rows[:1], {} if seen is None else seen
+        # Basalt con max-running oltre 1 lascia qui il numero della richiesta prima: finita quella, se ricompare identico non e' di questa.
+        # shortcut: se nessuno guardava la pagina durante la richiesta prima non si riconosce; si toglie quando Basalt lo azzera
+        if read and port in seen and seen[port][0] != last and seen[port][1] == read:
+            read = None
+        elif read:
+            seen[port] = (last, read)
+        return {"state": state, "read": read, "write": _rate(live.get("tok_s"))}
+    last = next((r for r in rows if _rate(r.get("prompt_ms")) or _rate(r.get("decode_tok_s"))), {})  # una rifiutata non ha tempi
+    ms, new = _rate(last.get("prompt_ms")), (_rate(last.get("prompt_tokens")) or 0) - (_rate(last.get("reused")) or 0)  # cio' che era gia' in memoria non e' stato letto
+    return {"state": state, "read": round(new * 1000 / ms, 1) if ms and new > 0 else None, "write": _rate(last.get("decode_tok_s"))}
+
+
 # ---------- processi ----------
 
 def owner(port):

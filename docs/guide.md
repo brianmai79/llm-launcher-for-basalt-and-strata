@@ -110,6 +110,15 @@ While the model loads, the line on the left turns green one step at a time. At t
 
 Use "Stop" to free the memory. Closing the launcher window does not stop the engine.
 
+### See the speed live
+
+Under "Model loaded", in the bar at the top of every section, there are two numbers in tokens per second. They come from the engine and refresh every second.
+
+- "Reading" is the prefill: how fast the model reads the request before it starts to answer. It is an average for that request and leaves out text the engine already had in memory. A short request may finish before the number appears. With Basalt and `max-running` above 1, the number of the previous request can stay on screen if the page was closed while that request ran.
+- "Writing" is how fast the answer is coming out right now, reasoning included. If the engine is answering several requests at once, it is their total, but Strata may show nothing while the newest one is still being read.
+
+The dot and the line below show which of the two is happening. When the model is idle you see the averages of the last request it answered. The numbers are hidden during a test, which measures speed on its own.
+
 ## Choose a Strata model
 
 Open "Strata models" at the top of the Dashboard with "Show". The list is the one in the Strata app: the launcher asks the version installed on your PC and reads it again when that version changes. Pick a family on the left to see its versions on the right, grouped by author, with the profiles you follow first. Ticked versions go into the model list and the Map, and you download them from there.
