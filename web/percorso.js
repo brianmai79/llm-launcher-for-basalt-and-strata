@@ -18,11 +18,24 @@ function motorRow(k) {
   if (!on.slug) return ['wait', `${ENGINES[k]} è acceso`, on.mine ? 'Non è ancora pronto' : 'Il modello non si legge da qui'];
   return ['ok', on.slug, `Acceso su ${ENGINES[k]}${on.context ? `, contesto ${size(on.context)}` : ''}${on.mine ? '' : ', non avviato da qui'}`];
 }
+// l'harness scelto: Codex e OpenCode hanno lo stesso stato, ognuno con il suo file
+const HARNESS = { codex: 'Codex Desktop', terminal: 'Codex nel terminale', opencode: 'OpenCode Desktop', opencode_terminal: 'OpenCode nel terminale' };
+const TOOLS = { Codex: ['codex', 'terminal'], OpenCode: ['opencode', 'opencode_terminal'] };
+let harness = 'codex', kept = false;
+const isOc = () => TOOLS.OpenCode.includes(harness), tool = () => isOc() ? 'OpenCode' : 'Codex';
+const conf = () => isOc() ? live.opencode : live.codex, fileName = () => conf().path.split(/[\\/]/).pop();
+const slot = id => id === 'codex' || id === 'opencode' ? 'app' : 'terminal';
+function keepHarness() { // quella dell'ultima volta, se c'è ancora
+  if (!kept && S?.settings) { kept = true; if (live.harness[S.settings.harness]) harness = S.settings.harness; }
+  if (isOc() && !live.harness[harness]) harness = 'codex';
+}
 const APP = { chiusa: ['wait', 'Chiusa'], aperta: ['wait', 'Aperta'], pronta: ['wait', 'Aperta'], vecchia: ['wait', 'Aperta'] };
+const plainRows = () => { const c = conf(), male = t => t.replace(/a$/, 'o'), [app, shell] = TOOLS[tool()]; // aperto o chiuso, senza dire con quale modello
+  return [[HARNESS[app], ...isOc() ? APP[c.app].map(male) : APP[c.app]], [HARNESS[shell], ...APP[c.terminal].map(male)]]; };
 function route() {
-  const c = live.codex, on = live.on, job = live.job.running ? live.job.name : '', ready = Object.keys(ENGINES).filter(k => on[k]?.slug);
+  const c = conf(), on = live.on, job = live.job.running ? live.job.name : '', ready = Object.keys(ENGINES).filter(k => on[k]?.slug);
   const same = k => c.provider === k && c.model === on[k].slug, n = ready.find(same) || ready.find(k => k === sel.engine) || ready[0];
-  const app = ['Codex Desktop', ...APP[c.app]], shell = ['Codex nel terminale', ...APP[c.terminal].map(t => t.replace(/a$/, 'o'))];
+  const [app, shell] = plainRows();
   const out = (file, to = [], a = app, s = shell) => ({ file, to, app: a, shell: s, linked: file[0] });
   if (job.startsWith('Prova di ')) return out(['wait', 'Durante la prova resta com\'è']);
   if (job.startsWith('Avvio di ')) return out(['busy', 'Si aggiorna quando il modello è pronto']);
@@ -31,8 +44,9 @@ function route() {
   const a = { pronta: ['ok', 'Aperta, usa questo modello'], chiusa: ['wait', 'Chiusa: aprila, parte con questo modello'], vecchia: ['warn', 'Da riaprire: usa ancora il modello di prima'],
     aperta: ['wait', 'Aperta. Se vedi un altro modello, riaprila'] };
   const s = { pronta: ['ok', 'Aperto, usa questo modello'], chiusa: ['wait', 'Chiuso'], vecchia: ['warn', 'Da riaprire: usa ancora il modello di prima'], aperta: ['wait', 'Aperto. Se vedi un altro modello, riaprilo'] };
-  const now = [['Codex Desktop', ...a[c.app]], ['Codex nel terminale', ...s[c.terminal]]];
-  if (!same(n) || error) return out(['warn', error || 'Indica un altro modello: premi «Allinea Codex»'], ready, ...(same(n) && !failed(n) ? now : []));
+  const session = { pronta: ['ok', 'Aperto: usa una sessione nuova'], chiusa: ['wait', 'Chiuso'] }; // OpenCode rilegge il file da solo
+  const now = isOc() ? [[HARNESS.opencode, ...session[c.app]], [HARNESS.opencode_terminal, ...session[c.terminal]]] : [[HARNESS.codex, ...a[c.app]], [HARNESS.terminal, ...s[c.terminal]]];
+  if (!same(n) || error) return out(['warn', error || `Indica un altro modello: premi «Allinea ${tool()}»`], ready, ...(same(n) && !failed(n) ? now : []));
   return out(['ok', `Allineato${c.at ? ` il ${day(c.at * 1000)}` : ''}`], ready, ...now);
 }
 const SIGN = { ok: '<circle cx="8" cy="8" r="8" fill="var(--ok)"/><path d="M4.5 8.4l2.4 2.4L11.6 5.6" stroke="var(--bg)" stroke-width="2"/>', warn: '<circle cx="8" cy="8" r="8" fill="var(--limite)"/><path d="M8 4v4.6M8 11.6v.1" stroke="var(--bg)" stroke-width="2.2"/>',
@@ -40,11 +54,9 @@ const SIGN = { ok: '<circle cx="8" cy="8" r="8" fill="var(--ok)"/><path d="M4.5 
 const sign = s => `<svg class="sign ${s}" viewBox="0 0 16 16" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SIGN[s]}</svg>`;
 const row = ([s, title, text], cls = '') => `<div class="row ${cls}">${sign(s)}<div><b>${esc(title)}</b><p class="muted">${esc(text)}</p></div></div>`;
 
-const VENDORS = [['OpenAI', [['codex', 'Codex Desktop'], ['terminal', 'Codex nel terminale']]]];
-let harness = 'codex';
 const engineSeg = () => `<div class="seg" role="group" aria-label="Motore">${Object.entries(ENGINES).map(([n, t]) => { const k = news(n);
   return `<button data-engine="${n}" data-k="engine:${n}" aria-pressed="${n === sel.engine}"${k ? ` class="${k}"` : ''}>${t}${k ? ` <span class="badge">${newsIcon(k)}${NEWS[k][0]}</span>` : ''}</button>`; }).join('')}</div>`;
-const harnessRow = r => harness === 'codex' ? r.app : r.shell;
+const harnessRow = r => slot(harness) === 'app' ? r.app : r.shell;
 // i quattro segni: cosa è già vero adesso per il modello scelto; mentre si avvia, a che punto è
 const STEPS = ['engine', 'model', 'config', 'harness'];
 const isOn = (on, m) => !!on?.slug && (on.id ? on.id === m.id : on.slug === m.version?.toLowerCase());
@@ -55,17 +67,17 @@ function firstHash(on) { // si apre su ciò che è acceso
 }
 const changed = () => { const was = live.on[sel.engine]?.values; return !!was && params.some(p => p.key in was && was[p.key] !== p.value); }; // valgono solo dal prossimo avvio
 const loadedNow = m => sameModel(m) && !changed();
-const failed = k => !!live.codex.errors[k] && !live.codex.errors[k].includes('Attenzione:'); // un avviso non ferma niente
-const written = m => sameModel(m) && live.codex.provider === sel.engine && live.codex.model === live.on[sel.engine].slug;
+const failed = k => !!conf().errors[k] && !conf().errors[k].includes('Attenzione:'); // un avviso non ferma niente
+const written = m => sameModel(m) && conf().provider === sel.engine && conf().model === live.on[sel.engine].slug;
 function stages(m) {
-  const k = sel.engine, on = live.on[k], r = route(), c = live.codex, j = live.job, h = harnessRow(r), mine = sameModel(m), late = mine && changed(), match = written(m), error = mine && c.errors[k], trial = j.running && j.engine === k && j.name.startsWith('Prova di ');
-  const file = match ? 'config.toml allineato' : 'config.toml da allineare', step = j.running && j.engine === k && j.name === `Avvio di ${m.name}` ? STEPS.indexOf(j.step) : -1;
+  const k = sel.engine, on = live.on[k], r = route(), c = conf(), j = live.job, h = harnessRow(r), mine = sameModel(m), late = mine && changed(), match = written(m), error = mine && c.errors[k], trial = j.running && j.engine === k && j.name.startsWith('Prova di ');
+  const file = match ? `${fileName()} allineato` : `${fileName()} da allineare`, blind = error && error.startsWith('OpenCode non vede il modello'), step = j.running && j.engine === k && j.name === `Avvio di ${m.name}` ? STEPS.indexOf(j.step) : -1;
   const out = [[on ? 'ok' : 'wait', on ? `${ENGINES[k]} acceso` : `${ENGINES[k]} è spento`, trial ? 'Acceso solo per la prova' : on ? `${on.context ? `Contesto ${size(on.context)}` : 'Sta caricando'}${on.mine ? '' : ', non avviato da qui'}` : 'Si accende con «Avvia»'],
     [late ? 'warn' : mine ? 'ok' : on?.slug ? 'warn' : 'wait', late ? 'Parametri cambiati' : mine ? 'Modello caricato' : on?.slug ? 'È caricato un altro modello' : 'Modello da caricare', late ? 'Premi «Avvia» per ricaricare il modello' : mine || !on ? m.name : on.slug || (on.mine ? 'Non è ancora pronto' : 'Il modello non si legge da qui')],
-    [error ? 'warn' : match ? 'ok' : 'wait', file, error || (match ? r.file[1] : c.model ? `Adesso indica ${c.model}` : 'Nessun modello scritto nel file.')],
-    [match && !failed(k) ? h[1] : 'wait', h[0], !live.harness[harness] ? 'Non installato' : match && !failed(k) ? h[2] : 'Si apre dopo il modello']];
+    blind ? ['warn', 'OpenCode non vede il modello', 'Il file è scritto, ma il modello non è nel suo elenco'] : [error ? 'warn' : match ? 'ok' : 'wait', file, error || (match ? r.file[1] : c.model ? `Adesso indica ${c.model}` : 'Nessun modello scritto nel file.')],
+    [match && !failed(k) ? h[1] : 'wait', h[0], !live.harness[harness] ? 'Non installato' : match && !failed(k) ? h[2] : blind ? 'Non aperto: userebbe un altro modello' : 'Si apre dopo il modello']];
   if (step < 0) return out;
-  const done = [[`${ENGINES[k]} acceso`, ''], ['Modello caricato', m.name], ['config.toml allineato', '']], now = [`Accendo ${ENGINES[k]}`, 'Carico il modello', 'Scrivo config.toml', `Apro ${h[0]}`][step];
+  const done = [[`${ENGINES[k]} acceso`, ''], ['Modello caricato', m.name], [`${fileName()} allineato`, '']], now = [`Accendo ${ENGINES[k]}`, 'Carico il modello', `Scrivo ${fileName()}`, `Apro ${h[0]}`][step];
   return out.map((x, i) => i < step ? ['ok', ...done[i]] : i > step ? ['wait', x[1], i === 3 ? 'Si apre dopo il modello' : x[2]] : ['busy', now, i === 1 && j.pct != null ? `${Math.round(j.pct)}%` : i === 2 || !j.text || j.text === now ? 'Un momento' : j.text]);
 }
 // quanto va il modello acceso: la richiesta in corso o, a riposo, l'ultima
@@ -87,18 +99,22 @@ async function pulse() {
   setTimeout(pulse, 1000);
 }
 function todo(m) { // cosa farà «Avvia»: soltanto quello che manca
-  const loaded = loadedNow(m), h = harnessRow(route())[0], state = live.codex[harness === 'codex' ? 'app' : 'terminal'], out = [];
+  const loaded = loadedNow(m), h = harnessRow(route())[0], state = conf()[slot(harness)], out = [];
   if (!loaded) out.push(...Object.keys(ENGINES).filter(n => live.on[n]).map(n => `spegne ${ENGINES[n]}`), `carica ${m.name}`);
-  if (!written(m) || failed(sel.engine)) out.push('allinea config.toml');
+  if (!written(m) || failed(sel.engine)) out.push(`allinea ${fileName()}`);
   // i Codex già aperti nel terminale restano: se ne apre uno nuovo
-  if (live.harness[harness] && (!loaded || !written(m) || state !== 'pronta')) out.push(`${harness === 'codex' && state !== 'chiusa' ? 'chiude e riapre' : 'apre'} ${h}`);
+  if (isOc()) { if (state === 'chiusa') out.push(`apre ${h}`); } // aperto basta una sessione nuova
+  else if (live.harness[harness] && (!loaded || !written(m) || state !== 'pronta')) out.push(`${harness === 'codex' && state !== 'chiusa' ? 'chiude e riapre' : 'apre'} ${h}`);
   return out;
 }
 function harnessBox(m) {
-  const c = live.codex, r = written(m) ? route() : { app: ['', ...APP[c.app]], shell: ['', ...APP[c.terminal].map(t => t.replace(/a$/, 'o'))] }; // «questo modello» è quello scelto
-  return VENDORS.map(([v, of]) => `<div role="group" aria-label="${v}"><h3>${v}</h3>${of.map(([id, name]) => {
-    const x = id === 'codex' ? r.app : r.shell, ready = live.harness[id];
-    return `<button class="pick" data-harness="${id}" data-k="harness:${id}" aria-pressed="${id === harness}" ${ready ? '' : 'disabled'}><span class="radio" aria-hidden="true"></span><span class="t"><span class="n">${name}</span><span class="small muted">${ready ? esc(x[2]) : 'Non installato'}</span></span></button>`; }).join('')}</div>`).join('');
+  const [app, shell] = written(m) ? (r => [r.app, r.shell])(route()) : plainRows(); // «questo modello» è quello scelto
+  const has = t => t === 'Codex' || TOOLS[t].some(id => live.harness[id]);
+  return `<div class="seg" role="group" aria-label="Harness">${Object.keys(TOOLS).map(t => `<button data-tool="${t.toLowerCase()}" data-k="tool:${t}" aria-pressed="${t === tool()}" ${has(t) ? '' : 'disabled'}>${t}</button>`).join('')}</div>
+    ${has('OpenCode') ? '' : `<p class="small muted">${live.opencode.old ? 'Aggiorna OpenCode: serve la versione 2.' : 'OpenCode non è installato.'}</p>`}
+    <div role="group" aria-label="${tool()}">${TOOLS[tool()].map(id => {
+    const x = slot(id) === 'app' ? app : shell, ready = live.harness[id];
+    return `<button class="pick" data-harness="${id}" data-k="harness:${id}" aria-pressed="${id === harness}" ${ready ? '' : 'disabled'}><span class="radio" aria-hidden="true"></span><span class="t"><span class="n">${slot(id) === 'app' ? 'Desktop' : 'Nel terminale'}</span><span class="small muted">${ready ? esc(x[2]) : 'Non installato'}</span></span></button>`; }).join('')}</div>`;
 }
 function launchBox(m) {
   const k = sel.engine, plan = todo(m), busy = live.job.running && live.job.engine === k, stop = !m.path ? 'Prima scarica il modello.' : fitOf(m).v === 'no' ? m.fit.v === 'no' ? 'Questo modello è troppo grande per questo PC.' : 'Con questi parametri il modello non entra in questo PC.' : m.needs_update ? `Prima aggiorna ${ENGINES[k]}.` : '';
@@ -108,19 +124,20 @@ function launchBox(m) {
 }
 function routeBar() {
   if (!live?.codex) return;
-  const m = S && current(), r = route(), c = live.codex, k = sel.engine, others = Object.keys(ENGINES).filter(x => x !== k && live.on[x]);
+  keepHarness();
+  const m = S && current(), r = route(), c = conf(), k = sel.engine, others = Object.keys(ENGINES).filter(x => x !== k && live.on[x]);
   const off = n => live.on[n] ? `<button class="btn" data-act="stop" data-on="${n}" data-k="off:${n}">Spegni ${ENGINES[n]}</button>` : '';
-  const aligned = r.linked === 'ok', values = [['model', c.model && `"${c.model}"`], ['model_provider', c.provider && `"${c.provider}"`], ['model_context_window', c.context]].filter(v => v[1]);
-  const h = harnessRow(r), s = m ? stages(m).map(x => row(x)) : [row(motorRow(k)), '', row([r.file[0], 'config.toml di Codex', r.file[1]]), row([h[1], h[0], h[2]])], buttons = `<div class="actions"><button class="btn" id="file-show" data-k="file-show" aria-expanded="${fileOpen}" aria-controls="file">${fileOpen ? 'Nascondi il file' : 'Mostra il file'}</button>${r.to.map(n => `<button class="btn ${aligned ? '' : 'main'}" data-act="align" data-on="${n}" data-k="align:${n}">Allinea Codex${r.to.length > 1 ? ` a ${ENGINES[n]}` : ''}</button>`).join('')}</div>`;
-  const lines = `<p class="mono" translate="no">${esc(c.path)}</p>${values.length ? `<pre class="mono code">${values.map(([n, v]) => esc(`${n} = ${v}`)).join('\n')}</pre>` : '<p class="muted">Nessun modello scritto nel file.</p>'}`;
+  const aligned = r.linked === 'ok', values = isOc() ? [['"model"', c.model && `"${c.provider}/${c.model}"`], ['"baseURL"', c.url && `"${c.url}"`], ['"apiKey"', c.key && '***'], ['"context"', c.context]].filter(v => v[1]) : [['model', c.model && `"${c.model}"`], ['model_provider', c.provider && `"${c.provider}"`], ['model_context_window', c.context]].filter(v => v[1]);
+  const h = harnessRow(r), s = m ? stages(m).map(x => row(x)) : [row(motorRow(k)), '', row([r.file[0], isOc() ? `${fileName()} di OpenCode` : 'config.toml di Codex', r.file[1]]), row([h[1], h[0], h[2]])], buttons = `<div class="actions"><button class="btn" id="file-show" data-k="file-show" aria-expanded="${fileOpen}" aria-controls="file">${fileOpen ? 'Nascondi il file' : 'Mostra il file'}</button>${r.to.map(n => `<button class="btn ${aligned ? '' : 'main'}" data-act="align" data-on="${n}" data-k="align:${n}">Allinea ${tool()}${r.to.length > 1 ? ` a ${ENGINES[n]}` : ''}</button>`).join('')}</div>`;
+  const lines = `<p class="mono" translate="no">${esc(c.path)}</p>${values.length ? `<pre class="mono code">${values.map(([n, v]) => esc(`${n}${isOc() ? ':' : ' ='} ${v}`)).join('\n')}</pre>` : '<p class="muted">Nessun modello scritto nel file.</p>'}`;
   const offs = `<div class="actions">${off(k)}${others.map(off).join('')}</div>`, rest = [r.app, r.shell].filter(x => x !== harnessRow(r)).map(x => row([x[1], x[0], x[2]])).join('');
   // nel Cruscotto motore, harness e file hanno i loro riquadri; nelle altre viste stanno qui
   if (!$('g-engine')) { s[0] += others.map(n => row(motorRow(n))).join('') + offs; s[2] += lines + buttons; s[3] += rest; }
   s[1] += '<div id="pace"></div>';
   put($('steps'), s.map(x => `<div class="stage">${x}</div>`).join(''));
   paintPace();
-  const now = String(c.changed);
-  if (fileOpen && fileFor !== now) { fileFor = now; readFile(); }
+  const now = `${c.path} ${c.changed}`;
+  if (fileOpen && fileFor !== now) { if (!fileFor.startsWith(c.path)) fileLines = null; fileFor = now; readFile(); filePanel(); }
   if (!$('g-engine')) return;
   // la linea: ogni tratto è verde quando il passo sopra è fatto; tra modello e harness serve anche config.toml allineato
   const st = stages(m).map(x => x[0]);
@@ -128,14 +145,20 @@ function routeBar() {
   put($('g-engine'), `${engineSeg()}${others.map(n => row(motorRow(n))).join('')}${offs}`);
   put($('g-harness'), harnessBox(m));
   put($('g-start'), launchBox(m));
-  put($('config'), `<h3>File di configurazione</h3>${row([r.file[0], 'config.toml di Codex', r.file[1]])}
-      ${lines}${buttons}`);
+  put($('config'), `<h3>File di configurazione</h3>${row([r.file[0], isOc() ? `${fileName()} di OpenCode` : 'config.toml di Codex', r.file[1]])}
+      ${lines}${isOc() ? `<label class="only"><input type="checkbox" id="only-local" data-k="only-local" ${c.local ? 'checked' : ''}><span><b>Solo modelli locali</b><span class="small muted">Blocca i modelli cloud di OpenCode. Gli altri servizi che hai configurato restano.</span></span></label>` : ''}${buttons}`);
 }
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button');
-  if (b?.dataset.harness) { harness = b.dataset.harness; paintLive(); }
+  const to = b?.dataset.harness || TOOLS[b?.dataset.tool === 'opencode' ? 'OpenCode' : 'Codex'].find(id => b?.dataset.tool && (b.dataset.tool !== tool().toLowerCase()) && (live.harness[id] || id === 'codex'));
+  if (to) { harness = to; paintLive(); api('pick', { harness }).catch(() => {}); } // se non si ricorda, si risceglie
   if (b?.id === 'tune-open') { $('tune').showModal(); render(); }
   if (b?.id === 'tune-no') $('tune').close();
+});
+document.addEventListener('change', async ev => {
+  if (ev.target.id !== 'only-local') return;
+  try { await api('pick', { local: ev.target.checked }); live = await api('live'); warning = ''; } catch (e) { ev.target.checked = !ev.target.checked; warning = `Non salvato: ${e.message}`; }
+  paintLive();
 });
 $('tune').addEventListener('close', () => { render(); document.querySelector('[data-k="a:tune"]')?.focus(); });
 const whichBox = m => m && sel.view !== 'banco' ? '' : engineSeg(); // la Mappa mostra i due motori insieme; senza modelli la colonna guidata non c'è
@@ -144,17 +167,17 @@ function tune(m) { // gli stessi parametri del Cruscotto, senza lasciare il Banc
   $('tune').innerHTML = `<div class="head"><div><h2 id="tune-title">${esc(m.name)}</h2><p class="muted">Valgono dal prossimo avvio e dalla prossima prova.</p></div><button class="btn" id="tune-no" data-k="tune-no">Chiudi</button></div>${paramPanel(m)}`;
 }
 
-// ---------- config.toml ----------
+// ---------- il file di configurazione ----------
 async function readFile() {
-  try { fileLines = (await api('config')).lines; } catch (e) { fileLines = null; warning = `config.toml non letto: ${e.message}`; paintLive(); }
+  try { const got = await api(`config?harness=${harness}`); if (got.path !== conf().path) return; fileLines = got.lines; } catch (e) { fileLines = null; warning = `${fileName()} non letto: ${e.message}`; paintLive(); }
   filePanel();
 }
 function filePanel() {
   $('file').hidden = !fileOpen;
   if (!fileOpen) return;
-  put($('file'), `<div class="line"><h2>${esc(live.codex.path)}</h2><span class="muted own-key"><i></i>righe del launcher, le altre sono tue</span>
+  put($('file'), `<div class="line"><h2>${esc(conf().path)}</h2><span class="muted own-key"><i></i>righe del launcher, le altre sono tue</span>
       <span class="actions"><button class="btn" id="file-copy" data-k="file-copy">${copied ? 'Copiato' : 'Copia'}</button><button class="btn" id="file-edit" data-k="file-edit">Apri nel Blocco note</button></span></div>
-    ${!fileLines ? '<p class="muted">Leggo il file…</p>' : fileLines.length ? `<div class="mono lines" translate="no" tabindex="0" role="region" aria-label="Contenuto di config.toml">${fileLines.map(l => `<div class="${l.own ? 'own' : ''}"><span aria-hidden="true">${l.n}</span><code>${esc(l.text) || ' '}</code></div>`).join('')}</div>
+    ${!fileLines ? '<p class="muted">Leggo il file…</p>' : fileLines.length ? `<div class="mono lines" translate="no" tabindex="0" role="region" aria-label="Contenuto di ${esc(fileName())}">${fileLines.map(l => `<div class="${l.own ? 'own' : ''}"><span aria-hidden="true">${l.n}</span><code>${esc(l.text) || ' '}</code></div>`).join('')}</div>
       <p class="small muted">Dove c'è *** il valore potrebbe contenere una chiave e non si mostra.</p>` : '<p class="muted">Il file non esiste ancora: lo crea il primo avvio di un modello.</p>'}`);
 }
 document.addEventListener('click', async ev => {
@@ -173,7 +196,7 @@ document.addEventListener('click', async ev => {
       setTimeout(() => { copied = false; filePanel(); }, 2000);
     } catch (e) { warning = `Non copiato: ${e.message}`; paintLive(); }
   } else if (id === 'file-edit') {
-    try { await api('edit', {}); warning = ''; } catch (e) { warning = `Non aperto: ${e.message}`; }
+    try { await api('edit', { harness }); warning = ''; } catch (e) { warning = `Non aperto: ${e.message}`; }
     paintLive();
   }
 });

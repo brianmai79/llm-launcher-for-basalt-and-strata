@@ -33,7 +33,7 @@ HIDDEN = re.compile(r"^data-go=|\\[bsdwS(|]|^import sys|https?:|default-src|^You
 SAME = {"e", "o", "il 7"}  # pezzi di codice, mai un testo da soli
 # uguali nelle due lingue, o scritti nella lingua giusta dal programma. Una frase o una parola con la maiuscola che resta uguale e non e' qui manca in en.js.
 # shortcut: una parola sola minuscola non si distingue da un nome del codice: la ferma solo ITALIAN
-NAMES = {"Loop", "Auto", "DFly 2", "DMTP 5", "DSpark 3", "+ 7 GiB", "token/s · 7", "Basalt", "Strata", "Strata Control", "Drafter", "Harness", "Codex Desktop", "Eng", "English", "Ita", "Italiano", "LLM Launcher for Basalt and Strata", "Hugging Face", "Hugging Face 7", "NVIDIA GeForce", "3. Harness", "Packages", 'cmd.exe /s /k ""7""',
+NAMES = {"Loop", "Auto", "DFly 2", "DMTP 5", "DSpark 3", "+ 7 GiB", "token/s · 7", "Basalt", "Strata", "Strata Control", "Drafter", "Harness", "Codex", "Codex Desktop", "OpenCode", "OpenCode Desktop", "Desktop", "Eng", "English", "Ita", "Italiano", "LLM Launcher for Basalt and Strata", "Hugging Face", "Hugging Face 7", "NVIDIA GeForce", "3. Harness", "Packages", 'cmd.exe /s /k ""7""',
          "Balanced", "Compact", "Ultra", "Help", "Guess", "Bypass", "Authorization", "Range", "Host", "Ciao", "Eff", "Fit", "Gib", "Need", "Only", "Opt", "Par", "Spec", "Vis", "UkisAI", "NemoChonk Nano 95B", "DFlash 2",
          "Where to save the model", "Where the engine is", "gate and up differ in type", "off, dynamic", "stream_idle_timeout_ms = 600000", "model_catalog_json = 7", "tg conv", "tg prose", "tg struct", "as JSON:", ", default", "default 7", ",| and", "use strict", "; charset=utf-8",
          "Strata: 7", "Hugging Face: 7", "left 7", "In 1 repository", "news strata", "may run slower", "Swift", "Coder", "Uncensored", "Hy4 Flash", "Ling 3.2 Air", "Mistral 5 Nano", "Muse Glimmer 1.5 30B", "Qwen3.8 Flash Next", "Qwen4 35B A3B", "7 UkisAI 7", "Local engine 7"} | set(codex.EFFORTS_EN.values())
@@ -193,6 +193,10 @@ class TraduzioneTest(unittest.TestCase):
         self.assertEqual(english(["Conversazione, giro 1 su 3", "Prova di 2 modelli", "7 su 12", "2 combinazioni", "1 combinazione"]), ["Conversation, round 1 of 3", "Test of 2 models", "7 of 12", "2 combinations", "1 combination"])
 
     def test_la_fine_dell_avvio_si_traduce_tutta(self):
+        self.assertEqual(english(["M acceso in 42 secondi. OpenCode allineato: usa una sessione nuova. OpenCode Desktop è aperto.", "opencode.jsonc di OpenCode", "Allinea OpenCode", "opencode.jsonc allineato", "opencode.jsonc da allineare", "Apre OpenCode nel terminale",
+                                  "OpenCode non è allineato: opencode.jsonc non è leggibile (riga 3): non lo tocco", "Indica un altro modello: premi «Allinea OpenCode»", "OpenCode era già allineato. Attenzione: i titoli delle conversazioni li scrive nube/q, che riceve la prima richiesta."]),
+                         ["M running after 42 seconds. OpenCode aligned: start a new session. OpenCode Desktop is open.", "OpenCode opencode.jsonc", "Align OpenCode", "opencode.jsonc aligned", "opencode.jsonc not aligned yet", "Opens OpenCode in the terminal",
+                          "OpenCode isn't aligned: opencode.jsonc can't be read (line 3), so it was left unchanged", "Set to another model: press “Align OpenCode”", "OpenCode was already aligned. Warning: conversation titles are written by nube/q, which receives the first request."])
         self.assertEqual(english(["M acceso in 42 secondi. Codex allineato. Codex Desktop è aperto."]), ["M running after 42 seconds. Codex aligned. Codex Desktop is open."])
 
     def test_nomi_numeri_e_inglese_restano_uguali(self):

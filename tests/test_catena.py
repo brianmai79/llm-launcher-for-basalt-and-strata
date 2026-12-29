@@ -11,15 +11,18 @@ WEB = Path(__file__).parent.parent / "web"
 OFF = {"model": None, "provider": None, "context": None, "app": "chiusa", "terminal": "chiusa", "errors": {}, "path": "C:\\x\\config.toml", "at": None, "changed": None}
 MINE = {"mine": True, "slug": "m-9b-q4", "context": 131072, "id": "m"}
 DONE = {**OFF, "model": "m-9b-q4", "provider": "strata", "context": 131072, "at": 1766500000, "changed": 1766500000}
+OC = {**OFF, "path": "C:\\x\\opencode.jsonc", "url": None, "key": False, "local": True, "old": False}
+OC_DONE = {**OC, "model": "m-9b-q4", "provider": "strata", "context": 131072, "url": "http://127.0.0.1:47831/v1", "key": True, "at": 1766500000, "changed": 1766500000}
+ALL = {"codex": True, "terminal": True, "opencode": True, "opencode_terminal": True}
 IDLE = {"running": False, "name": "", "pct": None, "text": "", "log": [], "error": None, "engine": None, "step": None}
 
 
 @unittest.skipUnless(NODE, "Node non c'e'")
 class Catena(unittest.TestCase):
-    def page(self, call, on=None, codex=OFF, job=IDLE, harness=None, **model):
+    def page(self, call, on=None, codex=OFF, job=IDLE, harness=None, opencode=OC, **model):
         m = {"engine": "strata", "id": "m", "version": "M-9B-Q4", "name": "M 9B Q4", "path": "x", "fit": {"v": "ok"}, **model}
         state = {"engines": {"basalt": {"models": []}, "strata": {"models": [m]}}, "history": []}
-        live = {"on": {"basalt": None, "strata": None, **(on or {})}, "codex": codex, "job": {**IDLE, **job}, "harness": harness or {"codex": True, "terminal": False}, "revision": 1, "hw": {}}
+        live = {"on": {"basalt": None, "strata": None, **(on or {})}, "codex": codex, "opencode": opencode, "job": {**IDLE, **job}, "harness": harness or {"codex": True, "terminal": False}, "revision": 1, "hw": {}}
         js = f"live = {json.dumps(live)}; sel = {{engine: 'strata', id: 'm', view: 'cruscotto'}}; const M = S.engines.strata.models[0]; {call}"
         r = subprocess.run([NODE, "-e", PAGE, str(WEB), json.dumps(state), js], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -184,10 +187,56 @@ class Catena(unittest.TestCase):
 
     def test_gli_harness_sono_raggruppati_e_quelli_mancanti_non_si_scelgono(self):
         html = self.page("harnessBox()")
-        self.assertEqual(re.findall(r"<h3>(.*?)</h3>", html), ["OpenAI"])
+        self.assertEqual(re.findall(r'data-tool="(\w+)"[^>]*?(disabled)?>', html), [("codex", ""), ("opencode", "disabled")])
+        self.assertIn("OpenCode non è installato", html)
         off = re.findall(r'data-harness="(\w+)"[^>]*?(disabled)?>', html)
         self.assertEqual(off, [("codex", ""), ("terminal", "disabled")])
         self.assertIn("Non installato", html)
+
+    def oc(self, call, **k):
+        return self.page("harness = 'opencode'; " + call, **{"harness": ALL, **k})
+
+    def test_opencode_ha_la_sua_colonna(self):
+        html = self.oc("harnessBox(M)", opencode={**OC, "terminal": "pronta"})
+        self.assertEqual(re.findall(r'data-harness="(\w+)"', html), ["opencode", "opencode_terminal"])
+        self.assertIn("Chiuso", html)
+        self.assertIn(">Aperto<", html)
+        self.assertNotIn("disabled", html)
+        old = self.page("harnessBox(M)", opencode={**OC, "old": True})
+        self.assertIn("Aggiorna OpenCode", old)
+
+    def test_opencode_segni_e_lista_di_avvio(self):
+        todo, on = (lambda **k: self.oc("todo(M)", **k)), {"strata": MINE}
+        self.assertEqual(todo(), ["carica M 9B Q4", "allinea opencode.jsonc", "apre OpenCode Desktop"])
+        self.assertEqual(todo(opencode={**OC, "app": "pronta"}), ["carica M 9B Q4", "allinea opencode.jsonc"])  # aperto resta aperto
+        self.assertEqual(todo(on=on, opencode=OC_DONE), ["apre OpenCode Desktop"])
+        self.assertEqual(todo(on=on, opencode={**OC_DONE, "app": "pronta"}), [])
+        self.assertEqual(self.page("harness = 'opencode_terminal'; todo(M)", harness=ALL, on=on, opencode={**OC_DONE, "app": "pronta"}), ["apre OpenCode nel terminale"])
+        got = self.oc("stages(M)", on=on, opencode={**OC_DONE, "app": "pronta"}, codex={**OFF, "errors": {"strata": "guasto"}})
+        self.assertEqual([s[0] for s in got], ["ok"] * 4)
+        self.assertEqual((got[2][1], got[3][1:]), ("opencode.jsonc allineato", ["OpenCode Desktop", "Aperto: usa una sessione nuova"]))
+
+    def test_opencode_non_vede_il_modello(self):
+        k = {"on": {"strata": MINE}, "opencode": {**OC_DONE, "errors": {"strata": "OpenCode non vede il modello: il file è scritto, ma il modello non è nel suo elenco"}}}
+        got = self.oc("stages(M)", **k)
+        self.assertEqual(got[2], ["warn", "OpenCode non vede il modello", "Il file è scritto, ma il modello non è nel suo elenco"])
+        self.assertEqual(got[3], ["wait", "OpenCode Desktop", "Non aperto: userebbe un altro modello"])
+        self.assertEqual(self.oc("todo(M)", **k), ["allinea opencode.jsonc", "apre OpenCode Desktop"])
+
+    def test_opencode_file_di_configurazione(self):
+        call = "const els = {}; document.getElementById = id => ['tune-open'].includes(id) ? null : els[id] ??= {contains: () => false, innerHTML: ''}; routeBar(); els.config.innerHTML"
+        html = self.oc(call, on={"strata": MINE}, opencode=OC_DONE)
+        for want in ("opencode.jsonc", "strata/m-9b-q4", "http://127.0.0.1:47831/v1", "***", "Solo modelli locali", "checked", "Allinea OpenCode"):
+            self.assertIn(want, html)
+        self.assertNotIn("Codex", html)
+        self.assertNotIn("checked", self.oc(call, opencode={**OC, "local": False}))
+        self.assertNotIn("Solo modelli locali", self.page(call, harness=ALL))
+
+    def test_l_harness_scelto_si_ricorda_se_c_e_ancora(self):
+        call = "document.getElementById = id => null; S.settings = {harness: 'opencode'}; keepHarness(); harness"
+        self.assertEqual(self.page(call, harness=ALL), "opencode")
+        self.assertEqual(self.page(call), "codex")
+        self.assertEqual(self.page("S.settings = {}; keepHarness(); harness = 'opencode'; keepHarness(); harness"), "codex")  # tolto mentre la pagina è aperta
 
     def test_i_grafici_dicono_il_modello_scelto(self):
         for panel in ("mapPanel(M)", "timePanel(M)", "diskTable(M, ofModel(M))"):

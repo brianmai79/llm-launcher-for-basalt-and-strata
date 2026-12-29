@@ -384,9 +384,9 @@ def sync(engine, live, folder, key="", lang="it", local=True, check=listed):
         raise ValueError("OpenCode non vede il modello: il file è scritto, ma il modello non è nel suo elenco")
     done = "OpenCode allineato: usa una sessione nuova." if fresh or new != raw else "OpenCode era già allineato."
     if titles and not titles[1]:
-        done += f" Attenzione: i titoli delle conversazioni li scrive {'/'.join(titles[0])}, che riceve la prima richiesta."
+        done = f"{done} Attenzione: i titoli delle conversazioni li scrive {'/'.join(titles[0])}, che riceve la prima richiesta."
     if context < SMALL:
-        done += f" Attenzione: il contesto è di {context} token e le istruzioni di OpenCode ne occupano circa 11.000. Alza il contesto ad almeno 32768 e riavvia il motore."
+        done = f"{done} Attenzione: il contesto è di {context} token e le istruzioni di OpenCode ne occupano circa 11.000. Alza il contesto ad almeno 32768 e riavvia il motore."
     return [done]
 
 
