@@ -869,7 +869,10 @@ class App:
             live = self._live_model(n)
             if not live:
                 raise ValueError("il motore non dice quale modello ha caricato")
-            live = {**live, "name": name, "effort": ((self._mine(n) or {}).get("values") or {}).get("effort")}
+            effort = ((self._mine(n) or {}).get("values") or {}).get("effort")
+            # Strata non elenca i livelli del modello: vale quello con cui e' partito
+            known = live["efforts"] or (effort and list(dict.fromkeys(["none", "high", {"off": "none", "on": "high"}.get(effort, effort)])) or [])
+            live = {**live, "name": name, "effort": effort, "efforts": known}
             lines = self.opencode_sync(n, live, self.opencode, self.using[n], self.settings["lang"], self.settings["local"]) if mine else self.sync(n, live, self.codex.parent, self.using[n], self.settings["lang"])
         except (OSError, ValueError) as e:
             errors[n] = str(e)

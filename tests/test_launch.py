@@ -270,6 +270,15 @@ class Launch(unittest.TestCase):
                 app._align("basalt", "X", mock.Mock())
             self.assertEqual(self.synced[-1][1]["effort"], want)
 
+    def test_a_level_the_engine_does_not_declare_still_reaches_the_harness(self):
+        """Strata non elenca i livelli: senza questo la scelta fatta nel launcher si perdeva."""
+        app = self.app()
+        app.using["basalt"] = ""
+        for chosen, declared, want in (("low", [], ["none", "high", "low"]), ("high", [], ["none", "high"]), ("off", [], ["none", "high"]), ("on", [], ["none", "high"]), (None, [], []), ("low", ["high"], ["high"])):
+            with mock.patch.object(app, "_mine", return_value={"id": "a", "values": {"effort": chosen}}), mock.patch.object(app, "_live_model", return_value={"slug": "x", "efforts": declared}):
+                app._align("basalt", "X", mock.Mock())
+            self.assertEqual(self.synced[-1][1]["efforts"], want)
+
     def test_key_written_in_the_page(self):
         app = self.app(other=Keyed("ok"))
         for bad in ("corta", "con spazio dentro", "a\nb=cccccccc"):
