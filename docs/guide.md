@@ -78,7 +78,7 @@ Once the engine is found, the same box is at the bottom of the page and you can 
 3. Choose the language and the folder, then press "Install". You don't need administrator rights. If you change the folder, pick an empty one.
 4. Read the "What this PC has" page. "Missing" marks what you need to fix, "Optional" what you can do without. The buttons download the item or open its instructions.
 
-From then on you open the launcher from the desktop icon or the Start menu. If you don't want the icon, untick it during installation. To use the model in Codex, install [Codex](https://openai.com/codex/) too.
+From then on you open the launcher from the desktop icon or the Start menu. If you don't want the icon, untick it during installation. To use the model in a coding program, install [Codex](https://openai.com/codex/) or [OpenCode](https://opencode.ai/) too. OpenCode must be version 2 or later.
 
 If you would rather run it from the repository with Python, follow the [README](../README.md#from-the-repository).
 
@@ -94,7 +94,7 @@ The installed copy starts with its own settings. To bring yours over, close the 
 
 ### Uninstall
 
-Open Windows Settings, then Apps and Installed apps, and uninstall "LLM Launcher for Basalt and Strata". It asks whether to delete the settings, the test history and the Strata API key as well; if you answer No, they stay for a new installation. Models, engines and Codex settings stay on the PC either way.
+Open Windows Settings, then Apps and Installed apps, and uninstall "LLM Launcher for Basalt and Strata". It asks whether to delete the settings, the test history and the Strata API key as well; if you answer No, they stay for a new installation. Models, engines and the settings of Codex and OpenCode stay on the PC either way.
 
 ## Start a model
 
@@ -102,9 +102,9 @@ The left column of the [Dashboard](http://127.0.0.1:47900/) has three steps:
 
 1. Engine: Basalt or Strata.
 2. Model: the ones on the PC come first, then the versions you ticked in "Repositories you follow". "Everything else" opens the rest. The list follows the engine you chose. If you have models for the other engine, a row says how many and switches to them.
-3. Harness, the program that will use the model: Codex Desktop or Codex in the terminal.
+3. Harness, the program that will use the model: Codex or OpenCode, as a desktop app or in the terminal. The launcher remembers your choice.
 
-"Start" blinks green when everything is ready to go. Under the button is the list of what it will do: stop the running engine, load the model, align `config.toml`, open the harness. Steps that are already done are left out. If it has to interrupt an engine or close Codex Desktop, the launcher asks first. It never closes Codex sessions in the terminal.
+"Start" blinks green when everything is ready to go. Under the button is the list of what it will do: stop the running engine, load the model, align the configuration file, open the harness. Steps that are already done are left out. If it has to interrupt an engine or close Codex Desktop, the launcher asks first. It never closes OpenCode or Codex sessions in the terminal.
 
 While the model loads, the line on the left turns green one step at a time. At the end the button stays green and says "Started".
 
@@ -156,7 +156,7 @@ The main choices are buttons. You only see the ones the model has:
 - "Context": how much text the model keeps in mind. Under it is the memory the cache takes.
 - "Vision": off, on the processor, on the graphics card, or "Auto" to let Strata decide. If the profile has no image reader, add it from the Strata app.
 - "Drafter": the ones the model has. If the file is missing, "Download" puts it next to the model and checks it. For Qwen4 models in GGUF format Strata prepares it, either from the model you already have ("Prepare") or after downloading the pieces. Once it is ready, turn it on here. If the page has no button, add the drafter from the Strata app. Qwen4 versions in the same folder share a single drafter, made for the last one installed. The launcher notices, and at the first start it has Strata prepare the drafter for the version you chose: about 0.6 GB next to the model, with no download. Deleting the model from the launcher removes that file too.
-- "Reasoning": the levels change with the model family. "Start" also writes the level you chose into the Codex configuration, if the model has a matching one.
+- "Reasoning": the levels change with the model family. "Start" also writes the level you chose into the configuration of Codex or OpenCode, if the model has a matching one.
 - "Loop": only for Qwen4. The model goes over every word twice, so it is slower and answers better. While it is on, Strata keeps the drafter off.
 - "Computer use": "Leave room" keeps some memory free for other programs. Only for Qwen4 and NemoChonk. If you set the reserved memory yourself, your number is used.
 
@@ -175,6 +175,20 @@ The "Configuration file" panel shows the path of `config.toml` and the model it 
 Codex reads the file when it starts. If the page says "Needs reopening", Codex is still using the previous model.
 
 Codex sends a reasoning level with every request, and Strata's engine follows it. If you change the level inside Codex, that one is used until the next "Start" or "Align Codex". With a model that has no level to choose here, such as the Basalt ones, the file goes back to the level you had before.
+
+## Check OpenCode
+
+With OpenCode selected, the "Configuration file" panel shows `opencode.jsonc`, or `opencode.json` if that is the only one you have. The launcher writes the model, its engine and, if you had set a local model for conversation titles, that one too. Everything else in the file stays as it was, comments included.
+
+OpenCode reads the file again by itself, so the launcher never closes it. If it was already open, start a new session to use the new model.
+
+"Local models only" blocks OpenCode's own cloud models. Other services you have set up keep working. Untick it to use OpenCode's cloud models too.
+
+After writing the file, the launcher asks OpenCode for its list of models. If the running model isn't there, the page says "OpenCode can't see the model" and OpenCode is not opened, because it could answer with another one.
+
+If conversation titles are written by a cloud model you chose, the page warns you: that service receives the first request of every conversation.
+
+OpenCode's instructions take about 11,000 tokens, more if you have many skills. Use a context of at least 32K.
 
 ## Download and delete
 
@@ -255,6 +269,8 @@ The button is off during a download or a test. If the launcher folder came from 
 |---|---|
 | The links in this guide don't open | Start the launcher. If port 47900 was taken, use the address of its window. |
 | Codex uses another model | Press "Align Codex", then close and reopen Codex. |
+| OpenCode uses another model | Press "Align OpenCode", then start a new session. |
+| OpenCode can't be selected | Install it, or update it to version 2. |
 | "Start" is disabled | The reason is written below it: the model has to be downloaded, is too big for the PC, or needs a newer engine. |
 | The model doesn't load | Open "Details" in the job panel. The full log is in `data\basalt.log` or `data\strata.log`. |
 | The installer says the launcher is still working | Wait for the download or test to finish, or cancel it in the launcher window, then run the installer again. |

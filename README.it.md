@@ -4,7 +4,7 @@
 
 [English](README.md) | Italiano
 
-Launcher locale per Windows che sceglie, scarica, avvia e misura i modelli dei motori [Basalt](https://github.com/jesdga95/basalt) e [Strata](https://github.com/niko1221/strata). Prima di scaricare un modello dice se entra nella scheda video e nella RAM del PC. Quando lo avvia, allinea il `config.toml` di Codex e apre Codex.
+Launcher locale per Windows che sceglie, scarica, avvia e misura i modelli dei motori [Basalt](https://github.com/jesdga95/basalt) e [Strata](https://github.com/niko1221/strata). Prima di scaricare un modello dice se entra nella scheda video e nella RAM del PC. Quando lo avvia, lo scrive nella configurazione di Codex o di OpenCode e apre il programma che hai scelto.
 
 - [Guida per l'uso](docs/guida.md)
 - [Apri il Cruscotto](http://127.0.0.1:47900/) (funziona solo sul PC dove il launcher è acceso)
@@ -13,7 +13,7 @@ Launcher locale per Windows che sceglie, scarica, avvia e misura i modelli dei m
 
 - Windows 11 a 64 bit e una scheda NVIDIA con i suoi driver: il launcher legge la memoria video con `nvidia-smi`.
 - Almeno un motore. [Strata](https://github.com/niko1221/strata/releases/latest) si installa con il suo programma. [Basalt](https://github.com/jesdga95/basalt/blob/main/docs/install.md) richiede una scheda RTX 50, il driver 580 o successivo, cuBLAS di CUDA 13 e `uv`, che serve a prepararlo e ad aggiornarlo dal launcher.
-- Codex Desktop o Codex nel terminale, se vuoi usare il modello da lì. Senza Codex il launcher accende comunque il motore.
+- Codex oppure OpenCode versione 2, come app o nel terminale, se vuoi usare il modello da lì. Senza, il launcher accende comunque il motore.
 - Python 3.15 e Git, solo se avvii il launcher dal repository. L'installer ha già la sua copia di Python.
 
 ## Installazione
@@ -63,15 +63,17 @@ I modelli in elenco vengono dai cataloghi dei motori e dai profili Hugging Face 
 
 I numeri nelle schermate sono inventati: servono a mostrare la pagina e non sono misure.
 
-### Avviare un modello e aprire Codex
+### Avviare un modello e aprire Codex o OpenCode
 
-Nel Cruscotto scegli motore, modello e harness, che per ora è Codex. L'elenco dei modelli mostra solo quelli del motore scelto, con in cima quelli che hai già. «Avvia» carica il modello, lo scrive in `config.toml` e apre Codex; ogni passo diventa verde quando è finito. Se è acceso un altro motore, il launcher chiede prima di spegnerlo.
+Nel Cruscotto scegli motore, modello e harness: Codex o OpenCode. L'elenco dei modelli mostra solo quelli del motore scelto, con in cima quelli che hai già. «Avvia» carica il modello, lo scrive nel file di configurazione dell'harness e apre l'harness; ogni passo diventa verde quando è finito. Se è acceso un altro motore, il launcher chiede prima di spegnerlo.
+
+Per OpenCode il launcher modifica solo le proprie voci di `opencode.jsonc`, senza toccare i tuoi commenti e le altre impostazioni, e prima di aprirlo controlla che il modello sia nel suo elenco. «Solo modelli locali» è attivo di partenza e blocca i modelli cloud di OpenCode: quando non trova il modello locale, OpenCode può passare a uno di quelli senza avvisare.
 
 Mentre il modello lavora, la barra in alto mostra quanti token al secondo legge (prefill) e quanti ne scrive, con Basalt e con Strata.
 
 ![Barra in alto mentre il modello scrive, con le velocità di lettura e di scrittura sotto «Modello caricato»](docs/img/it/speed.png)
 
-I parametri del motore stanno accanto alla memoria che userà il modello: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione. Per i modelli di Strata scegli le stesse cose della sua app: contesto, visione, drafter, ragionamento, Loop e quanto spazio lasciare agli altri programmi. A ogni modifica la memoria viene ricalcolata con le funzioni di Strata, e la pagina mostra gli argomenti che il motore riceverà. Se il drafter manca, si scarica o si prepara da qui. Il livello di ragionamento scelto viene scritto anche nella configurazione di Codex. Il profilo salvato da Strata non viene mai modificato.
+I parametri del motore stanno accanto alla memoria che userà il modello: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione. Per i modelli di Strata scegli le stesse cose della sua app: contesto, visione, drafter, ragionamento, Loop e quanto spazio lasciare agli altri programmi. A ogni modifica la memoria viene ricalcolata con le funzioni di Strata, e la pagina mostra gli argomenti che il motore riceverà. Se il drafter manca, si scarica o si prepara da qui. Il livello di ragionamento scelto viene scritto anche nella configurazione di Codex o di OpenCode. Il profilo salvato da Strata non viene mai modificato.
 
 ![Cruscotto con i tre passi a sinistra, e la memoria usata dal modello accanto ai parametri del motore](docs/img/it/dashboard.png)
 
@@ -139,13 +141,13 @@ Il server ascolta solo su `127.0.0.1` e ogni azione richiede un codice casuale c
 
 Per aggiornarsi, il launcher scarica l'installer solo dalle release di questo repository e lo avvia solo se l'impronta SHA-256 è quella pubblicata da GitHub.
 
-Impostazioni, storico delle prove e log stanno nella cartella `data`, esclusa da Git. Con l'installer la cartella è `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app\data`, e la disinstallazione la conserva se non scegli di cancellarla. La chiave API di Strata, se la imposti dal launcher, è cifrata da Windows e si legge solo con il tuo utente su questo PC. Per passarla a Codex, il launcher la scrive anche in `.codex\.env`, dove è in chiaro.
+Impostazioni, storico delle prove e log stanno nella cartella `data`, esclusa da Git. Con l'installer la cartella è `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app\data`, e la disinstallazione la conserva se non scegli di cancellarla. La chiave API di Strata, se la imposti dal launcher, è cifrata da Windows e si legge solo con il tuo utente su questo PC. Per passarla a Codex, il launcher la scrive anche in `.codex\.env`, e per OpenCode in `strata.key` accanto a `opencode.jsonc`. In tutti e due i file è in chiaro.
 
-Accanto a `config.toml` e a `.env` il launcher tiene una copia con le impostazioni che avevi prima di usarlo: il nome finisce in `.backup-engine-launcher`. I profili di Strata si leggono soltanto: il motore parte da una copia.
+Accanto a `config.toml`, a `.env` e al file di OpenCode il launcher tiene una copia con le impostazioni che avevi prima di usarlo: il nome finisce in `.backup-engine-launcher`. I profili di Strata si leggono soltanto: il motore parte da una copia.
 
 ## Codice e test
 
-`launcher.py` contiene il server e le azioni della pagina. `basalt.py` e `strata.py` descrivono i due motori, `release.py` cerca e installa le versioni nuove del launcher, `codex.py` scrive la configurazione di Codex e `harness.py` lo apre e lo chiude. La pagina è in `web`, in HTML, CSS e JavaScript senza framework.
+`launcher.py` contiene il server e le azioni della pagina. `basalt.py` e `strata.py` descrivono i due motori, `release.py` cerca e installa le versioni nuove del launcher, `codex.py` e `opencode.py` scrivono la configurazione dei due harness, `harness.py` li apre e, se serve, chiude Codex Desktop. La pagina è in `web`, in HTML, CSS e JavaScript senza framework.
 
 Questo comando esegue tutti i test, che usano motori finti e cartelle temporanee:
 
@@ -163,6 +165,6 @@ py -3.15 installer/build.py
 
 ## Licenza
 
-Il launcher è distribuito con licenza [MIT](LICENSE). Basalt, Strata, Codex e i modelli non sono inclusi e hanno licenze proprie: controlla quella di un modello prima di usarlo, soprattutto per lavoro. L'installer contiene Python, con la sua licenza.
+Il launcher è distribuito con licenza [MIT](LICENSE). Basalt, Strata, Codex, OpenCode e i modelli non sono inclusi e hanno licenze proprie: controlla quella di un modello prima di usarlo, soprattutto per lavoro. L'installer contiene Python, con la sua licenza.
 
 Questo progetto è indipendente: non è affiliato agli autori di Basalt e Strata né a OpenAI, e non è approvato da loro.

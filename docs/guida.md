@@ -78,7 +78,7 @@ Quando il motore è a posto, la stessa casella sta in fondo alla pagina e puoi c
 3. Scegli la lingua e la cartella, poi premi «Installa». Non servono i permessi di amministratore. Se cambi cartella, scegline una vuota.
 4. Leggi la pagina «Cosa c'è su questo PC». «Manca» indica quello che va sistemato, «Facoltativo» quello di cui puoi fare a meno. I tasti scaricano la voce o aprono le istruzioni.
 
-Da lì in poi il launcher si apre dall'icona sul desktop o dal menu Start. Se non vuoi l'icona, togli la spunta durante l'installazione. Per usare il modello in Codex, installa anche [Codex](https://openai.com/codex/).
+Da lì in poi il launcher si apre dall'icona sul desktop o dal menu Start. Se non vuoi l'icona, togli la spunta durante l'installazione. Per usare il modello in un programma di coding, installa anche [Codex](https://openai.com/codex/) o [OpenCode](https://opencode.ai/). OpenCode deve essere alla versione 2 o successiva.
 
 Se preferisci avviarlo dal repository con Python, segui il [README](../README.it.md#dal-repository).
 
@@ -94,7 +94,7 @@ La copia installata parte con impostazioni sue. Per portarci le tue, chiudi il l
 
 ### Disinstallare
 
-Apri Impostazioni di Windows, poi App e App installate, e disinstalla «LLM Launcher for Basalt and Strata». Ti chiede se cancellare anche impostazioni, storico delle prove e chiave API di Strata; se rispondi No restano per una nuova installazione. Modelli, motori e impostazioni di Codex restano sul PC in ogni caso.
+Apri Impostazioni di Windows, poi App e App installate, e disinstalla «LLM Launcher for Basalt and Strata». Ti chiede se cancellare anche impostazioni, storico delle prove e chiave API di Strata; se rispondi No restano per una nuova installazione. Modelli, motori e impostazioni di Codex e OpenCode restano sul PC in ogni caso.
 
 ## Avviare un modello
 
@@ -102,9 +102,9 @@ Nel [Cruscotto](http://127.0.0.1:47900/) la colonna a sinistra ha tre passi:
 
 1. Motore: Basalt o Strata.
 2. Modello: prima quelli sul PC, poi le versioni spuntate in «Repository che segui». «Tutto il resto» apre gli altri. L'elenco segue il motore scelto. Se hai modelli per l'altro motore, una riga dice quanti sono e ti ci porta.
-3. Harness, cioè il programma che userà il modello: Codex Desktop o Codex nel terminale.
+3. Harness, cioè il programma che userà il modello: Codex o OpenCode, come app o nel terminale. Il launcher ricorda la tua scelta.
 
-Quando si può partire, «Avvia» lampeggia in verde. Sotto al tasto c'è l'elenco di quello che farà: spegnere il motore acceso, caricare il modello, allineare `config.toml`, aprire l'harness. I passi già fatti non compaiono. Se deve interrompere un motore o chiudere Codex Desktop, il launcher chiede conferma. Le sessioni di Codex nel terminale non le chiude mai.
+Quando si può partire, «Avvia» lampeggia in verde. Sotto al tasto c'è l'elenco di quello che farà: spegnere il motore acceso, caricare il modello, allineare il file di configurazione, aprire l'harness. I passi già fatti non compaiono. Se deve interrompere un motore o chiudere Codex Desktop, il launcher chiede conferma. OpenCode e le sessioni di Codex nel terminale non li chiude mai.
 
 Durante il caricamento la linea a sinistra diventa verde un passo alla volta. Alla fine il tasto resta verde e dice «Avviato».
 
@@ -156,7 +156,7 @@ Le scelte principali sono pulsanti. Vedi solo quelle che il modello ha:
 - «Contesto»: quanto testo il modello tiene a mente. Sotto c'è la memoria che occupa la cache.
 - «Visione»: spenta, sul processore, sulla scheda, oppure «Auto» per far decidere a Strata. Se il profilo non ha il lettore di immagini, si aggiunge dall'app di Strata.
 - «Drafter»: quelli che il modello ha. Se il file manca, «Scarica» lo mette accanto al modello e lo controlla. Per i Qwen4 in formato GGUF lo prepara Strata: a volte dal modello che hai già, con «Prepara», a volte dopo aver scaricato i pezzi. Quando è pronto lo accendi qui. Se la pagina non ha il pulsante, il drafter si aggiunge dall'app di Strata. Più versioni di Qwen4 nella stessa cartella si dividono un solo drafter, quello dell'ultima installata. Il launcher se ne accorge e, al primo avvio, fa preparare a Strata quello della versione che hai scelto: circa 0,6 GB accanto al modello, senza download. Se elimini il modello dal launcher, sparisce anche quello.
-- «Ragionamento»: i livelli cambiano con la famiglia del modello. «Avvia» scrive il livello scelto anche nella configurazione di Codex, se il modello ne ha uno equivalente.
+- «Ragionamento»: i livelli cambiano con la famiglia del modello. «Avvia» scrive il livello scelto anche nella configurazione di Codex o di OpenCode, se il modello ne ha uno equivalente.
 - «Loop»: solo per Qwen4. Il modello rilegge ogni parola due volte, quindi va più piano e risponde meglio. Finché è acceso, Strata tiene spento il drafter.
 - «Uso del computer»: «Lascia spazio» tiene libera un po' di memoria per gli altri programmi. Solo per Qwen4 e NemoChonk. Se la memoria riservata l'hai scritta tu, vale il tuo numero.
 
@@ -175,6 +175,20 @@ Il riquadro «File di configurazione» mostra il percorso di `config.toml` e il 
 Codex legge il file quando parte. Se la pagina dice «Da riaprire», sta ancora usando il modello di prima.
 
 Codex manda un livello di ragionamento con ogni richiesta, e il motore di Strata segue quello. Se lo cambi dentro Codex, vale il livello di Codex fino al prossimo «Avvia» o «Allinea Codex». Con un modello che qui non ha un livello da scegliere, come quelli di Basalt, nel file torna quello che avevi prima.
+
+## Controllare OpenCode
+
+Con OpenCode selezionato, il riquadro «File di configurazione» mostra `opencode.jsonc`, oppure `opencode.json` se hai solo quello. Il launcher scrive il modello, il suo motore e, se avevi scelto un modello locale per i titoli delle conversazioni, anche quello. Il resto del file rimane com'era, commenti compresi.
+
+OpenCode rilegge il file da solo, quindi il launcher non lo chiude mai. Se era già aperto, inizia una sessione nuova per usare il modello appena caricato.
+
+«Solo modelli locali» blocca i modelli cloud di OpenCode. Gli altri servizi che hai configurato continuano a funzionare. Togli la spunta se vuoi usare anche i modelli cloud di OpenCode.
+
+Dopo aver scritto il file, il launcher chiede a OpenCode l'elenco dei modelli. Se quello acceso non c'è, la pagina dice «OpenCode non vede il modello» e OpenCode non viene aperto, perché potrebbe rispondere con un altro.
+
+Se i titoli delle conversazioni li scrive un modello cloud che hai scelto tu, la pagina avvisa: quel servizio riceve la prima richiesta di ogni conversazione.
+
+Le istruzioni di OpenCode occupano circa 11.000 token, di più se hai molte skill. Usa un contesto di almeno 32K.
 
 ## Scaricare ed eliminare
 
@@ -255,6 +269,8 @@ Durante un download o una prova il tasto è spento. Se la cartella del launcher 
 |---|---|
 | I link di questa guida non si aprono | Accendi il launcher. Se la porta 47900 era occupata, usa l'indirizzo della sua finestra. |
 | Codex usa un altro modello | Premi «Allinea Codex», poi chiudi e riapri Codex. |
+| OpenCode usa un altro modello | Premi «Allinea OpenCode», poi inizia una sessione nuova. |
+| OpenCode non si può selezionare | Installalo, o aggiornalo alla versione 2. |
 | «Avvia» è spento | Il motivo è scritto sotto: modello da scaricare, troppo grande per il PC o motore da aggiornare. |
 | Il modello non si carica | Apri «Dettagli» nel riquadro del lavoro. Il registro completo è in `data\basalt.log` o `data\strata.log`. |
 | L'installer dice che il launcher sta ancora lavorando | Aspetta la fine del download o della prova, oppure annulla dalla finestra del launcher, poi riapri l'installer. |
