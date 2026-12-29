@@ -73,7 +73,7 @@ While the model works, the bar at the top shows how many tokens per second it re
 
 ![Bar at the top of the page while the model writes, with the reading and writing speed under "Model loaded"](docs/img/en/speed.png)
 
-The engine parameters are next to the memory the model will use. Defaults are purple, changed values are white, and each name opens an explanation. For Strata models you choose the same things as in its app: context, vision, drafter, reasoning, Loop and how much room to leave for other programs. Strata's own functions recalculate the memory after every change, and the page shows the arguments the engine will receive. A missing drafter can be downloaded or prepared from here. The reasoning level you choose is also written into the configuration of Codex or OpenCode. The profile saved by Strata is never modified.
+The engine parameters are next to the memory the model will use. Defaults are purple, changed values are white, and each name opens an explanation. For Strata models you choose the same things as in its app: context, vision, drafter, reasoning, Loop and how much room to leave for other programs. Strata's own functions recalculate the memory after every change, and the page shows the arguments the engine will receive. A missing drafter can be downloaded or prepared from here. For Muse Glimmer, NemoChonk and DeepSeek you can download the image reader too. The reasoning level you choose is also written into the configuration of Codex or OpenCode. The profile saved by Strata is never modified.
 
 ![Dashboard with the three steps on the left, and the memory used by the model next to the engine parameters](docs/img/en/dashboard.png)
 
@@ -109,7 +109,7 @@ If an open issue on GitHub or Hugging Face says that a model doesn't load, a war
 
 ### Test speed and answers
 
-You choose one or more models, even from both engines, and which drafters, contexts and vision settings to compare. Models are tested one at a time. Each combination runs three speed rounds, and the full test adds 12 questions with known answers. The launcher then says which combination works best, and you can save it for the next start.
+You choose one or more models, even from both engines, and which drafters, contexts and vision settings to compare. Models are tested one at a time. Each combination runs three speed rounds, and the full test adds 12 questions with known answers. The launcher then says how much each drafter adds on every text and which combination works best, and you can save it for the next start.
 
 ![Test window with the choice of models, drafters, contexts and vision, and the estimated time](docs/img/en/run-test.png)
 

@@ -270,6 +270,9 @@ def one(i, card, ram):
         return {**blank, "why": f"Il calcolo di Strata non ha risposto: {type(e).__name__}: {e}"}
 
 
+EYES = "Lettore di immagini"
+
+
 def extras(i):
     """I file che si possono aggiungere a un modello installato, con la dimensione e l'impronta che dichiara Strata."""
     def pin(name, file, repo, path, bytes_sha, **more):
@@ -291,7 +294,7 @@ def extras(i):
         if i["family"] == "nemochonk":
             from strata_control import nemochonk_family as n
             advised = n.default_dmtp5("cuda", {"vendor": "nvidia", "name": i.get("gpu")}, vram_gib=i.get("vram"))
-            return {"drafting": pin("DMTP 5", n.DMTP5_FILE, n.HF_REPO, n.DMTP5_FILE, n.FILES[n.DMTP5_FILE], advised=advised)}
+            return {"drafting": pin("DMTP 5", n.DMTP5_FILE, n.HF_REPO, n.DMTP5_FILE, n.FILES[n.DMTP5_FILE], advised=advised), "vision": pin(EYES, n.VISION_FILE, n.HF_REPO, n.VISION_FILE, n.FILES[n.VISION_FILE])}
         if i["family"] == "inkling":
             from strata_control import inkling_family as k
             return {"drafting": pin("DFlash 2", k.DFLASH2_FILE, k.DFLASH2_REPO, k.DFLASH2_Q_FILE, k.DFLASH2_Q_PIN)}
@@ -300,10 +303,12 @@ def extras(i):
             return {"drafting": pin("MTP", l.MTP_FILE, "strata-engine/Ling-3.2-Air-Strata", l.MTP_FILE, l.MTP_PINS[l.MTP_FILE])}
         if i["family"] == "glimmer":
             from strata_control import glimmer_family as g
-            return {"drafting": pin("DFlash 2", g.DFLASH_FILE, g.gsq_repo(), g.DFLASH_FILE, g.pin_of(g.DFLASH_FILE), revision=g.gsq_revision())}
+            return {"drafting": pin("DFlash 2", g.DFLASH_FILE, g.gsq_repo(), g.DFLASH_FILE, g.pin_of(g.DFLASH_FILE), revision=g.gsq_revision()),
+                    "vision": pin(EYES, g.MMPROJ_FILE, g.gsq_repo(), g.MMPROJ_FILE, g.pin_of(g.MMPROJ_FILE), revision=g.gsq_revision())}
         if i["family"] == "deepseek":  # di questo Strata dichiara solo la dimensione: l'impronta si legge dalla pagina prima di scaricare
             from strata_control import dsv41_family as v
-            return {"drafting": pin("DSpark 3", v.DSPARK_FILE, v.gsq_repo(), v.DSPARK_FILE, (v.DSPARK_BYTES, None), revision=v.gsq_revision())}
+            return {"drafting": pin("DSpark 3", v.DSPARK_FILE, v.gsq_repo(), v.DSPARK_FILE, (v.DSPARK_BYTES, None), revision=v.gsq_revision()),
+                    "vision": pin(EYES, v.MMPROJ_FILE, v.gsq_repo(), v.MMPROJ_FILE, (v.VISION_BYTES, v.VISION_SHA256), revision=v.gsq_revision())}
     except Exception:  # nomi cambiati con un aggiornamento: si aggiungono dall'app di Strata
         pass
     return {}

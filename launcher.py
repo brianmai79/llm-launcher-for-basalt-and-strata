@@ -1462,7 +1462,7 @@ class App:
             return {what: self.answers.get(key)}
 
     def extra(self, a):
-        """Scarica un file che manca a un modello installato: il drafter o Loop."""
+        """Scarica un file che manca a un modello installato: il drafter, il lettore di immagini o Loop."""
         n, m, what = a.get("engine"), self._model(a), a.get("what")
         x = (m.get("extras") or {}).get(what) if isinstance(what, str) else None
         if not x or not m["path"]:

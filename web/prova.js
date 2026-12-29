@@ -180,13 +180,20 @@ function resultPanel(m) {
       <span class="small ${wrong ? 'bad' : ''}">${top ? (r.even.length ? 'Consigliata' : 'La più veloce') : wrong ? `Non consigliata: ${q}` : ''}</span>${q && !wrong ? `<span class="small muted">${q}</span>` : ''}</td>`;
   };
   const nameOf = d => esc(Object.values(r.cells).find(c => c.drafter === d).name);
+  // il guadagno di ogni drafter testo per testo: su uno solo può sembrare che non faccia niente
+  const gains = r.drafters.filter(d => d !== 'off').flatMap(d => {
+    const at = r.contexts.filter(c => r.cells[`${d}|${c}`] && r.cells[`off|${c}`]).pop();
+    const all = c => ({ ...Object.fromEntries(names.map(n => [n, v.tests[n].cells[`${c}|${at}`]])), ...S.history.find(h => h.engine === m.engine && h.model === m.version && h.date === r.cells[`${c}|${at}`]?.date)?.common }), on = all(d), off = all('off');
+    const each = Object.keys(on).flatMap(n => { const p = on[n] && off[n] && Math.round(100 * (on[n].mean / off[n].mean - 1)); return on[n] && off[n] ? [`${n} ${p > 0 ? '+' : ''}${p}%`] : []; });
+    return each.length > 1 ? [`<p class="small muted">Quanto aggiunge ${nameOf(d)} con contesto ${size(at)}: ${each.map(esc).join(', ')}.</p>`] : [];
+  }).join('');
   const seg = (list, on, attr, label) => list.length > 1 ? `<div class="seg" role="group" aria-label="${label}">${list.map(([k, t]) => `<button data-${attr}="${esc(k)}" data-k="${attr}:${esc(k)}" aria-pressed="${String(k) === String(on)}">${esc(t)}</button>`).join('')}</div>` : '';
   return `<section class="panel results" aria-label="Drafter e contesti a confronto">${ofModel(m)}<div class="line"><div class="say"><h3>${title}</h3><p class="muted">${why}</p></div>
       ${r.best ? `<button class="btn main" id="use-best" data-k="use-best">Usa questa combinazione</button>` : ''}</div>
     <div class="line">${seg(names.map(n => [n, n]), test, 'test', 'Tipo di testo')}${seg(trials.map(x => [x.vision, x.vision ? 'Visione accesa' : 'Visione spenta']), v.vision, 'eyes', 'Visione')}
       <span class="small muted">Token al secondo: numero = media, tratto scuro = tra il giro più lento e il più veloce</span></div>
     <div class="scroll" tabindex="0" role="region" aria-label="Tabella delle combinazioni"><table><thead><tr><th scope="col">Drafter</th>${r.contexts.map(c => `<th scope="col">Contesto ${size(c)}</th>`).join('')}</tr></thead>
-      <tbody>${r.drafters.map(d => `<tr><th scope="row">${nameOf(d)}</th>${r.contexts.map(c => cell(d, c)).join('')}</tr>`).join('')}</tbody></table></div>
+      <tbody>${r.drafters.map(d => `<tr><th scope="row">${nameOf(d)}</th>${r.contexts.map(c => cell(d, c)).join('')}</tr>`).join('')}</tbody></table></div>${gains}
     <p class="small muted">${ENGINES[m.engine]} ${esc(r.version)}, ${r.watt ? `${num(r.watt)} W` : 'watt da misurare'}, ultima prova ${day(r.date)}. Si confrontano solo prove con la stessa versione, gli stessi altri parametri e watt simili. Se gli intervalli di due drafter si sovrappongono, il launcher non consiglia niente.</p>${used.off ? benchWhen(used) : ''}</section>`;
 }
 document.addEventListener('click', async ev => {

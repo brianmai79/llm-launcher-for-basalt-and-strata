@@ -152,6 +152,56 @@ class Loop(Base):
         self.assertIn("mtp", [d["id"] for d in strata.choices(m, strata.params(m, {"loop": "off"}), HW)["drafters"]])
 
 
+class Reader(Base):
+    """Il lettore di immagini che manca al profilo: si scarica accanto al modello e si accende con le voci che scrive Strata."""
+    MUSE = {"model_name": "glimmer-gsq-rco-iq3_s", "arch": "muse-glimmer", "drafting": "off", "nemochonk_vision": None, "nemochonk_vision_device": None, "args": ["--model", "MODEL", "--ctx", "131072", "--parallel", "1", "--kv", "auto"]}
+    EYES = {"vision": {"name": "Lettore di immagini", "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf", "repo": "a/b", "path": "p", "bytes": 2055298080, "sha256": "0" * 64}}
+
+    def muse(self, **more):
+        weights = self.dir / "muse.gguf"
+        weights.write_bytes(b"x")
+        return self.model(NEMO, self.EYES, **{**self.MUSE, "args": [str(weights) if a == "MODEL" else a for a in self.MUSE["args"]], **more})
+
+    def test_a_missing_one_can_be_downloaded(self):
+        m = self.muse()
+        r = self.rows(m)["vision"]
+        self.assertEqual((r["value"], r["options"], r["get"]), ("off", ["off"], {"what": "vision", "name": "Lettore di immagini", "bytes": 2055298080}))
+        self.assertNotIn("app di Strata", r["note"])
+        self.assertEqual(strata.choices(m, strata.params(m, {}), HW)["vision"], [False])
+
+    def test_without_a_source_the_app_of_strata_adds_it(self):
+        m = self.muse()
+        m["extras"] = {}
+        r = self.rows(m)["vision"]
+        self.assertEqual((r.get("get"), "app di Strata" in r["note"]), (None, True))
+
+    def test_one_beside_the_model_can_be_turned_on(self):
+        file = self.dir / self.EYES["vision"]["file"]
+        file.write_bytes(b"x")
+        m = self.muse()
+        r = self.rows(m)["vision"]
+        self.assertEqual((r["value"], r["options"], r.get("get"), r["note"]), ("off", ["off", "on", "cpu", "gpu"], None, ""))
+        self.assertEqual(strata.choices(m, strata.params(m, {}), HW)["vision"], [False, True])
+        for value, where in (("on", "cpu"), ("cpu", "cpu"), ("gpu", "gpu")):
+            with self.subTest(value):
+                got = self.run_with(m, {"vision": value})
+                self.assertEqual((got["glimmer_mmproj"], got["glimmer_vision_device"], got["ui_vision_enabled"]), (str(file), where, True))
+                self.assertEqual(got["args"][-4:], ["--mmproj", str(file), "--vision-mode", where])
+        got = self.run_with(m, {})
+        self.assertEqual((got.get("glimmer_mmproj"), "--mmproj" in got["args"]), (None, False))
+
+    def test_the_one_of_nemochonk_too(self):
+        file = self.dir / "NemoChonk-Nano-95B-A7B-Vision.strata"
+        file.write_bytes(b"x")
+        m = self.model(NEMO, nemochonk_vision=None, nemochonk_vision_device=None, args=strata._drop(NEMO["args"], "--vision", "--vision-mode"))
+        got = self.run_with(m, {"vision": "on"})
+        self.assertEqual((got["nemochonk_vision"], got["nemochonk_vision_device"], got["args"][-4:]), (str(file), "cpu", ["--vision", str(file), "--vision-mode", "cpu"]))
+
+    def test_the_launcher_recognises_the_files_it_puts_there(self):
+        for name in ("mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf", "NemoChonk-Nano-95B-A7B-Vision.strata", "mmproj-DeepSeek-V4.1-Flash-1214-Q8_0.gguf"):
+            self.assertTrue(strata.BESIDE.fullmatch(name) and strata.BESIDE.fullmatch(name + ".part"), name)
+
+
 class Drafter(Base):
     PIN = {"drafting": {"name": "DMTP 5", "file": "NemoChonk-Nano-95B-A7B-DMTP5.strata", "repo": "a/b", "path": "p", "bytes": 1075544064, "sha256": "0" * 64, "advised": True}}
 
@@ -535,6 +585,9 @@ class Memory(unittest.TestCase):
             self.assertTrue(all(x["bytes"] > 9e8 and "/" in x["repo"] for x in got.values()))
             self.assertEqual([k for k, x in got.items() if not x["sha256"]], ["deepseek"])
             self.assertNotEqual(got["glimmer"]["revision"], "main")
+            eyes = {f: ask(f, n)["extras"]["vision"] for f, n in (("glimmer", "muse-glimmer-1.5-30b-gsq-rco-iq2_xs"), ("nemochonk", "nemochonk-gsq-rco-iq2_xs"), ("deepseek", "deepseek-v4.1-flash-1214-gsq-rco-iq1_s"))}
+            self.assertEqual({f: (x["file"], x["bytes"], len(x["sha256"])) for f, x in eyes.items()}, {"glimmer": (strata.EYES["glimmer"][1], 2055298080, 64), "nemochonk": (strata.EYES["nemochonk"][1], 1742110720, 64), "deepseek": ("mmproj-DeepSeek-V4.1-Flash-1214-Q8_0.gguf", 518043616, 64)})
+            self.assertEqual(eyes["glimmer"]["revision"], got["glimmer"]["revision"])
             x = ask("qwen4", "qwen4-35b-a3b-gsq-rco-iq3_s")["extras"]["drafting"]
             self.assertEqual((x["file"], x["bytes"], x["folder"], Path(x["make"][1]).parent), ("mtp-rt-blk40", 0, d, Path(d)))
             (Path(d) / "mtp-rt-blk40").mkdir()

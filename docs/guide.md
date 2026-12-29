@@ -154,7 +154,7 @@ Changes apply from the next start. If the model is running, the page says "Param
 The main choices are buttons. You only see the ones the model has:
 
 - "Context": how much text the model keeps in mind. Under it is the memory the cache takes.
-- "Vision": off, on the processor, on the graphics card, or "Auto" to let Strata decide. If the profile has no image reader, add it from the Strata app.
+- "Vision": off, on the processor, on the graphics card, or "Auto" to let Strata decide. If the profile has no image reader, "Download" puts it next to the model and checks it for Muse Glimmer, NemoChonk and DeepSeek. For Muse Glimmer the file is 1.9 GiB. Then turn vision on here. For the other models, add the reader from the Strata app.
 - "Drafter": the ones the model has. If the file is missing, "Download" puts it next to the model and checks it. For Qwen4 models in GGUF format Strata prepares it, either from the model you already have ("Prepare") or after downloading the pieces. Once it is ready, turn it on here. If the page has no button, add the drafter from the Strata app. Qwen4 versions in the same folder share a single drafter, made for the last one installed. The launcher notices, and at the first start it has Strata prepare the drafter for the version you chose: about 0.6 GB next to the model, with no download. Deleting the model from the launcher removes that file too.
 - "Reasoning": the levels change with the model family. "Start" also writes the level you chose into the configuration of Codex or OpenCode, if the model has a matching one.
 - "Loop": only for Qwen4. The model goes over every word twice, so it is slower and answers better. While it is on, Strata keeps the drafter off.
@@ -246,6 +246,8 @@ With 12 questions, a difference of one may be down to chance.
 In the Test bench, "Correct answers and speed" puts every tested model on one chart. The target zone starts at 10 answers out of 12 and 100 tokens per second. The border colour shows the engine, the fill shows the model and the shape shows the drafter. "Tests over time" has the same tests in date order, with checkboxes on the left to choose engines and models. In both charts the selected model is larger and has a white label. If it isn't on the chart yet, a line above it says so and offers to test it.
 
 The table of combinations says which one works best. "Use this combination" saves it for the next start. If the rounds of two drafters overlap, the launcher makes no recommendation.
+
+Below the table you can read how much each drafter adds on every text tested. The gain depends on how predictable the text is: with Muse Glimmer, one test gave +29% on code and +2% on conversation. The three shared texts are written at temperature 0, where Muse Glimmer's engine already speeds up repeated passages without a drafter, so the gap looks smaller.
 
 At the bottom of the view, "Measure the drive" reads the speed of the SSD the model is on.
 

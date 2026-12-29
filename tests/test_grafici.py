@@ -62,6 +62,12 @@ class Conti(unittest.TestCase):
         self.assertEqual(got["speed"], 210)
         self.assertEqual(self.one([row(1, "a", "mtp", 80, 11, context=262144)])["speed"], 80)
 
+    def test_il_drafter_provato_solo_a_256k_non_sparisce(self):
+        """Una prova senza drafter a 128K faceva scartare quella con il drafter a 256K: la scheda restava ferma sui numeri di prima."""
+        rows = [row(1, "a", "off", 47, 11), row(2, "a", "off", 49, context=262144), row(3, "a", "on", 55, context=262144)]
+        self.assertEqual((self.one(rows)["run"], self.one(rows)["speed"]), ("on", 55))
+        self.assertEqual(self.one(rows, "false")["speed"], 47)
+
     def test_stessa_famiglia_stessa_tinta_toni_diversi(self):
         got = self.js("standings(R).map(s => [s.family, s.label, s.color, TONES.findIndex(t => t.includes(s.color))])",
                       [row(1, "qwen4-35b-a3b-ad-q4_k_m"), row(2, "Mistral-5-Nano-Preview-MXFP4", engine="basalt"), row(3, "Qwen4-35B-A3B-NVFP4", engine="basalt"), row(4, "qwen4-35b-a3b-gsq-iq3_s")])
@@ -133,6 +139,15 @@ class Pannelli(unittest.TestCase):
             self.assertIn(f'class="twelve {want}"', html)
             self.assertIn(word, html)
             self.assertEqual(html.count('<i class="yes">'), right)
+
+    def test_il_guadagno_del_drafter_testo_per_testo(self):
+        """Sulla conversazione puo' essere quasi zero e sul codice no: si vedono tutti insieme."""
+        off, on = row(1, "m-9b-q4", "off", 50, 11), row(2, "m-9b-q4", "on", 50, 11)
+        on["common"]["Codice"] = {"mean": 65, "min": 65, "max": 65}
+        cells = {f"{r['drafter']}|131072": {"drafter": r["drafter"], "context": 131072, "name": "DFlash 2", "quality": None, "date": r["date"], "mean": v, "min": v, "max": v} for r, v in ((off, 40), (on, 60))}
+        test = {"drafters": ["on", "off"], "contexts": [131072], "cells": cells, "best": None, "even": [], "tie": [], "wrong": [], "version": "1", "watt": 175, "date": on["date"]}
+        html = self.draw(f"trials = {json.dumps([{'vision': False, 'tests': {'Testo breve': test}}]).replace('null', 'undefined')}; resultPanel(M)", [{**r, "params": {}} for r in (off, on)])
+        self.assertIn("Quanto aggiunge DFlash 2 con contesto 128K: Testo breve +50%, Conversazione 0%, Codice +30%, Prosa 0%.", html)
 
     def test_senza_drafter_dice_cosa_manca(self):
         self.assertIn("Senza drafter, da misurare: Q4", self.draw("fastest = false; mapPanel(M)", [row(1, "m-9b-q4", "mtp", 120, 11)]))

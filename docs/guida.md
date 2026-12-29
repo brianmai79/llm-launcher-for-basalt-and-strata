@@ -154,7 +154,7 @@ Le modifiche valgono dal prossimo avvio. Se il modello è acceso, la pagina scri
 Le scelte principali sono pulsanti. Vedi solo quelle che il modello ha:
 
 - «Contesto»: quanto testo il modello tiene a mente. Sotto c'è la memoria che occupa la cache.
-- «Visione»: spenta, sul processore, sulla scheda, oppure «Auto» per far decidere a Strata. Se il profilo non ha il lettore di immagini, si aggiunge dall'app di Strata.
+- «Visione»: spenta, sul processore, sulla scheda, oppure «Auto» per far decidere a Strata. Se il profilo non ha il lettore di immagini, per Muse Glimmer, NemoChonk e DeepSeek «Scarica» lo mette accanto al modello e lo controlla. Per Muse Glimmer il file è di 1,9 GiB. Poi accendi la visione qui. Per gli altri modelli il lettore si aggiunge dall'app di Strata.
 - «Drafter»: quelli che il modello ha. Se il file manca, «Scarica» lo mette accanto al modello e lo controlla. Per i Qwen4 in formato GGUF lo prepara Strata: a volte dal modello che hai già, con «Prepara», a volte dopo aver scaricato i pezzi. Quando è pronto lo accendi qui. Se la pagina non ha il pulsante, il drafter si aggiunge dall'app di Strata. Più versioni di Qwen4 nella stessa cartella si dividono un solo drafter, quello dell'ultima installata. Il launcher se ne accorge e, al primo avvio, fa preparare a Strata quello della versione che hai scelto: circa 0,6 GB accanto al modello, senza download. Se elimini il modello dal launcher, sparisce anche quello.
 - «Ragionamento»: i livelli cambiano con la famiglia del modello. «Avvia» scrive il livello scelto anche nella configurazione di Codex o di OpenCode, se il modello ne ha uno equivalente.
 - «Loop»: solo per Qwen4. Il modello rilegge ogni parola due volte, quindi va più piano e risponde meglio. Finché è acceso, Strata tiene spento il drafter.
@@ -246,6 +246,8 @@ Con 12 domande, una in più o in meno può essere un caso.
 Nel Banco prova, «Risposte giuste e velocità» mette tutti i modelli provati in un grafico. La zona giusta parte da 10 risposte su 12 e 100 token al secondo. Il colore del bordo indica il motore, il riempimento il modello e la forma il drafter. «Prove nel tempo» mostra le stesse prove in ordine di data; con le caselle a sinistra scegli quali motori e modelli vedere. In tutti e due i grafici il modello scelto è più grande e ha l'etichetta bianca. Se non è ancora nel grafico, una riga lo dice e propone di provarlo.
 
 La tabella delle combinazioni dice quale conviene. «Usa questa combinazione» la salva per il prossimo avvio. Se i giri di due drafter si sovrappongono, il launcher non consiglia niente.
+
+Sotto la tabella leggi quanto aggiunge ogni drafter su ciascun testo provato. Il guadagno dipende da quanto il testo è prevedibile: con Muse Glimmer una prova ha dato +29% sul codice e +2% sulla conversazione. I tre testi uguali per tutti si scrivono a temperatura 0, e lì il motore di Muse Glimmer accelera i passaggi ripetuti anche senza drafter: per questo la differenza sembra più piccola.
 
 In fondo alla vista, «Misura il disco» legge la velocità dell'SSD dove sta il modello.
 

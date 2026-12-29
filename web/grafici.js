@@ -50,7 +50,7 @@ function standings(history) {
 }
 // la prova che dà la velocità: testi comuni, visione spenta, 128K se c'è (il contesto uguale per tutti), l'ultima di ogni drafter
 function runOf(s, fast) {
-  const all = s.rows.filter(r => r.common && !r.vision), same = all.filter(r => r.context === 131072), last = Object.values(Object.fromEntries((same.length ? same : all).map(r => [r.drafter, r])));
+  const all = s.rows.filter(r => r.common && !r.vision), last = [...Map.groupBy(all, r => r.drafter).values()].map(rows => rows.findLast(r => r.context === 131072) || rows.at(-1)); // drafter per drafter: uno provato solo a 256K non sparisce
   const on = last.filter(r => r.drafter !== 'off');
   return (fast && on.length ? on : last.filter(r => r.drafter === 'off')).sort((a, b) => average(b) - average(a))[0];
 }

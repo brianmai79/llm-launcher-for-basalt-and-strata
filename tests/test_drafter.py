@@ -206,6 +206,13 @@ class Running(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "senza drafter. poca memoria"):
             self.check("on", drafting="off", drafting_note="poca memoria")
 
+    def test_muse_says_it_in_plain_words(self):
+        """Il motore di Muse scrive dflash2 o off, senza una nota: off con il drafter chiesto e' una prova sbagliata."""
+        self.assertFalse(self.check("on", arch="muse-glimmer", drafting="dflash2", drafting_note=""))
+        self.assertFalse(self.check("off", arch="muse-glimmer", drafting="off", drafting_note=""))
+        with self.assertRaisesRegex(ValueError, "senza drafter"):
+            self.check("on", arch="muse-glimmer", drafting="off", drafting_note="")
+
     def test_a_bare_off_does_not_say_enough(self):
         self.assertTrue(self.check("on", drafting="off", drafting_note=""))
 

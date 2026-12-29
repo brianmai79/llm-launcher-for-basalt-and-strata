@@ -78,6 +78,8 @@ DEVICES = {"nemochonk": "nemochonk_vision_device", "glimmer": "glimmer_vision_de
 # il file che l'installer mette accanto al modello e la voce con cui l'app lo accende
 BESIDES = {"nemochonk": ("nemochonk_dmtp5", "NemoChonk-Nano-95B-A7B-DMTP5.strata"), "ling": ("ling32_mtp", "Ling-3.2-Air-MTP.strata"), "glimmer": ("glimmer_draft", "dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf"),
            "deepseek": ("dsv41_dspark", "dspark-DeepSeek-V4.1-Flash-1214-MXFP4.gguf"), "qwen4": ("qwen4_mtp", "Qwen4-35B-A3B-MTP.strata")}
+# lo stesso per il lettore di immagini: l'argomento del motore e il file. DeepSeek accende da solo quello che trova
+EYES = {"glimmer": ("--mmproj", "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf"), "nemochonk": ("--vision", "NemoChonk-Nano-95B-A7B-Vision.strata")}
 LOOP_FILE = "Qwen4-35B-A3B-Loop.safetensors"
 LOOP_FLAGS = ("--loop-adapter", "--loop-passes", "--loop-coda", "--loop-direct-t1", "--loop", "--loop-file")
 VISION_FLAGS = ("--vision", "--vision-mode", "--mmproj", "--vision-shard", "--vision-device", "--vision-max-pixels", "--vision-resident", "--vision-lazy")
@@ -594,10 +596,19 @@ def _beside_deepseek(j):
     return _kind(j) == "deepseek" and any(any(w.parent.glob("mmproj*.gguf")) for w in _weights(_flags(j["args"])))
 
 
-def _sees(j):
-    """Il profilo ha un lettore di immagini?"""
+def _names_reader(j):
     flag = _flags(j["args"]).get("vision")
-    return _beside_deepseek(j) or bool(j.get("vision") or j.get(READERS.get(_kind(j))) or _flags(j["args"]).get("mmproj") or (flag if _kind(j) in ("inkling", "hy4", "ling") else _is_path(flag)))
+    return bool(j.get("vision") or j.get(READERS.get(_kind(j))) or _flags(j["args"]).get("mmproj") or (flag if _kind(j) in ("inkling", "hy4", "ling") else _is_path(flag)))
+
+
+def _eyes(j):
+    """Il lettore di immagini accanto al modello, se il profilo non ne nomina uno."""
+    return None if _names_reader(j) or _kind(j) not in EYES else _side(j, EYES[_kind(j)][1])
+
+
+def _sees(j):
+    """C'e' un lettore di immagini, nel profilo o accanto al modello?"""
+    return _names_reader(j) or _beside_deepseek(j) or bool(_eyes(j))
 
 
 def _vision(j):
@@ -621,7 +632,10 @@ def _set_vision(j, value, vram):
     if isinstance(j.get("vision"), dict) and value != "on":
         cpu = value == "cpu" and j["vision"].pop("cpu_exe", None)
         j["vision"].update({"gpu": value == "gpu", **({"exe": cpu} if cpu else {})})
-    if kind in DEVICES and (value != "on" or kind == "nemochonk"):
+    if added := _eyes(j):  # come l'installer di Strata, che scrive sempre anche dove gira
+        j[READERS[kind]] = added
+        j["args"] = _set(j["args"], EYES[kind][0], added)
+    if kind in DEVICES and (value != "on" or kind == "nemochonk" or added):
         where = value if value != "on" else "gpu" if (vram or 0) >= 23 else "cpu"  # la regola di Strata: sulla scheda da 24 GB in su
         j[DEVICES[kind]] = where
         j["args"] = _set(_drop(j["args"], "--vision-resident"), "--vision-mode", where)
@@ -710,9 +724,9 @@ def params(model, saved):
         size = gib.get(int(r["value"])) if r["value"].isdigit() else None
         r["note"] = f"La cache del contesto occupa {_num(size)} GiB." if size else ""
     places = ["on", "cpu", "gpu"] if kind in DEVICES or p.get("vision") else ["on"]
-    vision = add("vision", _vision(p), ["off", *places] if _sees(p) else ["off"], main=True, strict=True)
+    vision = add("vision", _vision(p), ["off", *places] if _sees(p) else ["off"], main=True, strict=True, **({} if _sees(p) or not _get(model, "vision") else {"get": _get(model, "vision")}))
     if not _sees(p):
-        vision["note"] = "Il profilo non ha il lettore di immagini: si aggiunge dall'app di Strata."
+        vision["note"] = "Il profilo non ha il lettore di immagini." if vision.get("get") else "Il profilo non ha il lettore di immagini: si aggiunge dall'app di Strata."
     elif kind == "nemochonk":
         vision["note"] = "Il lettore di immagini occupa 1,6 GiB: di RAM se gira sul processore, della scheda se gira lì."
     loop = None
@@ -975,7 +989,7 @@ def prepare(job, model, rows):
 
 
 def fetch_extra(job, model, what, fetch=None):
-    """Il drafter o il file di Loop, dalla pagina ufficiale e con l'impronta attesa, accanto al modello. True se e' arrivato."""
+    """Il drafter, il lettore di immagini o il file di Loop, dalla pagina ufficiale e con l'impronta attesa, accanto al modello. True se e' arrivato."""
     x = (model.get("extras") or {}).get(what)
     if not x or not model.get("path"):
         raise ValueError("Strata non dice da dove prendere questo file")
@@ -1049,7 +1063,7 @@ def check_drafter(asked, engine):
     if asked == "profilo" or not used:
         return bool(used)
     if asked == "on":
-        if used == "off" and (note or own is not None):
+        if used == "off" and (note or own is not None or engine.get("arch") == "muse-glimmer"):
             raise ValueError(f"Strata è partita senza drafter. {note}".strip())
         return used != "off"
     if used == "on":
@@ -1367,8 +1381,8 @@ def _path_key(p):
     return os.path.normcase(os.path.abspath(p))
 
 
-# i drafter che il launcher mette accanto a un modello, anche scaricati a meta' (allora hanno il nome pubblicato)
-BESIDE = re.compile(r"(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-DMTP5|Ling-3\.2-Air-MTP)\.strata(\.part)?|(dflash-Muse-Glimmer-1\.5-30B-Q4_K|dspark-DeepSeek-V4\.1-Flash-1214-MXFP4)\.gguf(\.part)?|Qwen4-35B-A3B-Loop\.safetensors(\.part)?|Inkling-2-Mini-DFlash2[\w-]*\.\w+\.part|dflash2\.safetensors|(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-DMTP5|Inkling-2-Mini-DFlash2)[\w-]*\.(strata|safetensors)\.\w{8}\.part")
+# i drafter e i lettori di immagini che il launcher mette accanto a un modello, anche scaricati a meta' (allora hanno il nome pubblicato)
+BESIDE = re.compile(r"(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-(?:DMTP5|Vision)|Ling-3\.2-Air-MTP)\.strata(\.part)?|(dflash-Muse-Glimmer-1\.5-30B-Q4_K|mmproj-Muse-Glimmer-1\.5-30B-Q8_0|mmproj-DeepSeek-V4\.1-Flash-1214-Q8_0|dspark-DeepSeek-V4\.1-Flash-1214-MXFP4)\.gguf(\.part)?|Qwen4-35B-A3B-Loop\.safetensors(\.part)?|Inkling-2-Mini-DFlash2[\w-]*\.\w+\.part|dflash2\.safetensors|(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-DMTP5|Inkling-2-Mini-DFlash2)[\w-]*\.(strata|safetensors)\.\w{8}\.part")
 
 
 def _used_by_others(model, install_dir):

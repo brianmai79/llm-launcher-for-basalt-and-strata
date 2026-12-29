@@ -73,7 +73,7 @@ Mentre il modello lavora, la barra in alto mostra quanti token al secondo legge 
 
 ![Barra in alto mentre il modello scrive, con le velocità di lettura e di scrittura sotto «Modello caricato»](docs/img/it/speed.png)
 
-I parametri del motore stanno accanto alla memoria che userà il modello: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione. Per i modelli di Strata scegli le stesse cose della sua app: contesto, visione, drafter, ragionamento, Loop e quanto spazio lasciare agli altri programmi. A ogni modifica la memoria viene ricalcolata con le funzioni di Strata, e la pagina mostra gli argomenti che il motore riceverà. Se il drafter manca, si scarica o si prepara da qui. Il livello di ragionamento scelto viene scritto anche nella configurazione di Codex o di OpenCode. Il profilo salvato da Strata non viene mai modificato.
+I parametri del motore stanno accanto alla memoria che userà il modello: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione. Per i modelli di Strata scegli le stesse cose della sua app: contesto, visione, drafter, ragionamento, Loop e quanto spazio lasciare agli altri programmi. A ogni modifica la memoria viene ricalcolata con le funzioni di Strata, e la pagina mostra gli argomenti che il motore riceverà. Se il drafter manca, si scarica o si prepara da qui; per Muse Glimmer, NemoChonk e DeepSeek si scarica anche il lettore di immagini. Il livello di ragionamento scelto viene scritto anche nella configurazione di Codex o di OpenCode. Il profilo salvato da Strata non viene mai modificato.
 
 ![Cruscotto con i tre passi a sinistra, e la memoria usata dal modello accanto ai parametri del motore](docs/img/it/dashboard.png)
 
@@ -109,7 +109,7 @@ Se una segnalazione aperta su GitHub o Hugging Face dice che un modello non si c
 
 ### Provare velocità e risposte
 
-Scegli uno o più modelli, anche di tutti e due i motori, e quali drafter, contesti e impostazioni della visione confrontare. I modelli si provano uno alla volta. Ogni combinazione fa tre giri di velocità, e la prova completa aggiunge 12 domande a risposta nota. Alla fine il launcher dice quale combinazione conviene, e puoi salvarla per il prossimo avvio.
+Scegli uno o più modelli, anche di tutti e due i motori, e quali drafter, contesti e impostazioni della visione confrontare. I modelli si provano uno alla volta. Ogni combinazione fa tre giri di velocità, e la prova completa aggiunge 12 domande a risposta nota. Alla fine il launcher dice quanto aggiunge ogni drafter su ciascun testo e quale combinazione conviene, e puoi salvarla per il prossimo avvio.
 
 ![Finestra della prova con la scelta di modelli, drafter, contesti e visione e il tempo stimato](docs/img/it/run-test.png)
 
