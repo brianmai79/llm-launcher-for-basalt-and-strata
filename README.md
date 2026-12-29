@@ -131,6 +131,8 @@ The second chart shows the tests in date order, and you can filter it by engine 
 
 Once a week, or as often as you choose, the launcher looks for new models, new versions of Basalt, Strata and the launcher, and open issues. It never downloads or installs anything by itself. When an engine has an update, its button is marked, and a table shows what the release notes say about each model on your PC. The update starts only after you confirm.
 
+![Notice of a Basalt update, with a table of what the release notes say about each model on the PC](docs/img/en/update.png)
+
 The launcher's version is next to the title, and clicking it opens the release notes. When a new one is out, a notice appears with "Update the launcher": it updates, reopens and shows what changed.
 
 The page is in English and Italian.
