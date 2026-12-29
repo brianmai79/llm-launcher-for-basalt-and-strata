@@ -30,6 +30,7 @@ import hf
 import history
 import hw
 import jobs
+import opencode as opencode_sync
 import release
 import runner
 import strata
@@ -274,7 +275,7 @@ class App:
     """Lo stato mostrato dalla pagina. Legge soltanto: non avvia motori e non scarica modelli."""
 
     def __init__(self, data=HERE / "data", engines=None, read_hw=hw.read, scan=hf.scan, old_params=Path.home() / "Desktop/engine-launcher-params.json",
-                 codex=Path.home() / ".codex/config.toml", sync=None):
+                 codex=Path.home() / ".codex/config.toml", sync=None, opencode=None):
         self.data, self.engines, self.read_hw, self.scan, self.codex = Path(data), engines or {"basalt": basalt, "strata": strata}, read_hw, scan, codex
         self.sync = sync or codex_sync.sync
         self.fresh, self.fresh_recipe, self.ask, self.read_load = hf.fresh, hf.fresh_recipe, strata.ask, hw.under_load
@@ -283,7 +284,10 @@ class App:
         # Codex legge config.toml quando parte: codex.exe e' il suo motore, sia nell'app (lo accende ChatGPT.exe) sia nel terminale o in un editor
         self.codex_open, self.codex_errors = lambda: runner.opened("codex.exe", "ChatGPT.exe"), {}
         self.harness = harness
-        self.codex_at = read_json(self.data / "codex.json", {}).get("at")
+        written = read_json(self.data / "codex.json", {})
+        self.codex_at, self.opencode_at = written.get("at"), written.get("opencode")
+        self.opencode, self.opencode_sync = Path(opencode or opencode_sync.home()), opencode_sync.sync
+        self.opencode_open, self.opencode_errors = harness.opencode_open, {}
         self.open_file = lambda path: subprocess.Popen(["notepad.exe", str(path)])
         self.measured = read_json(self.data / "measured.json", {})
         self.ran = read_json(self.data / "caricati.json", {})
@@ -300,6 +304,7 @@ class App:
         except OSError:
             self.blind = True
         self.settings = {"check_days": WEEK, "hf_user": "", **read_json(self.data / "settings.json", {}), "lang": last_lang(self.data)}
+        self.settings["local"] = self.settings.get("local") is not False  # OpenCode solo con modelli di questo PC, finche' non si toglie la spunta
         if not isinstance(self.settings["hf_user"], str) or not HF_USER.fullmatch(self.settings["hf_user"]):
             self.settings["hf_user"] = ""
         homes = self.settings.get("homes")
@@ -581,14 +586,38 @@ class App:
         return {"model": c.get("model"), "provider": c.get("model_provider"), "context": c.get("model_context_window"), "errors": dict(self.codex_errors),
                 "app": app, "terminal": terminal, "path": str(self.codex), "at": self.codex_at, "changed": changed}
 
-    def config(self, _):
+    def _opencode(self):
+        """Come _codex. OpenCode rilegge il file da solo: se e' aperto e' pronto, basta una sessione nuova."""
+        file = opencode_sync.target(self.opencode)
+        return {**opencode_sync.read(self.opencode), "errors": dict(self.opencode_errors), **dict(zip(("app", "terminal"), ("pronta" if t else "chiusa" for t in self.opencode_open()))),
+                "path": str(file), "at": self.opencode_at, "changed": file.stat().st_mtime if file.is_file() else None, "local": self.settings["local"], "old": opencode_sync.old()}
+
+    @staticmethod
+    def _is_opencode(h):
+        return isinstance(h, str) and h.startswith("opencode")
+
+    def config(self, a):
+        if self._is_opencode(a.get("harness")):
+            return {"path": str(opencode_sync.target(self.opencode)), "lines": opencode_sync.view(self.opencode)}
         return {"path": str(self.codex), "lines": codex_sync.view(self.codex)}
 
-    def edit(self, _):
-        if not self.codex.is_file():
-            raise ValueError(f"{self.codex} non esiste ancora: lo crea il primo avvio di un modello")
-        self.open_file(self.codex)
+    def edit(self, a):
+        file = opencode_sync.target(self.opencode) if self._is_opencode(a.get("harness")) else self.codex
+        if not file.is_file():
+            raise ValueError(f"{file} non esiste ancora: lo crea il primo avvio di un modello")
+        self.open_file(file)
         return {}
+
+    def pick(self, a):
+        """L'harness scelto nella pagina e la casella «Solo modelli locali» di OpenCode."""
+        h, local = a.get("harness"), a.get("local")
+        if h is not None and (not isinstance(h, str) or h not in self.harness.NAMES):
+            raise ValueError("harness sconosciuto")
+        if local is not None:
+            if type(local) is not bool:
+                raise ValueError("richiesta non leggibile")
+            opencode_sync.only_local(self.opencode, local)
+        return self._save(lambda _: {**({} if h is None else {"harness": h}), **({} if local is None else {"local": local})})
 
     def _own_find(self, n):
         """La cartella di questo motore non l'ha scelta l'utente: la segue il launcher."""
@@ -625,7 +654,7 @@ class App:
                     "release": self._release(), "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
 
     def live(self, _):
-        return {"revision": self.revision, "waiting": self.rescan, "hw": self.read_hw(), "job": self.job.state(), "on": {n: self._on(n) for n in self.engines}, "codex": self._codex(), "harness": {h: self.harness.installed(h) for h in self.harness.NAMES}}
+        return {"revision": self.revision, "waiting": self.rescan, "hw": self.read_hw(), "job": self.job.state(), "on": {n: self._on(n) for n in self.engines}, "codex": self._codex(), "opencode": self._opencode(), "harness": {h: self.harness.installed(h) for h in self.harness.NAMES}}
 
     def speed(self, a):
         n = a.get("engine")
@@ -712,7 +741,7 @@ class App:
         return {p["key"]: p["value"] for p in self.engines[n].params(m, self._saved_for(n, m))}
 
     def start_engine(self, a):
-        """Con "harness" esegue tutta la catena (motore, modello, config.toml, harness) e salta cio' che e' gia' fatto. None = nessun harness da aprire."""
+        """Con "harness" esegue tutta la catena (motore, modello, file di configurazione, harness) e salta cio' che e' gia' fatto. None = nessun harness da aprire."""
         n, m, h = a.get("engine"), self._model(a), a.get("harness")
         if h is not None and (not isinstance(h, str) or h not in self.harness.NAMES):
             raise ValueError("harness sconosciuto")
@@ -737,12 +766,12 @@ class App:
         if text is None:
             return
         job.at("config")
-        ok, said = self._align(n, m["name"], job)
+        ok, said = self._align(n, m["name"], job, h)
         text = f"{text} {said}".strip()
         job.update(100, text)
         if not h or not ok or job.cancelled:  # con il modello sbagliato nel file non si apre niente: il motivo e' gia' nel testo
             return
-        name, state = self.harness.NAMES[h], lambda: self._codex()["app" if h == "codex" else "terminal"]
+        name, state = self.harness.NAMES[h], lambda: (self._opencode if self._is_opencode(h) else self._codex)()["app" if h in ("codex", "opencode") else "terminal"]
         if state() == "pronta":
             return
         job.at("harness")
@@ -832,23 +861,29 @@ class App:
                 job.log("Memoria non misurata: nel frattempo altri programmi ne hanno liberata.")
         return f"{m['name']} acceso in {took} secondi."
 
-    def _align(self, n, name, job):
-        """(riuscito, cosa dire). Il motore resta acceso anche se Codex non si allinea."""
+    def _align(self, n, name, job, h=None):
+        """(riuscito, cosa dire). Il motore resta acceso anche se l'harness non si allinea."""
+        mine = self._is_opencode(h)
+        tool, errors = ("OpenCode", self.opencode_errors) if mine else ("Codex", self.codex_errors)
         try:
             live = self._live_model(n)
             if not live:
                 raise ValueError("il motore non dice quale modello ha caricato")
-            lines = self.sync(n, {**live, "name": name, "effort": ((self._mine(n) or {}).get("values") or {}).get("effort")}, self.codex.parent, self.using[n], self.settings["lang"])
+            live = {**live, "name": name, "effort": ((self._mine(n) or {}).get("values") or {}).get("effort")}
+            lines = self.opencode_sync(n, live, self.opencode, self.using[n], self.settings["lang"], self.settings["local"]) if mine else self.sync(n, live, self.codex.parent, self.using[n], self.settings["lang"])
         except (OSError, ValueError) as e:
-            self.codex_errors[n] = str(e)
-            return False, f"Codex non è allineato: {e}"
-        self.codex_errors.pop(n, None)
+            errors[n] = str(e)
+            return False, f"{tool} non è allineato: {e}"
+        errors.pop(n, None)
         if "Attenzione:" in "".join(lines[-1:]):
-            self.codex_errors[n] = lines[-1]
-        if not "".join(lines[-1:]).startswith("Codex era già allineato"):  # la riga può proseguire con un avvertimento
-            self.codex_at = time.time()
+            errors[n] = lines[-1]
+        if not "".join(lines[-1:]).startswith(f"{tool} era già allineato"):  # la riga può proseguire con un avvertimento
+            if mine:
+                self.opencode_at = time.time()
+            else:
+                self.codex_at = time.time()
             try:
-                write_json(self.data / "codex.json", {"at": self.codex_at})
+                write_json(self.data / "codex.json", {"at": self.codex_at, "opencode": self.opencode_at})
             except OSError:
                 pass  # si perde solo il «da riaprire» dopo aver riavviato il launcher
         for line in lines:
@@ -863,7 +898,7 @@ class App:
         with self.lock:
             m = next((m for m in self.found[n]["models"] if mine and m["id"] == mine["id"]), None)
         live = self._live_model(n)
-        return {"text": self._align(n, m["name"] if m else live["slug"] if live else "", self.job)[1]}
+        return {"text": self._align(n, m["name"] if m else live["slug"] if live else "", self.job, a.get("harness"))[1]}
 
     def _kill(self, who):
         mine = self._mine(who["engine"]) if who["mine"] else None
@@ -1563,7 +1598,7 @@ class App:
             write_json(self.data / "updates.json", self.updates)
 
     def api(self):
-        return {"preview": self.preview, "extra": self.extra, "upgrade": self.upgrade, "catalogue": self.catalogue, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "skip": self.skip, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "speed": self.speed, "params": self.params, "save": self.save, "scan": self.start_scan}
+        return {"preview": self.preview, "extra": self.extra, "upgrade": self.upgrade, "catalogue": self.catalogue, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "skip": self.skip, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "pick": self.pick, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "speed": self.speed, "params": self.params, "save": self.save, "scan": self.start_scan}
 
 
 def _listening(port):

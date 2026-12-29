@@ -273,7 +273,7 @@ class AppTest(Temp):
         (self.dir / "base.json").write_text(json.dumps([{"tag": "v0.2.41", "date": "2026-01-01T00:00:00Z", "add": [self.REPO, "Muse-A.gguf", "Muse-via.gguf"], "drop": []},
                                                         {"tag": "v0.2.42", "date": "2026-02-01T00:00:00Z", "add": ["Muse-B.gguf"], "drop": ["Muse-via.gguf"]}]), encoding="utf-8")
         with mock.patch.object(support, "SHIPPED", self.dir / "base.json"):
-            return launcher.App(data=data, engines={"basalt": test_app.FakeEngine([]), "strata": Strata([])}, read_hw=lambda: test_app.HW, old_params=self.dir / "no", codex=self.dir / "config.toml", scan=lambda *a: {"errors": []})
+            return launcher.App(data=data, engines={"basalt": test_app.FakeEngine([]), "strata": Strata([])}, read_hw=lambda: test_app.HW, old_params=self.dir / "no", codex=self.dir / "config.toml", opencode=self.dir / "opencode", scan=lambda *a: {"errors": []})
 
     def test_the_catalogue_decides_not_the_profiles_you_follow(self):
         rows = [published(self.REPO, "sub/Muse-B.gguf", "Muse-B"), published(self.REPO, "sub/Muse-via.gguf", "Muse-via"), published(self.REPO, "Muse-mai.gguf", "Muse-mai")]

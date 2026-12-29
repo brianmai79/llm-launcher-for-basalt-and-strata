@@ -241,9 +241,9 @@ class Vista(Base):
         self.assertEqual(opencode.view(self.home), [])
 
     def test_cosa_c_e_scritto(self):
-        self.assertEqual(opencode.read(self.home), {"model": None, "provider": None, "context": None})
+        self.assertEqual(opencode.read(self.home), {"model": None, "provider": None, "context": None, "url": None, "key": False})
         self.sync()
-        self.assertEqual(opencode.read(self.home), {"model": "m-9b", "provider": "strata", "context": 131072})
+        self.assertEqual(opencode.read(self.home), {"model": "m-9b", "provider": "strata", "context": 131072, "url": "http://127.0.0.1:47831/v1", "key": True})
         self.put('{"model": {"providerID": "a", "model": "b"}}')
         self.assertEqual(opencode.read(self.home)["provider"], "a")
 

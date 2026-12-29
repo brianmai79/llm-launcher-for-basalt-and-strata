@@ -31,22 +31,36 @@ def home():
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "opencode"
 
 
-def program():
-    """Il comando di OpenCode: quello dentro Desktop o quello nel PATH, dalla versione 2 in poi; None se manca."""
+def _found():
     # shortcut: Desktop si cerca solo dove lo mette il suo installer, da rivedere se un giorno lascia scegliere la cartella
-    own, found = DESKTOP / "opencode-cli.exe", shutil.which("opencode")
-    return next((p for p in (own, found and Path(found)) if p and p.is_file() and _major(p, p.stat().st_mtime) >= 2), None)
+    return [p for p in (DESKTOP / "opencode-cli.exe", *map(Path, filter(None, [shutil.which("opencode")]))) if p.is_file()]
+
+
+def program(terminal=False):
+    """Il comando di OpenCode, dalla versione 2 in poi: quello dentro Desktop o, per il terminale, prima quello nel PATH. None se manca."""
+    return next((p for p in _found()[::-1 if terminal else 1] if _major(p, p.stat().st_mtime) >= 2), None)
+
+
+def old():
+    """C'e' solo una versione 1: il suo file e' diverso."""
+    return bool(_found()) and not program()
+
+
+def _major(exe, changed):
+    note = exe.with_suffix(".version")  # Desktop lo scrive accanto al programma
+    try:
+        text = note.read_text(encoding="utf-8") if note.is_file() else _version(exe, changed)
+    except OSError:
+        return 0
+    return int(m[1]) if (m := re.search(r"(\d+)\.\d+", text)) else 0
 
 
 @lru_cache(8)
-def _major(exe, _):
+def _version(exe, _):
     try:
-        note = exe.with_suffix(".version")
-        text = note.read_text(encoding="utf-8") if note.is_file() else \
-            subprocess.run([str(exe), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, creationflags=NO_WINDOW).stdout
+        return subprocess.run([str(exe), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, creationflags=NO_WINDOW).stdout
     except (OSError, subprocess.TimeoutExpired):
-        return 0
-    return int(m[1]) if (m := re.search(r"(\d+)\.\d+", text)) else 0
+        return ""
 
 
 def listed(engine, slug):
@@ -265,8 +279,8 @@ def _pair(v):
 def read(folder):
     docs = _docs(folder)
     provider, model = next((p for d in reversed(docs) if (p := _pair(d.get("model")))), (None, None))
-    context = next((c for d in reversed(docs) if isinstance(c := _dig(d, "providers", provider, "models", model, "limit", "context"), int)), None)
-    return {"model": model, "provider": provider, "context": context}
+    own = lambda *path: next((v for d in reversed(docs) if (v := _dig(d, "providers", provider, *path)) is not None), None) if provider in PROVIDERS else None
+    return {"model": model, "provider": provider, "context": own("models", model, "limit", "context"), "url": own("settings", "baseURL"), "key": bool(own("settings", "apiKey"))}
 
 
 def _titles(folder):

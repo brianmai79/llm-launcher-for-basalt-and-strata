@@ -187,7 +187,7 @@ class FromTheApp(Base):
         m = {"id": "a", "name": "Finto", "version": "finto", "path": None, "gib": 1, "repo": "autore/repo", "files": [FILE], "fit": FIT, **model}
         self.engine = FakeEngine(m, self.dir)
         app = launcher.App(data=self.dir / "data", engines={"basalt": self.engine}, read_hw=lambda: {"vram_gib": 16, "ram_gib": 32, "disks": {}}, old_params=self.dir / "no",
-                           codex=self.dir / "c", scan=lambda *a: {"errors": []})
+                           codex=self.dir / "c", opencode=self.dir / "opencode", scan=lambda *a: {"errors": []})
         app.fresh = lambda m: m["files"]
         return app
 

@@ -239,7 +239,7 @@ class InTheLauncher(unittest.TestCase):
         self.net = Net([self.BAD])
 
     def app(self, **more):
-        app = launcher.App(data=self.dir / "data", engines={"strata": Engine([{**self.model, **more}])}, read_hw=lambda: HW, old_params=self.dir / "no", codex=self.dir / "c",
+        app = launcher.App(data=self.dir / "data", engines={"strata": Engine([{**self.model, **more}])}, read_hw=lambda: HW, old_params=self.dir / "no", codex=self.dir / "c", opencode=self.dir / "opencode",
                            scan=lambda *a: {"errors": []})
         app.fresh = lambda m: m["files"]
         app.read_bugs = lambda cache, engines, repos: bugs.scan(cache, engines, repos, self.net, NOW)

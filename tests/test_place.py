@@ -154,7 +154,7 @@ class FromTheApp(Temp):
     def app(self, **model):
         m = {"id": "a", "name": "Finto", "version": "finto", "path": None, "gib": 10, "repo": "t/q", "files": [{"path": "a.gguf", "bytes": 10 * GIB, "sha256": "a" * 64}], "fit": FIT, **model}
         self.engine = FakeEngine(m, Path("C:/solita"))
-        app = launcher.App(data=self.dir / "data", engines={"strata": self.engine}, read_hw=lambda: HW, old_params=self.dir / "no", codex=self.dir / "c", scan=lambda *a: {"errors": []})
+        app = launcher.App(data=self.dir / "data", engines={"strata": self.engine}, read_hw=lambda: HW, old_params=self.dir / "no", codex=self.dir / "c", opencode=self.dir / "opencode", scan=lambda *a: {"errors": []})
         app.fresh = lambda m: m["files"]
         return app
 

@@ -148,7 +148,7 @@ class AppReleaseTest(unittest.TestCase):
         self.addCleanup(p.stop)
 
     def app(self):
-        return launcher.App(data=self.data, engines={"basalt": FakeEngine([])}, read_hw=lambda: HW, old_params=self.data / "no.json", codex=self.data / "config.toml",
+        return launcher.App(data=self.data, engines={"basalt": FakeEngine([])}, read_hw=lambda: HW, old_params=self.data / "no.json", codex=self.data / "config.toml", opencode=self.data / "opencode",
                             scan=lambda *a: {"errors": []})
 
     def finish(self, app):

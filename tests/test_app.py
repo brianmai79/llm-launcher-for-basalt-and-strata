@@ -41,7 +41,7 @@ class AppTest(unittest.TestCase):
 
     def app(self, scan=None, **engines):
         engines = engines or {"basalt": FakeEngine([model("a/q/NVFP4")]), "strata": FakeEngine([])}
-        return launcher.App(data=self.dir / "data", engines=engines, read_hw=lambda: HW, old_params=self.old, codex=self.dir / "config.toml",
+        return launcher.App(data=self.dir / "data", engines=engines, read_hw=lambda: HW, old_params=self.old, codex=self.dir / "config.toml", opencode=self.dir / "opencode",
                             scan=scan or (lambda user, cache, follow: {"rows": [], "checked_at": "2026-12-22T12:00:00+00:00", "errors": [], "authors": ["x"]}))
 
     def finish(self, app):
@@ -402,7 +402,7 @@ class AppTest(unittest.TestCase):
 
     def test_a_different_card_recalculates_everything(self):
         e, card = FakeEngine([]), dict(HW)
-        app = launcher.App(data=self.dir / "data", engines={"basalt": e}, read_hw=lambda: card, old_params=self.old, codex=self.dir / "c", scan=lambda *a: {"errors": []})
+        app = launcher.App(data=self.dir / "data", engines={"basalt": e}, read_hw=lambda: card, old_params=self.old, codex=self.dir / "c", opencode=self.dir / "opencode", scan=lambda *a: {"errors": []})
         app.set_settings({"check_days": 0})
         app.watch()
         n = len(e.seen)

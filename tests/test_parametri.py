@@ -391,7 +391,7 @@ class Panel(Base):
     def app(self, m):
         hw = lambda: {**HW, "driver": "1", "vram_used_gib": 1.0, "ram_used_gib": 9.0, "watt": 175}
         with mock.patch.object(strata, "list_models", return_value=[m]), mock.patch.object(strata, "read_catalog", return_value={"models": [], "at": None, "version": None, "installed": True, "error": None, "waiting": False}):  # il catalogo vero vuole 15 secondi e qui non serve
-            app = launcher.App(data=self.dir / "data", engines={"strata": strata}, read_hw=hw, scan=lambda *a: {"errors": []}, old_params=self.dir / "no", codex=self.dir / "codex/config.toml", sync=lambda *a: [])
+            app = launcher.App(data=self.dir / "data", engines={"strata": strata}, read_hw=hw, scan=lambda *a: {"errors": []}, old_params=self.dir / "no", codex=self.dir / "codex/config.toml", opencode=self.dir / "opencode", sync=lambda *a: [])
         self.at = {"engine": "strata", "id": m["id"]}
         return app
 

@@ -58,7 +58,7 @@ class Base(unittest.TestCase):
         self.engine = engine or self.engine
         hw = lambda: {"gpu": "X", "driver": "1", "vram_gib": 15.9, "vram_used_gib": self.used, "ram_gib": 31.8, "ram_used_gib": 9.0, "watt": self.watt, "disks": {}}
         app = launcher.App(data=self.dir / "data", engines={"strata": self.engine}, read_hw=hw, scan=lambda *a: {"errors": []}, old_params=self.dir / "no",
-                           codex=self.dir / "codex/config.toml", sync=lambda *a: self.fail("una prova non tocca Codex"))
+                           codex=self.dir / "codex/config.toml", opencode=self.dir / "opencode", sync=lambda *a: self.fail("una prova non tocca Codex"))
         app.ask = lambda job, port: {"right": 12, "of": 12}
         app.read_load = lambda: (100, self.watt)
         self.addCleanup(lambda: [runner.kill(p) for e in app.engines.values() if (p := runner.owner(e.PORT))])

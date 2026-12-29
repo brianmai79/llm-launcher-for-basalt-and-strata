@@ -13,6 +13,7 @@ from unittest import mock
 import basalt
 import harness
 import launcher
+import opencode
 import runner
 import strata
 
@@ -200,7 +201,7 @@ class Launch(unittest.TestCase):
         hw = lambda: {"gpu": "X", "driver": "1", "vram_gib": 15.9, "vram_used_gib": self.used[0], "ram_gib": 31.8, "ram_used_gib": self.used[1], "watt": 1, "disks": {}}
         self.engine = Fake(mode)
         app = launcher.App(data=self.dir / "data", engines={"basalt": self.engine, "strata": other or Fake("ok")}, read_hw=hw, scan=lambda *a: {"errors": []},
-                           old_params=self.dir / "no", codex=self.dir / "codex/config.toml", sync=lambda *a: self.synced.append(a) or ["Codex allineato."])
+                           old_params=self.dir / "no", codex=self.dir / "codex/config.toml", sync=lambda *a: self.synced.append(a) or ["Codex allineato."], opencode=self.dir / "opencode")
         self.addCleanup(lambda: [runner.kill(p) for e in app.engines.values() if (p := runner.owner(e.PORT))])
         return app
 
@@ -284,7 +285,7 @@ class Launch(unittest.TestCase):
         self.assertEqual(self.synced[0][3], "sk-abcdefgh")
         app.set_key({"engine": "strata", "value": ""})  # quello acceso vuole ancora la chiave con cui e' partito
         self.assertEqual(app.live({})["on"]["strata"]["slug"], "finto")
-        again = launcher.App(data=self.dir / "data", engines=app.engines, read_hw=app.read_hw, old_params=self.dir / "no", codex=app.codex)
+        again = launcher.App(data=self.dir / "data", engines=app.engines, read_hw=app.read_hw, old_params=self.dir / "no", codex=app.codex, opencode=self.dir / "opencode")
         self.assertIsNone(again.state({})["engines"]["strata"]["models"][0]["key"])
 
     def test_saved_key_is_read_back_and_a_broken_one_is_not_fatal(self):
@@ -353,7 +354,7 @@ class Launch(unittest.TestCase):
         app = self.app()
         app.start_engine({"engine": "basalt", "id": "a"})
         self.wait(app)
-        again = launcher.App(data=self.dir / "data", engines=app.engines, read_hw=app.read_hw, scan=app.scan, old_params=self.dir / "no", codex=app.codex)
+        again = launcher.App(data=self.dir / "data", engines=app.engines, read_hw=app.read_hw, scan=app.scan, old_params=self.dir / "no", codex=app.codex, opencode=self.dir / "opencode")
         self.assertTrue(again.live({})["on"]["basalt"]["mine"])
         self.assertEqual(again.stop_engine({"engine": "basalt"}), {"stopped": True})
         self.assertIsNone(runner.owner(self.engine.PORT))
@@ -508,7 +509,7 @@ class Launch(unittest.TestCase):
 
     def test_start_runs_the_whole_chain_and_opens_the_harness(self):
         app = self.chain()
-        self.assertEqual(app.live({})["harness"], {"codex": True, "terminal": False})
+        self.assertEqual(app.live({})["harness"], {"codex": True, "terminal": False, "opencode": False, "opencode_terminal": False})
         self.assertEqual(app.start_engine(self.GO), {"started": True})
         steps = set()
         while (s := app.job.state())["running"]:
@@ -628,8 +629,113 @@ class Launch(unittest.TestCase):
                 app.start_engine({**self.GO, "harness": bad})
         self.assertFalse(app.job.state()["running"])
 
+    # ---------- OpenCode: rilegge il file da solo, quindi non si chiude mai ----------
+
+    OC = {"engine": "basalt", "id": "a", "harness": "opencode"}
+
+    def opencode(self, seen=True, app_at=None):
+        app = self.chain()
+        app.harness.installed, self.oc_at, self.checks = lambda name: name != "terminal", app_at, []
+        app.opencode_sync = lambda *a: opencode.sync(*a, check=lambda *w: self.checks.append(w) or seen)
+
+        def open_(name):
+            self.did.append(("apre " + name, app.job.state()["step"]))
+            self.oc_at = time.time()
+        app.harness.open, app.opencode_open = open_, lambda: (self.oc_at, None)
+        return app
+
+    def test_opencode_is_aligned_and_opened_and_codex_is_left_alone(self):
+        app = self.opencode()
+        self.assertEqual(app.start_engine(self.OC), {"started": True})
+        s = self.wait(app)
+        self.assertIsNone(s["error"])
+        self.assertEqual((self.did, self.checks), ([("apre opencode", "harness")], [("basalt", "finto")]))
+        self.assertRegex(s["text"], r"OpenCode allineato: usa una sessione nuova\..* OpenCode Desktop è aperto\.$")
+        o = app.live({})["opencode"]
+        self.assertEqual({k: o[k] for k in ("model", "provider", "app", "terminal", "errors", "local")}, {"model": "finto", "provider": "basalt", "app": "pronta", "terminal": "chiusa", "errors": o["errors"], "local": True})
+        self.assertIn("Attenzione", o["errors"]["basalt"])  # il motore finto ha un contesto di 1000 token
+        self.assertEqual((o["path"], o["url"], o["key"]), (str(self.dir / "opencode/opencode.jsonc"), "http://127.0.0.1:8080/v1", False))
+        self.assertEqual(self.app().live({})["opencode"]["at"], o["at"])
+        self.assertFalse(app.codex.exists())
+
+    def test_an_open_opencode_is_never_closed_nor_asked_about(self):
+        app = self.opencode(app_at=time.time() - 60)
+        self.assertEqual(app.start_engine(self.OC), {"started": True})
+        s = self.wait(app)
+        self.assertEqual(self.did, [])
+        self.assertIn("OpenCode allineato: usa una sessione nuova.", s["text"])
+
+    def test_opencode_does_not_open_if_it_does_not_see_the_model(self):
+        app = self.opencode(seen=False)
+        app.start_engine(self.OC)
+        s = self.wait(app)
+        self.assertEqual((s["error"], self.did), (None, []))
+        self.assertIn("OpenCode non vede il modello", s["text"])
+        self.assertIn("non vede il modello", app.live({})["opencode"]["errors"]["basalt"])
+        self.assertEqual(app.live({})["codex"]["errors"], {})
+
+    def test_the_harness_chosen_in_the_page_decides_the_file(self):
+        app, opened = self.opencode(), []
+        app.open_file = opened.append
+        app.start_engine({**self.GO, "harness": None})
+        self.wait(app)
+        self.assertIn("OpenCode allineato", app.align({"engine": "basalt", "harness": "opencode_terminal"})["text"])
+        self.assertIn("Codex", app.align({"engine": "basalt"})["text"])
+        self.assertEqual(app.config({"harness": "opencode"})["path"], str(self.dir / "opencode/opencode.jsonc"))
+        self.assertIn('"model": "basalt/finto"', "".join(x["text"] for x in app.config({"harness": "opencode"})["lines"]))
+        app.edit({"harness": "opencode"})
+        self.assertEqual(opened, [self.dir / "opencode/opencode.jsonc"])
+
+    def test_the_choice_and_the_local_box_are_remembered(self):
+        app = self.opencode()
+        app.start_engine(self.OC)
+        self.wait(app)
+        file = self.dir / "opencode/opencode.jsonc"
+        self.assertIn("policies", opencode.parse(file.read_text(encoding="utf-8")))
+        app.pick({"harness": "opencode", "local": False})
+        self.assertEqual(opencode.parse(file.read_text(encoding="utf-8"))["policies"], [])
+        again = self.app()
+        self.assertEqual((again.settings["harness"], again.live({})["opencode"]["local"]), ("opencode", False))
+        app.align({"engine": "basalt", "harness": "opencode"})
+        self.assertEqual(opencode.parse(file.read_text(encoding="utf-8"))["policies"], [])
+        for bad in ({"harness": "cmd.exe"}, {"harness": ["codex"]}, {"local": "no"}):
+            with self.assertRaises(ValueError):
+                app.pick(bad)
+        app.pick({"local": True})
+        file.write_text("{ rotto", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "non lo tocco"):
+            app.pick({"local": False})
+        self.assertTrue(app.live({})["opencode"]["local"])  # la casella resta com'è il file
+
 
 class Harness(unittest.TestCase):
+    def test_opencode_in_the_terminal_is_told_from_its_service(self):
+        rows = [(1, 0, "opencode-desktop.exe"), (2, 1, "opencode-cli.exe"), (3, 0, "cmd.exe"), (4, 3, "opencode-cli.exe"), (5, 4, "opencode-cli.exe"), (6, 99, "opencode-cli.exe"), (7, 3, "opencode.exe"), (8, 9, "opencode-cli.exe"), (9, 0, "notepad.exe")]
+        ages = {1: 10, 2: 11, 3: 5, 4: 30, 5: 31, 6: 1, 7: 40, 8: 12, 9: 60}  # il 9 è nato dopo l'8: ha solo ripreso il numero di suo padre
+        with mock.patch.object(runner, "_processes", lambda: rows), mock.patch.object(runner, "born", lambda pid: ages.get(pid) and (ages[pid] + 11644473600) * 10**7):
+            self.assertEqual(harness.opencode_open(), (10, 30))
+        with mock.patch.object(runner, "_processes", lambda: [(2, 1, "opencode-cli.exe")]), mock.patch.object(runner, "born", lambda pid: 5):
+            self.assertEqual(harness.opencode_open(), (None, None))
+
+    def test_opencode_is_opened_from_where_it_is(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        for name in ("opencode-desktop.exe", "opencode-cli.exe"):
+            (folder / name).write_bytes(b"")
+        note = folder / "opencode-cli.version"
+        with mock.patch.object(opencode, "DESKTOP", folder), mock.patch.object(opencode.shutil, "which", lambda name: None), mock.patch.object(harness.subprocess, "Popen") as run:
+            note.write_text("1.4.2")
+            self.assertEqual((harness.installed("opencode"), harness.installed("opencode_terminal"), opencode.old()), (False, False, True))
+            note.write_text("2.6.7")
+            self.assertEqual((harness.installed("opencode"), harness.installed("opencode_terminal"), opencode.old()), (True, True, False))
+            harness.open("opencode")
+            harness.open("opencode_terminal")
+            self.assertEqual([c.args[0] for c in run.call_args_list], [[str(folder / "opencode-desktop.exe")], f'cmd.exe /s /k ""{folder / "opencode-cli.exe"}""'])
+            (folder / "opencode-desktop.exe").unlink()
+            self.assertFalse(harness.installed("opencode"))
+            (folder / "opencode-cli.exe").unlink()
+            self.assertEqual((harness.installed("opencode_terminal"), opencode.old()), (False, False))
+
     def test_the_codex_app_is_the_outermost_chatgpt_that_runs_codex(self):
         rows = [(1, 0, "explorer.exe"), (2, 1, "ChatGPT.exe"), (3, 2, "ChatGPT.exe"), (4, 3, "codex.exe"), (5, 1, "ChatGPT.exe"), (6, 1, "powershell.exe"), (7, 6, "codex.exe")]
         with mock.patch.object(runner, "_processes", lambda: rows):
