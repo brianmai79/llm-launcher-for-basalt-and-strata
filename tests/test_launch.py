@@ -264,7 +264,7 @@ class Launch(unittest.TestCase):
 
     def test_codex_gets_the_reasoning_the_engine_was_started_with(self):
         app = self.app()
-        for values, want in (({"effort": "off"}, "off"), ({}, None), (None, None)):
+        for values, want in (({"effort": "off"}, "off"), ({"reasoning-effort": "low"}, "low"), ({"reasoning-effort": launcher.basalt.BY_MODEL}, None), ({}, None), (None, None)):
             with mock.patch.object(app, "_mine", return_value=values if values is None else {"id": "a", "values": values}), mock.patch.object(app, "_live_model", return_value={"slug": "x", "efforts": ["none"]}):
                 app.using["basalt"] = ""
                 app._align("basalt", "X", mock.Mock())

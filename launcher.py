@@ -869,7 +869,9 @@ class App:
             live = self._live_model(n)
             if not live:
                 raise ValueError("il motore non dice quale modello ha caricato")
-            effort = ((self._mine(n) or {}).get("values") or {}).get("effort")
+            values = (self._mine(n) or {}).get("values") or {}
+            effort = values.get("effort") or values.get("reasoning-effort")  # il nome in Strata, quello in Basalt
+            effort = None if effort == basalt.BY_MODEL else effort
             # Strata non elenca i livelli del modello: vale quello con cui e' partito
             known = live["efforts"] or (effort and list(dict.fromkeys(["none", "high", {"off": "none", "on": "high"}.get(effort, effort)])) or [])
             live = {**live, "name": name, "effort": effort, "efforts": known}
