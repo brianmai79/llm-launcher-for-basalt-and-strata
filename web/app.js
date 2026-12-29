@@ -439,6 +439,7 @@ const notes = () => Object.entries(ENGINES).map(([n, title]) => {
   if (!k || (k === 'done' && hushed.has(id))) return '';
   const to = !u ? '' : u.latest ? `${esc(e.version)} → ${esc(u.latest)}` : u.parts.map(esc).join(', ');
   const text = { new: `<b>${title}: c'è un aggiornamento.</b> ${to}`, work: `<b>Aggiorno ${title}</b> ${to}`, done: `<b>${title} aggiornato</b> ${esc(e.version)}` }[k];
+  if (k === 'new' && e.news) return bringsBox(n, text);
   return `<div class="line note ${k}">${newsIcon(k)}<p>${text}</p>${k === 'new' ? `<button class="btn" data-act="update" data-on="${n}" data-k="update:${n}">Aggiorna ${title}</button>` : k === 'done' ? `<button class="btn" data-hush="${esc(id)}" data-k="hush:${n}">Chiudi</button>` : ''}</div>`;
 });
 function updateBar() {

@@ -30,6 +30,7 @@ import hf
 import history
 import hw
 import jobs
+import novita
 import opencode as opencode_sync
 import release
 import runner
@@ -329,6 +330,7 @@ class App:
         self.handing = False  # l'aggiornamento e' pronto e chi lo installa puo' chiudere questo launcher
         self.rescan = False  # utente cambiato mentre c'era un altro lavoro
         self.updates = read_json(self.data / "updates.json", {})
+        self.notes = read_json(self.data / "notes.json", {})  # cosa porta l'aggiornamento di ogni motore
         self.updated = set()  # motori aggiornati da quando il launcher e' aperto
         self.params_file, self.browsing = self.data / "params.json", threading.Lock()
         for n, path in self.settings["homes"].items():
@@ -575,6 +577,16 @@ class App:
             return u if newer(u["latest"], self.versions[n]) else None
         return u if u.get("parts") and u.get("for") == self.versions[n] else None
 
+    def _news(self, n):
+        """Cosa porta l'aggiornamento ai modelli sul PC. Vale solo per quello di cui si sono lette le note."""
+        u, got = self._update_for(n), self.notes.get(n)
+        try:
+            if not u or got["for"] != [self.versions[n], self._published(u)]:
+                return None
+            return {**novita.about(got, [m for m in self.found[n]["models"] if m["path"]]), "releases": got["releases"]}
+        except (KeyError, TypeError):  # mai lette, o scritte da un'altra versione: le riscrive il prossimo controllo
+            return None
+
     def _codex(self):
         """Il modello scritto in Codex e se l'app e il terminale aperti l'hanno gia' letto: chiusa, pronta, vecchia (aperta prima della scrittura), aperta (non si sa)."""
         try:
@@ -648,7 +660,7 @@ class App:
 
     def state(self, _):
         with self.lock:
-            engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self._home(n), "update": self._update_for(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
+            engines = {n: {"version": self.versions[n], "folder": str(self._bases(n)[0]), "disk": self._bases(n)[0].drive, "port": self.engines[n].PORT, "error": f["error"], "home": self._home(n), "update": self._update_for(n), "news": self._news(n), "updated": n in self.updated, "reports": bugs.general(self.reports, n, self.mine[n]),
                            "models": [{**{k: v for k, v in m.items() if k not in ("profile", "files", "was", "extras", "hw")}, "fit": self._fit(n, m), "reports": self._reports(n, m), "partial": self._partial(n, m), "rest": self._rest(n, m), "key": self._key_from(n, m), "drive": self._drive(n, m), "downloadable": bool(m.get("files")) and (not m.get("unofficial") or bool(m.get("recipe")) and not m["path"])} for m in f["models"]]} for n, f in self.found.items()}
             return {"hw": self.hw, "checked_at": self.checked_at, "read_at": self.read_at, "authors": self.authors, "hidden": self.hidden, "support": self.support, "bases": self.bases, "errors": self.errors, "engines": engines,
                     "release": self._release(), "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
@@ -1521,7 +1533,7 @@ class App:
                     errors.append("modelli supportati da Strata: risposta incompleta o inattesa")
             job.update(None, "Controllo cataloghi e versioni dei motori")
             for name, engine in self.engines.items():
-                for what, ask in (("catalogo", lambda: getattr(engine, "fetch_catalog", lambda folder: None)(self.data)), ("aggiornamenti", lambda: self._ask_update(name, engine))):
+                for what, ask in (("catalogo", lambda: getattr(engine, "fetch_catalog", lambda folder: None)(self.data)), ("aggiornamenti", lambda: self._ask_update(name, engine)), ("note", lambda: self._ask_notes(name, engine))):
                     try:
                         ask()
                     except (OSError, subprocess.TimeoutExpired) as e:
@@ -1601,6 +1613,13 @@ class App:
         if hasattr(engine, "check_update"):
             self.updates = {**self.updates, name: {**engine.check_update(), "for": self.versions[name]}}
             write_json(self.data / "updates.json", self.updates)
+
+    def _ask_notes(self, name, engine):
+        """Dopo _ask_update e senza fermarlo: un aggiornamento si installa anche se le note non si leggono."""
+        u = self._update_for(name)
+        if u and hasattr(engine, "news"):
+            self.notes = {**self.notes, name: {**engine.news(u, self.versions[name]), "for": [self.versions[name], self._published(u)]}}
+            write_json(self.data / "notes.json", self.notes)
 
     def api(self):
         return {"preview": self.preview, "extra": self.extra, "upgrade": self.upgrade, "catalogue": self.catalogue, "seen": self.seen, "follow": self.follow, "choose": self.choose, "choices": self.choices, "results": self.results, "bench": self.bench, "skip": self.skip, "use": self.use, "disk": self.disk, "refresh": self.reread, "place": self.place, "browse": self.browse, "home": self.move_engine, "format": self.format, "download": self.download, "delete": self.delete, "update": self.update_engine, "start": self.start_engine, "stop": self.stop_engine, "cancel": self.cancel, "align": self.align, "config": self.config, "edit": self.edit, "pick": self.pick, "settings": self.set_settings, "key": self.set_key, "state": self.state, "live": self.live, "speed": self.speed, "params": self.params, "save": self.save, "scan": self.start_scan}

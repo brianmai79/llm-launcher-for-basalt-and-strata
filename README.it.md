@@ -129,7 +129,7 @@ Il secondo grafico mostra le prove in ordine di data, e si può filtrare per mot
 
 ### Seguire le novità
 
-Una volta alla settimana, o con la frequenza che scegli, il launcher cerca modelli nuovi, versioni nuove di Basalt, di Strata e del launcher stesso, e segnalazioni aperte. Non scarica e non installa niente da solo. Quando un motore ha un aggiornamento, il suo tasto lo segnala e l'installazione parte solo dopo la tua conferma.
+Una volta alla settimana, o con la frequenza che scegli, il launcher cerca modelli nuovi, versioni nuove di Basalt, di Strata e del launcher stesso, e segnalazioni aperte. Non scarica e non installa niente da solo. Quando un motore ha un aggiornamento, il suo tasto lo segnala e una tabella mostra cosa dicono le note di versione di ogni modello che hai sul PC. L'installazione parte solo dopo la tua conferma.
 
 La versione del launcher è scritta accanto al titolo, e un clic apre le novità. Quando ne esce una nuova compare un avviso con «Aggiorna il launcher»: si aggiorna, si riapre e mostra cosa è cambiato.
 

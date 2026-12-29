@@ -14,6 +14,8 @@ from pathlib import Path
 import bench
 import files
 import history
+import novita
+import release
 import runner
 from hw import NO_WINDOW
 
@@ -25,6 +27,7 @@ FOLDERS = []  # scelte nella pagina: la prima e' per i prossimi download, tutte 
 MODELS_URL = "https://raw.githubusercontent.com/jesdga95/basalt/main/docs/models/models.json"
 REPO = "jesdga95/basalt"
 RELEASE_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
+DOCS_URL = f"https://raw.githubusercontent.com/{REPO}/v{{}}/docs/configuration/index.md"
 GIB = 1024 ** 3
 PORT = 8080
 DATA = json.loads((HERE / "basalt_data.json").read_text(encoding="utf-8"))
@@ -141,6 +144,35 @@ def _get(url):
 def check_update(fetch=_get):
     rel = json.loads(fetch(RELEASE_URL))
     return {"latest": rel["tag_name"].removeprefix("v")}
+
+
+def _table(docs):
+    return {k: (where, values, text) for k, where, values, text in re.findall(r"^\| `([\w-]+)` \| ([^|\n]*) \| ([^|\n]*) \| [^|\n]* \| ?([^|\n]*)", docs, re.M)}
+
+
+def compare_docs(old, new):
+    """I parametri e i valori che la versione nuova aggiunge e il launcher non ha, e quelli che usa e che spariscono. Quelli del server non riguardano un modello."""
+    was, now, known = _table(old), _table(new), {p["K"] for p in DATA["params"]}
+    if not was or not now:
+        return [], []
+    found = [{"name": k, "families": novita.families(text), "text": text.strip()[:300]} for k, (where, _, text) in now.items() if k not in was and k not in known and "entry" in where]
+    for k in now.keys() & was.keys() & known - {"kv"}:  # i formati della cache si rileggono da soli dalla documentazione
+        for v, names in re.findall(r"`([\w-]+)`(?: \(([^)]*)\))?", now[k][1]):
+            if f"`{v}`" not in was[k][1]:
+                found.append({"name": f"{k} {v}", "families": novita.families(names), "text": ""})
+    return found, sorted(known & was.keys() - now.keys())
+
+
+def news(update, installed, fetch=None, docs=None):
+    fetch = fetch or release._get
+    after = lambda v, _: release.order(installed) < release.order(v) <= release.order(update["latest"])
+    found = novita.releases(REPO, after, fetch)
+    try:
+        table = fetch(DOCS_URL.format(update["latest"])).decode("utf-8", "replace")
+    except (OSError, http.client.HTTPException):
+        table = ""  # le note valgono anche senza il confronto dei parametri
+    params, gone = compare_docs(read_docs() if docs is None else docs, table)
+    return {"releases": found, "params": params, "gone": gone}
 
 
 # ---------- cio' che puo' cambiare ----------

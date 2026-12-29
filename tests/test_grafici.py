@@ -104,7 +104,7 @@ const el = () => new Proxy({ dataset: {}, classList: {}, style: {} }, { get: (t,
 const document = { documentElement: { lang: 'it' }, querySelector: () => ({ content: '' }), querySelectorAll: () => [], getElementById: el, addEventListener() {} };
 const ctx = vm.createContext({ document, console, location: { hash: '' }, addEventListener() {}, setTimeout() {}, fetch: () => new Promise(() => {}) });
 ctx.window = ctx;
-for (const f of ['en', 'lingua', 'app', 'seguiti', 'percorso', 'grafici', 'place', 'prova']) vm.runInContext(fs.readFileSync(`${web}/${f}.js`, 'utf8'), ctx);
+for (const f of ['en', 'lingua', 'app', 'seguiti', 'percorso', 'grafici', 'place', 'prova', 'versione']) vm.runInContext(fs.readFileSync(`${web}/${f}.js`, 'utf8'), ctx);
 console.log(JSON.stringify(vm.runInContext(`S = ${state}; ${call}`, ctx)));
 """
 

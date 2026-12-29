@@ -259,6 +259,18 @@ If you already follow profiles or organizations on Hugging Face, you don't have 
 
 The launcher never downloads or updates anything by itself. When a new engine version is out, a yellow notice appears with an "Update" button that asks you to confirm. The Basalt or Strata button is marked too, and turns green once the update is done. A new version of Basalt is only used if it passes the checks, and the old one stays on the drive.
 
+### What an engine update changes
+
+The yellow notice has a table with one row for each model family on your PC.
+
+- "From the notes" lists the release note titles that name that model. They are the authors' own words, and up to three are shown. Titles about AMD, Intel or Apple hardware, or about Linux and Mac, are left out.
+- "Not in the launcher yet" lists Basalt parameters that the new version adds for that model and that you can't set from the launcher. Strata only describes its parameters and files once it is installed, so this column is missing for Strata.
+- A line with an exclamation mark reports something that stops working, such as a model dropped from Basalt. Warnings that name no model are only counted here; the text is in the notes.
+
+"Read the notes" opens the points of every version you would be installing, with a link to the full text on GitHub. Points about other hardware or systems are grey.
+
+The launcher matches notes and models by name. A change that doesn't name your model isn't in its row, so read the notes if you rely on something specific. If the notes can't be read, the notice shows the versions and you can still update.
+
 ### Update the launcher
 
 When a new version of the launcher is out, a yellow notice appears. "What's new" shows the changes, including those of any versions you skipped. "Update the launcher" starts right away: it downloads the new version, closes the launcher and reopens it in the same window. Running engines stay on, and the notes appear once after it reopens.

@@ -94,6 +94,18 @@ class Catena(unittest.TestCase):
         self.assertEqual(self.page(fatto + "hushed.add('strata0.2.42'); " + both)[1], "")
         self.assertIn('class="new"', self.page(fatto + novita + both)[0])
 
+    def test_l_avviso_dice_cosa_porta_ai_modelli_sul_pc(self):
+        riga = {"names": ["Qwen4 35B A3B NVFP4"], "titles": ["Uno <b>", "Due", "Tre", "Quattro", "Cinque"], "warn": ["Occhio"], "params": ["terse"]}
+        vuota = {"names": ["Boh 9B"], "titles": [], "warn": [], "params": []}
+        news = {"rows": [riga, vuota], "absent": ["Qwen3.6 is gone"], "gone": ["spec"], "general": 2, "releases": []}
+        dopo = "S.engines.basalt.version = '0.11.0'; S.engines.basalt.update = {latest: '0.12.0'}; S.engines.basalt.news = %s; notes().join('')"
+        html = self.page(dopo % json.dumps(news))
+        for piece in ("Qwen4 35B A3B</th>", "Uno &#60;b&#62;", "Occhio", "Altre 2 nelle note", "terse", "Niente che lo nomini", "Qwen3.6 is gone", "spec", "2 avvisi generali", "0.11.0 → 0.12.0", 'data-act="update"', 'data-brings="basalt"'):
+            self.assertIn(piece, html)
+        self.assertNotIn("Quattro", html)
+        senza = self.page(dopo % json.dumps({"rows": [vuota], "absent": [], "gone": [], "general": 0, "releases": []}))
+        self.assertNotIn("Non ancora nel launcher</th>", senza)
+
     def test_un_aggiornamento_riuscito_si_annuncia_una_volta_sola(self):
         fine = {"name": "Aggiornamento di Strata", "pct": 100}
         self.assertFalse(self.page("tells(live.job)", job=fine))  # lo dice gia' l'avviso verde

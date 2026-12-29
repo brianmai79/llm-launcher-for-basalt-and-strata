@@ -259,6 +259,18 @@ Se segui già profili o organizzazioni su Hugging Face, non serve aggiungerli un
 
 Niente si scarica o si aggiorna da solo. Quando esce una versione nuova di un motore compare un avviso giallo con «Aggiorna», che chiede conferma. Anche il tasto Basalt o Strata lo segnala, e diventa verde quando l'aggiornamento è finito. La versione nuova di Basalt si usa solo se supera i controlli, e la vecchia resta sul disco.
 
+### Cosa cambia aggiornando un motore
+
+L'avviso giallo contiene una tabella con una riga per ogni famiglia di modelli che hai sul PC.
+
+- «Dalle note» elenca i titoli delle note di versione che nominano quel modello. Sono parole degli autori, in inglese, e se ne vedono al massimo tre. Restano fuori quelli su schede AMD, Intel o Apple e quelli su Linux e Mac.
+- «Non ancora nel launcher» elenca i parametri di Basalt che la versione nuova aggiunge per quel modello e che dal launcher non puoi impostare. Strata descrive parametri e file solo una volta installata, quindi per Strata questa colonna non c'è.
+- Una riga con il punto esclamativo segnala qualcosa che smette di funzionare, per esempio un modello tolto da Basalt. Degli avvisi che non nominano un modello qui c'è solo il numero: il testo è nelle note.
+
+«Leggi le note» apre i punti di tutte le versioni che installeresti, con il link al testo completo su GitHub. In grigio ci sono quelli che riguardano altre schede o altri sistemi.
+
+Il launcher abbina note e modelli in base al nome. Una modifica che non nomina il tuo modello non compare nella sua riga: se dipendi da qualcosa di preciso, leggi le note. Se le note non si riescono a leggere, l'avviso mostra le versioni e puoi aggiornare lo stesso.
+
 ### Aggiornare il launcher
 
 Quando esce una versione nuova del launcher compare un avviso giallo. «Leggi le novità» mostra cosa cambia, anche per le versioni che hai saltato. «Aggiorna il launcher» parte subito: scarica la versione nuova, chiude il launcher e lo riapre nella stessa finestra. I motori accesi restano accesi, e alla riapertura le novità compaiono una volta.

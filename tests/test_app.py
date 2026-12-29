@@ -427,6 +427,31 @@ class AppTest(unittest.TestCase):
         self.assertIsNone(app.state({})["engines"]["basalt"]["update"])
         self.assertIsNone(app.state({})["engines"]["strata"]["update"])
 
+    def test_the_notes_of_an_update_are_shown_until_it_changes(self):
+        e = FakeEngine([model("Qwen4 35B"), {**model("Mistral 5 Nano"), "path": None}])
+        e.check_update = lambda: {"latest": "1.1"}
+        point = {"title": "Qwen4 is faster", "text": "", "section": "", "warn": False, "here": True}
+        e.news = lambda update, installed: {"releases": [{"version": update["latest"], "date": None, "page": "p", "points": [point]}], "params": [], "gone": []}
+        app = self.app(basalt=e, strata=FakeEngine([]))
+        self.assertIsNone(app.state({})["engines"]["basalt"]["news"])
+        app.start_scan({})
+        self.finish(app)
+        got = app.state({})["engines"]["basalt"]["news"]
+        self.assertEqual([(r["names"], r["titles"]) for r in got["rows"]], [(["Qwen4 35B"], ["Qwen4 is faster"])])
+        app.versions["basalt"] = "1.0.5"  # aggiornato a mano: il confronto era con un'altra versione
+        self.assertIsNone(app.state({})["engines"]["basalt"]["news"])
+        again = self.app(basalt=e, strata=FakeEngine([]))
+        self.assertEqual(again.state({})["engines"]["basalt"]["news"], got)
+        e.check_update = lambda: {"latest": "1.2"}
+        e.news = mock.Mock(side_effect=OSError("senza rete"))
+        again.start_scan({})
+        self.finish(again)
+        s = again.state({})
+        self.assertEqual((s["engines"]["basalt"]["update"]["latest"], s["engines"]["basalt"]["news"]), ("1.2", None))  # l'aggiornamento resta offerto
+        self.assertIn("note basalt: senza rete", s["errors"])
+        again.notes = {"basalt": {"for": ["1.0", "1.2"], "releases": "rotto"}}
+        self.assertIsNone(again.state({})["engines"]["basalt"]["news"])
+
     def test_codex_model_is_read_only(self):
         (self.dir / "config.toml").write_text('model = "qwen4-pi"\n[x]\nmodel = "altro"\n', encoding="utf-8")
         self.assertEqual(self.app().live({})["codex"]["model"], "qwen4-pi")

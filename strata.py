@@ -20,6 +20,7 @@ import bench
 import files as hub
 import hf
 import history
+import novita
 import runner
 import support
 from hw import GIB, NO_WINDOW
@@ -158,6 +159,16 @@ def check_update(run=_run):
             was, new = (v.get("version") if isinstance(v, dict) else v for v in (c.get("installed"), c.get("offered")))
             out.append(f"{title} {was} → {new}")
     return {"parts": out}
+
+
+def news(update, _installed, fetch=None):
+    """Le note delle versioni con un motore piu' nuovo del componente piu' vecchio. Parametri e file nuovi Strata li dichiara solo da installata."""
+    was = min((_numbers(p.split(" → ")[0].split()[-1]) for p in update["parts"]), default=[])
+
+    def after(_, body):
+        engine = re.search(r"badge/engine-([\d.]+)-", body)
+        return bool(engine) and _numbers(engine[1]) > was
+    return {"releases": novita.releases(REPO, after, fetch), "params": [], "gone": []}
 
 
 # ---------- cio' che puo' cambiare ----------

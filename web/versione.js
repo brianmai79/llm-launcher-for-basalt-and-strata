@@ -46,7 +46,36 @@ function showNews(which) {
   if (!d.open) d.showModal();
   paintLive();
 }
+// ---------- cosa porta l'aggiornamento di un motore ----------
+// titoli e nomi sono degli autori, in inglese: si mostrano come sono
+const FEW = 3;
+const theirs = t => `<span lang="en" translate="no">${esc(t)}</span>`;
+const SIGNS = { info: ['Dalle note', 'M8 7.4v4M8 4.4v.4'], later: ['Non ancora nel launcher', 'M8 4.2V8l2.6 1.8'], warn: ['Attenzione', 'M8 4v5M8 11.6v.4'] };
+const newsSign = k => `<svg class="ns ${k}" viewBox="0 0 16 16" role="img" aria-label="${SIGNS[k][0]}"><circle cx="8" cy="8" r="7.2"/><path d="${SIGNS[k][1]}"/></svg>`;
+function bringsBox(n, text) {
+  const { rows, absent, gone, general } = S.engines[n].news, title = ENGINES[n], anyNew = rows.some(r => r.params.length);
+  const said = r => [...r.warn.map(t => ['warn', theirs(t)]), ...r.titles.slice(0, FEW).map(t => ['info', theirs(t)])].map(([k, t]) => `<li>${newsSign(k)}<span>${t}</span></li>`).join('');
+  const more = r => r.titles.length > FEW ? `<p class="small muted">${r.titles.length - FEW === 1 ? "Un'altra nelle note" : `Altre ${r.titles.length - FEW} nelle note`}</p>` : '';
+  const line = r => `<tr><th scope="row">${esc([...new Set(r.names.map(familyOf))].join(', '))}</th><td>${said(r) ? `<ul>${said(r)}</ul>${more(r)}` : '<span class="muted">Niente che lo nomini</span>'}</td>${anyNew ? `<td>${r.params.length ? `<ul><li>${newsSign('later')}<code translate="no">${r.params.map(esc).join(', ')}</code></li></ul>` : '<span class="muted">Niente</span>'}</td>` : ''}</tr>`;
+  const beware = [...absent.map(t => `${theirs(t)}. <span class="muted">Sul tuo PC non c'è.</span>`), ...(gone.length ? [`<b>Il launcher usa ancora parametri che spariscono:</b> <code translate="no">${gone.map(esc).join(', ')}</code>`] : []), ...(general ? [general === 1 ? 'Un avviso generale su questo aggiornamento, nelle note' : `${general} avvisi generali su questo aggiornamento, nelle note`] : [])];
+  return `<div class="note new brings"><div class="line">${newsIcon('new')}<p>${text}</p><button class="btn" data-brings="${n}" data-k="brings:${n}">Leggi le note</button><button class="btn" data-act="update" data-on="${n}" data-k="update:${n}">Aggiorna ${title}</button></div>
+    ${rows.length ? `<div class="scroll" tabindex="0" role="region" aria-label="Cosa cambia per i tuoi modelli"><table><thead><tr><th scope="col">I tuoi modelli</th><th scope="col">Dalle note</th>${anyNew ? '<th scope="col">Non ancora nel launcher</th>' : ''}</tr></thead><tbody>${rows.map(line).join('')}</tbody></table></div>` : ''}
+    ${beware.map(t => `<p class="beware">${newsSign('warn')}<span>${t}</span></p>`).join('')}
+    ${n === 'strata' ? '<p class="small muted">Parametri e file nuovi di Strata si conoscono solo dopo averla aggiornata.</p>' : ''}</div>`;
+}
+function showBrings(n) {
+  const d = $('news'), list = S.engines[n].news.releases;
+  const point = p => `<li${p.here ? '' : ' class="muted"'}><b>${esc(p.title)}</b>${p.text ? `. ${esc(p.text)}` : ''}</li>`;
+  const text = r => `<h3>${esc(r.version)} <span class="small muted">${r.date ? shortDay(r.date) : ''}</span></h3>${[...Map.groupBy(r.points, p => p.section)].map(([s, ps]) => `${s ? `<h4 lang="en" translate="no">${esc(s)}</h4>` : ''}<ul lang="en" translate="no">${ps.map(point).join('')}</ul>`).join('') || '<p class="muted">Nessuna nota per questa versione.</p>'}<p><a href="${esc(r.page)}" target="_blank" rel="noreferrer">Note complete su GitHub</a></p>`;
+  d.dataset.engine = n; // chiuderla non segna come lette le novità del launcher
+  d.innerHTML = `<div class="cover"><b>${ENGINES[n]}</b><span>${esc(list[0]?.version || '')}</span></div>
+    <div class="body"><h2 id="news-title">Cosa c'è di nuovo in ${ENGINES[n]}</h2><p class="small muted">Scritte dagli autori, in inglese. In grigio ciò che riguarda altre schede o altri sistemi.</p>
+    <div class="list" tabindex="0" role="region" aria-labelledby="news-title">${list.map(text).join('') || '<p class="muted">Nessuna nota per questa versione.</p>'}</div>
+    <div class="actions"><button class="btn main" data-news="" autofocus>Chiudi</button></div></div>`;
+  if (!d.open) d.showModal();
+}
 $('news').addEventListener('close', () => {
+  if ($('news').dataset.engine) { delete $('news').dataset.engine; return; }
   if (S.release.seen === S.release.number) return;
   S.release.seen = S.release.number;
   api('seen', {}).catch(() => {}); // non salvato: si riapre la prossima volta
@@ -56,6 +85,7 @@ document.addEventListener('click', ev => {
   if (!b) return;
   if (b.dataset.act === 'upgrade') asked = Date.now();
   if (b.id === 'ver') showNews('this');
+  else if (b.dataset.brings) showBrings(b.dataset.brings);
   else if (b.dataset.news) showNews(b.dataset.news);
   else if (b.dataset.news === '' || (b.dataset.act === 'upgrade' && $('news').open)) $('news').close();
   else if (b.dataset.stopUpgrade) { b.disabled = true; api('cancel', {}).catch(() => {}); }
