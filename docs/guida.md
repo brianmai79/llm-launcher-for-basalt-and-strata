@@ -178,7 +178,7 @@ Codex manda un livello di ragionamento con ogni richiesta, e il motore di Strata
 
 ## Controllare OpenCode
 
-Con OpenCode selezionato, il riquadro «File di configurazione» mostra `opencode.jsonc`, oppure `opencode.json` se hai solo quello. Il launcher scrive il modello, il suo motore e, se avevi scelto un modello locale per i titoli delle conversazioni, anche quello. Il resto del file rimane com'era, commenti compresi.
+Con OpenCode selezionato, il riquadro «File di configurazione» mostra `opencode.jsonc`, oppure `opencode.json` se hai solo quello. Il launcher scrive il modello, il suo motore e, se avevi scelto un modello locale per i titoli delle conversazioni, anche quello. Il resto del file rimane com'era, commenti compresi. L'elenco dei modelli dentro i fornitori del launcher, `basalt` e `strata`, viene riscritto a ogni avvio: i modelli che aggiungi tu mettili sotto un altro fornitore.
 
 OpenCode rilegge il file da solo, quindi il launcher non lo chiude mai. Se era già aperto, inizia una sessione nuova per usare il modello appena caricato.
 

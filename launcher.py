@@ -755,7 +755,7 @@ class App:
         loaded, c = "harness" in a and self._has(n, m), self._codex()
         reopen = h == "codex" and c["app"] != "chiusa" and not (loaded and c["app"] == "pronta" and self._aligned(n))
         busy, question = self._clear(a, f"Per avviare {m['name']} lo spengo: le richieste in corso si interrompono.", f"{m['name']} potrebbe non entrare.", None if loaded else self._doubt(n, m), loaded, reopen)
-        return question or {"started": self.job.start(f"Avvio di {m['name']}", lambda job: self._chain(job, n, m, busy, h, loaded, reopen), n)}
+        return question or {"started": self.job.start(f"Avvio di {m['name']}", lambda job: self._chain(job, n, m, busy, h, loaded, reopen), n, h)}
 
     def _aligned(self, n):
         c, on = self._codex(), self._on(n)

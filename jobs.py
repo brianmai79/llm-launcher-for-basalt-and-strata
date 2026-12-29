@@ -7,7 +7,7 @@ import time
 class Job:
     def __init__(self):
         self._lock = threading.Lock()
-        self._s = {"running": False, "name": "", "pct": None, "text": "", "log": [], "error": None, "engine": None, "step": None, "plan": None}
+        self._s = {"running": False, "name": "", "pct": None, "text": "", "log": [], "error": None, "engine": None, "step": None, "harness": None, "plan": None}
         self._stop, self._skip, self._part = False, None, None
 
     @property
@@ -19,12 +19,12 @@ class Job:
     def stopped(self):
         return self._stop
 
-    def start(self, name, fn, engine=None):
-        """Avvia fn(job) in un thread; False se un altro lavoro e' in corso. engine = il motore che accende."""
+    def start(self, name, fn, engine=None, harness=None):
+        """Avvia fn(job) in un thread; False se un altro lavoro e' in corso. engine = il motore che accende, harness = il programma che aprira'."""
         with self._lock:
             if self._s["running"]:
                 return False
-            self._s = {"running": True, "name": name, "pct": None, "text": "", "log": [], "error": None, "engine": engine, "step": None, "plan": None}
+            self._s = {"running": True, "name": name, "pct": None, "text": "", "log": [], "error": None, "engine": engine, "step": None, "harness": harness, "plan": None}
             self._stop, self._skip, self._part = False, None, None
         threading.Thread(target=self._run, args=(fn,), daemon=True).start()
         return True

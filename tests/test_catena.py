@@ -236,6 +236,8 @@ class Catena(unittest.TestCase):
         call = "document.getElementById = id => null; S.settings = {harness: 'opencode'}; keepHarness(); harness"
         self.assertEqual(self.page(call, harness=ALL), "opencode")
         self.assertEqual(self.page(call), "codex")
+        run = {"running": True, "name": "Avvio di M 9B Q4", "engine": "strata", "step": "config", "harness": "codex"}
+        self.assertEqual(self.oc("keepHarness(); harness", job=run), "codex")  # durante l'avvio si vede quello che si sta avviando
         self.assertEqual(self.page("S.settings = {}; keepHarness(); harness = 'opencode'; keepHarness(); harness"), "codex")  # tolto mentre la pagina è aperta
 
     def test_i_grafici_dicono_il_modello_scelto(self):

@@ -178,7 +178,7 @@ Codex sends a reasoning level with every request, and Strata's engine follows it
 
 ## Check OpenCode
 
-With OpenCode selected, the "Configuration file" panel shows `opencode.jsonc`, or `opencode.json` if that is the only one you have. The launcher writes the model, its engine and, if you had set a local model for conversation titles, that one too. Everything else in the file stays as it was, comments included.
+With OpenCode selected, the "Configuration file" panel shows `opencode.jsonc`, or `opencode.json` if that is the only one you have. The launcher writes the model, its engine and, if you had set a local model for conversation titles, that one too. Everything else in the file stays as it was, comments included. The model list inside the launcher's own providers, `basalt` and `strata`, is rewritten at every start: put models of your own under another provider.
 
 OpenCode reads the file again by itself, so the launcher never closes it. If it was already open, start a new session to use the new model.
 

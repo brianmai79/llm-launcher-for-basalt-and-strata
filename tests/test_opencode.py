@@ -75,7 +75,7 @@ class Sync(Base):
         self.assertFalse((self.home / "strata.key").exists())
 
     def test_il_resto_del_file_non_cambia(self):
-        for text in (MINE, MINE.replace("\n", "\r\n"), '{"shell":"x"}', "{}", '{\n\t"a": 1 // fine\n}', '{\n  "a": 1, // fine\n  // coda\n}\n', "\ufeff" + MINE):
+        for text in (MINE, MINE.replace("\n", "\r\n"), '{"shell":"x"}', "{}", '{\n\t"a": 1 // fine\n}', '{\n  "a": 1, // fine\n  // coda\n}\n', "\ufeff" + MINE, '{\n  "a": 1 // nota\u00a0\n}\n'):
             with self.subTest(text=text[:12]):
                 for f in self.home.iterdir():
                     f.unlink()
@@ -199,6 +199,21 @@ class Locali(Base):
         self.sync()
         self.assertEqual(self.got()["policies"][-1], RULE)
 
+    def test_la_casella_tiene_una_copia_e_scrive_solo_se_serve(self):
+        text = '{"model": "strata/m", "x": 1}'
+        self.put(text)
+        opencode.only_local(self.home, True)
+        self.assertEqual((self.home / "opencode.jsonc.backup-engine-launcher").read_text(), text)
+        self.put("\ufeff" + text)
+        opencode.only_local(self.home, False)
+        self.assertEqual(self.file.read_text(encoding="utf-8"), "\ufeff" + text)
+
+    def test_togliere_la_regola_lascia_i_commenti(self):
+        self.put('{"policies": [%s /* perche */, {"action": "z"}]}' % json.dumps(RULE))
+        opencode.only_local(self.home, False)
+        self.assertIn("/* perche */", self.file.read_text())
+        self.assertEqual(self.got()["policies"], [{"action": "z"}])
+
     def test_prima_del_primo_modello_non_scrive(self):
         opencode.only_local(self.home, True)
         self.assertFalse(self.file.exists())
@@ -222,6 +237,15 @@ class Vista(Base):
         for shown in ('"model": "x/y"', '"limit": 5', "h.example.com"):
             self.assertIn(shown, text)
         self.assertFalse(any(x["own"] for x in opencode.view(self.home)))
+
+    def test_si_mostra_solo_cio_che_si_conosce(self):
+        self.put(r"""{ "providers": { "strata": { "settings": { "baseURL": "http://user:SECRET01@10.0.0.5:47831/v1?api_key=SECRET02" } }, "x": { "settings": { "baseURL": "https:\/\/user:SECRET03@h.example\/v1?key=SECRET04" } } },
+  "model": "strata/m", "pwd": "SECRET05", "plugin": [["p", { "MY_VALUE": "SECRET06" }]], "template": "curl -H 'Authorization: Bearer SECRET07'", "opts": ["--api-key", "SECRET08"],
+  "password": 11223344, "altro": 55443322, "permission": { "bash": { "curl -H 'Authorization: Bearer SECRET09' *": "allow" } }, "compaction": { "auto": true, "reserved": 8000 } }""")
+        text = json.dumps(opencode.view(self.home)) + str(opencode.read(self.home))
+        self.assertNotRegex(text, "SECRET|11223344|55443322")
+        for shown in ("strata/m", "8000", "10.0.0.5:47831", "true"):
+            self.assertIn(shown, text)
 
     def test_le_righe_del_launcher(self):
         self.put(MINE)
@@ -249,6 +273,12 @@ class Vista(Base):
 
 
 class Elenco(unittest.TestCase):
+    def test_una_versione_non_letta_si_richiede(self):
+        exe, outs = Path(tempfile.gettempdir()) / "opencode-che-non-c-e.exe", [opencode.subprocess.TimeoutExpired("x", 1), mock.Mock(stdout="2.6.7")]
+        with mock.patch.object(opencode.subprocess, "run", side_effect=outs) as run, mock.patch.object(opencode.time, "monotonic", side_effect=[0, 10, 100, 101]):
+            self.assertEqual([opencode._major(exe, 1) for _ in range(4)], [0, 0, 2, 2])
+        self.assertEqual(run.call_count, 2)
+
     def listed(self, *outs):
         outs = list(outs)
         with mock.patch.object(opencode, "program", lambda: Path("C:/x/opencode-cli.exe")), mock.patch.object(opencode, "SECONDS", 0.2), mock.patch.object(opencode, "PAUSE", 0.01), \

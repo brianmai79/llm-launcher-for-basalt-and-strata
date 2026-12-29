@@ -25,9 +25,11 @@ let harness = 'codex', kept = false;
 const isOc = () => TOOLS.OpenCode.includes(harness), tool = () => isOc() ? 'OpenCode' : 'Codex';
 const conf = () => isOc() ? live.opencode : live.codex, fileName = () => conf().path.split(/[\\/]/).pop();
 const slot = id => id === 'codex' || id === 'opencode' ? 'app' : 'terminal';
+const starting = () => live.job.running && live.job.name.startsWith('Avvio di ') && !!live.job.harness;
 function keepHarness() { // quella dell'ultima volta, se c'è ancora
   if (!kept && S?.settings) { kept = true; if (live.harness[S.settings.harness]) harness = S.settings.harness; }
-  if (isOc() && !live.harness[harness]) harness = 'codex';
+  if (starting()) harness = live.job.harness; // durante l'avvio si vede quello che si sta avviando
+  else if (isOc() && !live.harness[harness]) harness = 'codex';
 }
 const APP = { chiusa: ['wait', 'Chiusa'], aperta: ['wait', 'Aperta'], pronta: ['wait', 'Aperta'], vecchia: ['wait', 'Aperta'] };
 const plainRows = () => { const c = conf(), male = t => t.replace(/a$/, 'o'), [app, shell] = TOOLS[tool()]; // aperto o chiuso, senza dire con quale modello
@@ -151,7 +153,7 @@ function routeBar() {
 document.addEventListener('click', ev => {
   const b = ev.target.closest('button');
   const to = b?.dataset.harness || TOOLS[b?.dataset.tool === 'opencode' ? 'OpenCode' : 'Codex'].find(id => b?.dataset.tool && (b.dataset.tool !== tool().toLowerCase()) && (live.harness[id] || id === 'codex'));
-  if (to) { harness = to; paintLive(); api('pick', { harness }).catch(() => {}); } // se non si ricorda, si risceglie
+  if (to && !starting()) { harness = to; paintLive(); api('pick', { harness }).catch(() => {}); } // se non si ricorda, si risceglie
   if (b?.id === 'tune-open') { $('tune').showModal(); render(); }
   if (b?.id === 'tune-no') $('tune').close();
 });

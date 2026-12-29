@@ -6,7 +6,6 @@ import shutil
 import subprocess
 import time
 from fnmatch import fnmatchcase
-from functools import lru_cache
 from pathlib import Path
 
 import codex
@@ -19,6 +18,9 @@ SMALL = 32768  # misurato con la 2.6.7: la prima richiesta e' di circa 11.000 to
 SECONDS, PAUSE = 10, 0.5  # il servizio di OpenCode rilegge il file da solo, in meno di due secondi
 DESKTOP = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/ai.opencode.desktop"
 HIDDEN = re.compile(r"^(mcp|command|environment)$", re.I)
+# di cio' che ha scritto l'utente si mostrano solo le voci che si sa cosa contengono; nomi di voci strani compresi
+SHOWN = {"$schema", "model", "small_model", "name", "npm", "package", "baseURL", "api", "action", "resource", "effect", "shell", "theme", "share", "logLevel", "reasoningField", "reasoningEffort", "input", "output", "effort", "context", "limit", "reserved", "timeout"}
+PLAIN_KEY = re.compile(r"[\w.$@/:*-]{1,60}")
 SPACE = re.compile(r"(?:[ \t\r\n]+|//[^\r\n]*|/\*.*?\*/)*", re.S)
 COMMENT = re.compile(r"//[^\r\n]*|/\*.*?\*/", re.S)
 STRING = re.compile(r'"(?:[^"\\\x00-\x1f]|\\.)*"')
@@ -55,8 +57,19 @@ def _major(exe, changed):
     return int(m[1]) if (m := re.search(r"(\d+)\.\d+", text)) else 0
 
 
-@lru_cache(8)
-def _version(exe, _):
+_versions = {}
+
+
+def _version(exe, changed):
+    text, at = _versions.get((exe, changed), ("", None))
+    if text or at is not None and time.monotonic() - at < 60:  # una risposta mancata si richiede, ma non a ogni giro della pagina
+        return text
+    text = _ask_version(exe)
+    _versions[exe, changed] = text, time.monotonic()
+    return text
+
+
+def _ask_version(exe):
     try:
         return subprocess.run([str(exe), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, creationflags=NO_WINDOW).stdout
     except (OSError, subprocess.TimeoutExpired):
@@ -219,7 +232,7 @@ class Doc:
         first = kids[0][0] if kids else None
         inner = self._margin(first) if kids and "\n" in t[node.start:first] else outer + "  "
         new = (f"{json.dumps(key, ensure_ascii=False)}: " if key is not None else "") + self._show(value, inner)
-        shut, tail = node.end - 1, len(t[:node.end - 1].rstrip())
+        shut, tail = node.end - 1, len(t[:node.end - 1].rstrip(" \t\r\n"))
         gap = t[tail:shut]
         new = nl + inner + new + ("" if "\n" in gap else nl + outer)
         if kids and not node.comma:
@@ -238,6 +251,8 @@ class Doc:
         start, end = (got[0], got[1].end) if isinstance(got, tuple) else (got.start, got.end)
         after = SPACE.match(self.text, end).end()
         if self.text[after:after + 1] == ",":
+            if self.text[end:after].strip():  # un commento prima della virgola resta
+                return self._change(self.text[:start] + self.text[end:after] + self.text[after + 1:], want)
             end = after + 1
         line = self.text.rfind("\n", 0, start) + 1
         if not self.text[line:start].strip() and (m := re.compile(r"[ \t]*\r?\n").match(self.text, end)):
@@ -280,7 +295,14 @@ def read(folder):
     docs = _docs(folder)
     provider, model = next((p for d in reversed(docs) if (p := _pair(d.get("model")))), (None, None))
     own = lambda *path: next((v for d in reversed(docs) if (v := _dig(d, "providers", provider, *path)) is not None), None) if provider in PROVIDERS else None
-    return {"model": model, "provider": provider, "context": own("models", model, "limit", "context"), "url": own("settings", "baseURL"), "key": bool(own("settings", "apiKey"))}
+    return {"model": model, "provider": provider, "context": own("models", model, "limit", "context"), "url": _bare(own("settings", "baseURL")), "key": bool(own("settings", "apiKey"))}
+
+
+def _bare(v):
+    """Un indirizzo o un testo senza le parti che possono contenere una chiave."""
+    for pattern, seen in URL if isinstance(v, str) else ():
+        v = pattern.sub(seen, v)
+    return v
 
 
 def _titles(folder):
@@ -314,6 +336,14 @@ def _open(file):
     return raw, Doc(file.name, text)
 
 
+def _store(file, raw, doc):
+    """Scrive il file, con accanto la copia delle impostazioni di prima: una versione gia' scritta da qui non la sostituisce, come per Codex."""
+    backup = file.with_name(file.name + ".backup-engine-launcher")
+    if raw.strip() and not (backup.exists() and (_pair(parse(raw.decode("utf-8-sig")).get("model")) or ("",))[0] in PROVIDERS):
+        backup.write_bytes(raw)
+    codex._write(file, doc.text)
+
+
 def _policies(doc):
     p = doc.get("policies")
     if p is not None and not isinstance(p, list):
@@ -327,12 +357,13 @@ def only_local(folder, on):
     if not file.is_file() or on and read(folder)["provider"] not in PROVIDERS:
         return
     raw, doc = _open(file)
+    was = doc.text
     if on and not _blocked(_policies(doc)):
         doc.append("policies", RULE)
     while not on and RULE in _policies(doc):
         doc.drop("policies", _policies(doc).index(RULE))
-    if doc.text.encode("utf-8") != raw:
-        codex._write(file, doc.text)
+    if doc.text != was:
+        _store(file, raw, doc)
 
 
 def sync(engine, live, folder, key="", lang="it", local=True, check=listed):
@@ -375,11 +406,7 @@ def sync(engine, live, folder, key="", lang="it", local=True, check=listed):
     if fresh:
         codex._write(secret, key)
     if new != raw:
-        backup = file.with_name(file.name + ".backup-engine-launcher")
-        # come per Codex: una versione gia' scritta da qui non sostituisce la copia delle impostazioni di prima
-        if raw.strip() and not (backup.exists() and (_pair(parse(raw.decode("utf-8-sig")).get("model")) or ("",))[0] in PROVIDERS):
-            backup.write_bytes(raw)
-        codex._write(file, doc.text)
+        _store(file, raw, doc)
     if not check(engine, slug):
         raise ValueError("OpenCode non vede il modello: il file è scritto, ma il modello non è nel suo elenco")
     done = "OpenCode allineato: usa una sessione nuova." if fresh or new != raw else "OpenCode era già allineato."
@@ -406,20 +433,23 @@ def view(folder):
 
     def walk(node, path):
         if isinstance(node.kids, dict):
-            for k, (_, n) in node.kids.items():
+            for k, (at, n) in node.kids.items():
+                if not ours_at([*path, k]) and (not PLAIN_KEY.fullmatch(k) or OPAQUE.search(k)):
+                    swaps.append((at, STRING.match(text, at).end(), '"***"'))
                 walk(n, [*path, k])
         elif node.kids is not None:
             for n in node.kids:
                 walk(n, path)
-        elif isinstance(node.value, str):
-            raw = text[node.start + 1:node.end - 1]
-            shown = "***" if any(PRIVATE.search(p) or HIDDEN.search(p) for p in path) else raw
-            for pattern, seen in URL:
-                shown = pattern.sub(seen, shown)
-            if not (path == ["model"] and mine or path[:1] == ["providers"] and path[1:2] and path[1] in PROVIDERS):
+        elif node.value is not None and not isinstance(node.value, bool):
+            safe = path and path[-1] in SHOWN and not any(PRIVATE.search(p) or HIDDEN.search(p) for p in path)
+            shown = _bare(node.value) if safe else "***"
+            if isinstance(shown, str) and not ours_at(path):
                 shown = OPAQUE.sub("***", shown)
-            if shown != raw:
-                swaps.append((node.start + 1, node.end - 1, shown))
+            if shown != node.value:
+                swaps.append((node.start, node.end, json.dumps(shown, ensure_ascii=False)))
+
+    def ours_at(path):
+        return path == ["model"] and mine or path[:1] == ["providers"] and path[1:2] and path[1] in PROVIDERS
 
     ours = lambda v: (_pair(v) or ("",))[0] in PROVIDERS
     mine = ours(root.value.get("model"))
