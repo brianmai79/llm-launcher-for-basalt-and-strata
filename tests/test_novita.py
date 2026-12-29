@@ -69,6 +69,9 @@ class Note(unittest.TestCase):
         self.assertLessEqual(max(len(p["title"]) + len(p["text"]) for p in got), 1000)
 
 
+    def test_a_long_point_ends_on_a_whole_word(self):
+        self.assertTrue(novita.points('- **x** ' + 'parola ' * 200)[0]['text'].endswith('parola…'))
+
     def test_a_warning_at_the_end_of_long_notes_is_kept(self):
         got = novita.points("- **x** y\n" * 200 + "## Upgrading\n- **Careful.** z\n")
         self.assertEqual((len(got), got[-1]["title"]), (novita.MOST, "Careful"))

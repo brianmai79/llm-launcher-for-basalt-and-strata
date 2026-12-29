@@ -3,6 +3,7 @@
 I testi li scrivono gli autori, in inglese: si mostrano com'e' il titolo, senza interpretarlo. Un modello conta se il testo ne nomina la famiglia."""
 import json
 import re
+import textwrap
 
 import bugs
 import release
@@ -38,7 +39,7 @@ def points(body):
             section = _clean(h[1])
         elif (p := re.match(r"[-*] \*\*(.+?)\*\*(.*)", line)) and not SKIP.search(section):
             title = re.sub(r"\s*\([^()]*#\d+[^()]*\)", "", _clean(p[1])).rstrip(" :.")[:200]
-            out.append({"title": title, "text": _clean(p[2])[:600], "section": section[:120], "warn": section.lower() == "upgrading",
+            out.append({"title": title, "text": textwrap.shorten(_clean(p[2]), 600, placeholder="…"), "section": section[:120], "warn": section.lower() == "upgrading",
                         "here": not (bugs.ELSEWHERE.search(f"{title} {section}") or OTHER.search(title))})
     spare = MOST - sum(p["warn"] for p in out)  # gli avvisi stanno in fondo alle note: si tagliano gli altri
     plain = [id(p) for p in out if not p["warn"]][:max(spare, 0)]
