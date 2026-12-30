@@ -41,7 +41,8 @@ class BasaltChoices(unittest.TestCase):
         for mid, name in (("Mistral-5-Nano", "MTP"), ("DeepSeek-V4.1-Flash", "DSpark"), ("Hy4-flash", "DFly2"), ("Muse-Glimmer-1.5-30B", "DFlash 2"), ("Inkling-2-Mini", "DSpark")):
             c = b_choices(mid)
             self.assertEqual((ids(c), c["drafters"][0]["name"]), (["on", "off"], name), mid)
-        self.assertEqual(ids(b_choices("GLM-5.3-Flash")), ["off"])
+        self.assertEqual((ids(b_choices("GLM-5.3-Flash")), [d["id"] for d in b_choices("GLM-5.3-Flash")["drafters"] if d["default"]]), (["on", "off"], ["off"]))
+        self.assertEqual(b_choices("Gemma-4-12B")["drafters"][0]["name"], "assistant")
 
     def test_default_and_current_are_marked(self):
         c = b_choices("Qwen4-35B-A3B", {"drafter": "mtp"})
@@ -84,7 +85,7 @@ class BasaltChoices(unittest.TestCase):
         r = rows({"spec": "6"}, "dmtp", 131072, False)
         self.assertEqual((r["spec"], r["vision"]), ("6", "off"))  # la lunghezza scelta da te resta
         self.assertEqual(rows({}, "off", 131072, False)["spec"], "0")
-        self.assertNotIn("drafter", basalt.pick(basalt_rows("Mistral-5-Nano"), "on", 32768, False))
+        self.assertEqual(basalt.pick(basalt_rows("Mistral-5-Nano"), "off", 32768, False), {"max-context": "32768", "vision": "off", "drafter": "off"})
 
 
 class StrataChoices(unittest.TestCase):

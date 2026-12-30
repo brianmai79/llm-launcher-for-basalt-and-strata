@@ -1,4 +1,5 @@
 """Basalt: modelli, dove stanno in memoria e parametri con i default dichiarati dalla versione installata."""
+import functools
 import http.client
 import json
 import os
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import tomllib
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -32,6 +34,7 @@ GIB = 1024 ** 3
 PORT = 8080
 DATA = json.loads((HERE / "basalt_data.json").read_text(encoding="utf-8"))
 BY_MODEL = "deciso dal modello"
+BY_BASALT = "deciso da Basalt"
 
 
 def norm(s):
@@ -120,6 +123,27 @@ def read_docs():
         return ""
 
 
+@functools.lru_cache(2)
+def _toml(path, stamp):
+    return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def read_flags():
+    """Tutte le opzioni che la versione installata dichiara; vuoto con le versioni che non ne hanno l'elenco."""
+    p = _docs().parent / "data" / "flags.toml"
+    try:
+        return _toml(p, p.stat().st_mtime_ns)
+    except (OSError, ValueError):
+        return {}
+
+
+def read_index():
+    try:
+        return (_docs() / "models" / "index.md").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
 def installed_models():
     """I modelli che la versione installata sa caricare."""
     try:
@@ -134,6 +158,12 @@ def catalog(folder):
         return json.loads((Path(folder) / "basalt-models.json").read_text(encoding="utf-8"))["models"]
     except (OSError, ValueError, KeyError):
         return []
+
+
+def declared(folder):
+    """I repository dei pacchetti ufficiali, anche quando stanno sul profilo di un altro autore."""
+    found = (re.fullmatch(r"https://huggingface\.co/([\w.-]+/[\w.-]+)", k.get("pack") or "") for k in [*installed_models(), *catalog(folder)])
+    return sorted({m[1] for m in found if m})
 
 
 def _get(url):
@@ -182,7 +212,7 @@ def _bases():
 
 
 def watched():
-    return [ROOT / "version.txt", _docs() / "configuration" / "index.md", _docs() / "models" / "models.json", *(p for d in _bases() for p in sorted(d.glob("*.basalt")))]
+    return [ROOT / "version.txt", _docs() / "configuration" / "index.md", _docs() / "models" / "models.json", _docs() / "models" / "index.md", _docs().parent / "data" / "flags.toml", *(p for d in _bases() for p in sorted(d.glob("*.basalt")))]
 
 
 def snapshot(models, folder):
@@ -345,12 +375,77 @@ def _same(name, model_id):
     return bool(a) and (a in b or b in a)
 
 
-def default_of(key, model_id, d, docs):
+def _column(index, model_id):
+    """Cio' che la tabella dei modelli dice di questo: {riga: testo}."""
+    rows = [[c.strip() for c in line.strip().strip("|").split("|")] for line in index[max(index.find("| |"), 0):].splitlines() if line.startswith("|")]
+    head = rows[0] if rows else []
+    i = next((i for same in (lambda n: norm(n) == norm(model_id), lambda n: _same(n, model_id)) for i, n in enumerate(head) if same(n)), None)
+    return {r[0]: r[i] for r in rows if len(r) == len(head)} if i else {}
+
+
+def _facts(flags, key):
+    """Come Basalt dichiara un'opzione. Motore e server possono averla tutti e due: dove scriverla lo dice il server."""
+    engine, server = (flags.get(place, {}).get(key, {}) for place in ("engine", "server"))
+    flag = {**engine.get("flag", {}), **server.get("flag", {})}
+    return {**flag, "place": "server" if server and "scope" not in flag else "entry", "doc": {**engine.get("doc", {}), **server.get("doc", {})}, "help": server.get("help") or engine.get("help")} if engine or server else {}
+
+
+def _new_ones(flags):
+    """Le opzioni che questa versione ha e il launcher non conosce ancora: si vedono con le parole dell'autore."""
+    known = {p["K"] for p in DATA["params"]} | {k for v in DATA["left"].values() for k in v}
+    for key in dict.fromkeys(k for place in ("engine", "server") for k in flags.get(place, {}) if k not in known):
+        f = _facts(flags, key)
+        if f.get("by_hand") or f.get("scope") == "command-line" or "CLI" in f["doc"].get("binary", ""):
+            continue
+        text = f["doc"].get("text") or f["help"] or ""
+        text = text if isinstance(text, str) else " ".join(x.get("text", "") for x in text)
+        yield {"K": key, "G": "Altri parametri", "Help": " ".join(text.replace("`", "").split())[:400], "Lang": "en"}
+
+
+def _takes(p, d, model_id, arch, facts, flags):
+    if (p.get("Only") and model_id not in p["Only"]) or (p.get("Need") and not d.get(p["Need"])):
+        return False
+    if not flags:
+        return "T" in p
+    if not facts:
+        return False  # la versione installata non ce l'ha
+    if facts.get("models") and p["K"] != "drafter":  # la chiave vale per chi ne ha piu' d'uno, la voce per tutti
+        return arch in facts["models"] if arch else "T" in p
+    return arch not in facts.get("except", [])
+
+
+NUMBERS = {"int", "i64", "f64", "count", "float", "sampling", "budget", "running-count", "video-tokens"}
+
+
+def _type(p, facts):
+    if kind := p.get("T") or p.get("Kind"):
+        return kind if kind in ("num", "list", "bool") else "text"
+    if facts.get("action") in ("switch", "on-off") or not {"value", "type", "choices"} & facts.keys():
+        return "bool"
+    return "list" if facts.get("choices") else "num" if facts.get("type") in NUMBERS else "text"
+
+
+def _plain(facts, options):
+    """La cella "Default" dell'elenco ridotta a un valore; None se lo decide il modello."""
+    cell = facts["doc"].get("default")
+    if cell is None:
+        return facts.get("default") if facts.get("default") in options else None
+    word = cell.strip("` ").split(" ")[0].strip("`,;")
+    word = {"none": "off", "true": "on"}.get(word, word)
+    return word if word in ("on", "off", "auto", *options) or re.fullmatch(r"-?\d+([.]\d+)?", word) else None
+
+
+def default_of(key, model_id, d, docs, column=None):
+    if key == "spec" and (m := re.search(r"`--spec` default (\d+)", (column or {}).get("Drafting", ""))):
+        return m[1]
+    if key == "spec" and d and d["Spec"] == "auto":
+        return BY_MODEL
     cell = _doc_default(docs, key)
     if cell is None:
         return None
     if key == "kv":  # "Flash-Next `fp16`, DeepSeek `fp8`, ..."
-        return next((v for name, v in re.findall(r"([^,`]+?) `(\w+)`", cell) if _same(name, model_id)), None)
+        listed = re.search(r"(\w+) \(default", (column or {}).get("`--kv`", ""))
+        return next((v for name, v in re.findall(r"([^,`]+?) `(\w+)`", cell) if _same(name, model_id)), listed and listed[1])
     if key == "spec":  # "8 (MTP; 4 on Mistral 5 Nano), 6 (DeepSeek DSpark / Hy4 DFly2), ..., else 0"
         if d and d["Spec"] in ("", "0"):
             return "0"
@@ -376,40 +471,101 @@ def _kv_choices(model_id, docs):
     return []
 
 
-def params(model, saved, docs=None, known=None):
-    """Solo le righe che il modello accetta. Valore = salvato, altrimenti consigliato qui, altrimenti default."""
-    docs = read_docs() if docs is None else docs
+def _drafter_name(model_id, column):
+    m = re.search(r"DFly2(?:\.\d+)?|DFlash 2|DSpark|MTP|assistant|next-n", column.get("Drafting", ""))
+    return m[0] if m else ONE_DRAFTER.get(model_id)
+
+
+def params(model, saved, docs=None, known=None, flags=None, index=None):
+    """Solo le righe che il modello accetta. Valore = salvato, altrimenti consigliato qui, altrimenti default.
+    Il drafter si sceglie nella sua voce anche dove Basalt ne ha uno solo; spec, che lo spegne con 0, la segue."""
+    here = docs is None
+    docs, flags, index = read_docs() if here else docs, (read_flags() if here else {}) if flags is None else flags, (read_index() if here else "") if index is None else index
     known = installed_models() if known is None else known
     mid = model["model_id"]
     d = definition(mid, known)
     if not d:
         return []
+    k = next((k for k in known if k["id"] == mid), {})
+    d = {**d, "Moe": k.get("type") != "dense", "Video": "video" in (k.get("input") or [])}
+    column = _column(index, mid)
+    arch, only = column.get("Architecture id", "").strip("`"), _drafter_name(mid, column)
     rec = DATA["recommended"].get(mid, {})
-    out = []
-    for p in DATA["params"]:
-        key = p["K"]
-        if (p.get("Only") and mid not in p["Only"]) or (p.get("Need") and not d.get(p["Need"])) or (p.get("Fit") and d["Fit"] not in p["Fit"]):
+    out, off = [], False
+    for p in [*DATA["params"], *_new_ones(flags)]:
+        key, facts = p["K"], _facts(flags, p["K"])
+        if not _takes(p, d, mid, arch, facts, flags) or key == "drafter" and not (only or mid in p["Many"]):
             continue
-        default = default_of(key, mid, d, docs)
+        kind = _type(p, facts)
+        options = [o.strip() for o in (d.get(p["OptFrom"]) if p.get("OptFrom") else p.get("OptBy", {}).get(mid) or p.get("Opt") or "").split(",") if o.strip()]
+        options = ["off", "on"] if kind == "bool" else options or [str(o) for o in facts.get("choices", [])]
+        default = default_of(key, mid, d, docs, column) if "T" in p else p.get("Base") or _plain(facts, options) or ("off" if kind == "bool" else BY_MODEL)
         value, why = rec.get(key, ["", ""])
         if value and DATA["tested"] != version():
             why = f"{why} Consiglio verificato con Basalt {DATA['tested']}, non con la tua {version() or 'versione'}."
         if key == "vision" and not value:
             value, why = "dynamic", DATA["why_vision"]
-        options = [o.strip() for o in (d.get(p["OptFrom"]) if p.get("OptFrom") else p.get("Opt") or "").split(",") if o.strip()]
         if key == "kv":
             options = _kv_choices(mid, docs) or options
-        if p["T"] == "bool":
-            options = ["off", "on"]
-        kept = saved.get(key)
-        if key == "drafter" and model.get("path") and (inside := [o for o in options if o in sections(model["path"])]):
-            options, default = inside, default if default in inside else inside[0]  # senza la parte dmtp Basalt passa a dflash2 senza dirlo
-            kept = kept if kept in inside else None
+        if key == "max-context":
+            options = [str(n) for n in bench.CONTEXTS if n <= (k.get("maxContext") or 262144)]
+        free = mid in p["Free"] if isinstance(p.get("Free"), list) else p.get("Free")
+        kept, more = saved.get(key), {}
+        if key == "drafter":
+            steps = default_of("spec", mid, d, docs, column)
+            if mid not in p["Many"]:
+                options, default, more = ["on", "off"], "off" if steps in ("0", "1") else "on", {"name": only}
+            else:
+                if model.get("path") and (inside := [o for o in options if o in sections(model["path"])]):
+                    options, default = inside, default if default in inside else inside[0]  # senza la parte dmtp Basalt passa a dflash2 senza dirlo
+                options = [*options, "off"]
+            kept = kept if kept in (*options, "default") else "off" if saved.get("spec") in ("0", "1") else None
+        if key == "spec" and any(r["key"] == "drafter" for r in out):
+            kept = "0" if off else None if kept in ("0", "1") else kept
+            value = value or ("5" if default == "0" and not off else "")  # GLM parte senza: acceso vuole una lunghezza
+            more = {"blocked": "Il drafter è spento: accendilo nella voce Drafter."} if off else {}
         shown = default or "non dichiarato"
-        out.append({"key": key, "type": p["T"], "options": options, "default": shown,
-                    "default_source": f"docs di Basalt {version() or ''}".strip(), "recommended": value or None, "why": why,
-                    "value": shown if kept == "default" else kept or value or shown, "help": p["Help"]})
+        row = {"key": key, "type": kind, "options": options, "default": shown, "profile": shown,
+               "default_source": f"docs di Basalt {version() or ''}".strip(), "recommended": value or None, "why": why,
+               "value": shown if kept == "default" else kept or value or shown, "help": p["Help"], "group": p.get("G", ""), "place": facts.get("place", "entry"), "kind": p.get("Kind", ""), **more,
+               **{k: True for k, on in (("main", p.get("Main")), ("free", free), ("strict", options and not free and key != "vision")) if on}, **({"lang": p["Lang"]} if "Lang" in p else {})}
+        row["quiet"] = "T" not in p and row["value"] == shown
+        off = off or key == "drafter" and row["value"] == "off"
+        out.append(row)
     return out
+
+
+def refusal(row, value):
+    """Cosa dice Basalt di questo valore; None se va bene o se non risponde."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        file = Path(tmp) / "prova.json"
+        file.write_text(json.dumps(_config({"path": "x.basalt", "name": "x"}, [{**row, "value": value}])[0]), encoding="utf-8")
+        try:
+            r = subprocess.run([str(_exe()), "config", "check", str(file), "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, cwd=tmp, creationflags=NO_WINDOW)
+            return json.loads(r.stdout)["errors"][0]["message"] if r.returncode == 1 else None
+        except (OSError, ValueError, LookupError, subprocess.SubprocessError):
+            return None
+
+
+def check_value(row, value):
+    """Un valore scritto a mano: qui cio' che si vede subito, il resto lo dice Basalt senza caricare niente."""
+    key, kind = row["key"], row["kind"]
+    if key == "spec" and value in ("0", "1"):
+        raise ValueError("per spegnere il drafter usa la voce Drafter")
+    if value in (*row["options"], row["default"]):
+        return
+    if len(value) > 260 or not value.isprintable():
+        raise ValueError(f"valore non valido per {key}")
+    if kind == "adapter":  # un file o la sua cartella
+        file = value.split(",")[0]
+        files.check_path(key, "dir" if Path(file).is_dir() else "file", file, "")
+    files.check_path(key, kind, value, ".prof")
+    if kind == "adapter" and not re.fullmatch(r"(,(scale=\d+([.]\d+)?|layers=\d+-\d+|mode=(add|project)|decode-only=[01]))*", value[len(value.split(",")[0]):]):
+        raise ValueError("dopo il percorso adapter accetta ,scale=0.8 ,layers=12-29 ,mode=add ,mode=project ,decode-only=1")
+    if row["type"] == "num" and not re.fullmatch(r"-?\d+([.]\d+)?", value) or key == "kv-pool" and not re.fullmatch(r"\d+k?", value):
+        raise ValueError(f"{key} vuole un numero")
+    if row["type"] != "list" and (said := refusal(row, value)):
+        raise ValueError(f"Basalt non accetta {key}: {said}")
 
 
 # ---------- avvio ----------
@@ -418,28 +574,50 @@ def slug(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
+def _adapter(value):
+    """"C:/lora.gguf,scale=0.8,layers=12-29" come lo vuole la configurazione."""
+    file, *more = value.split(",")
+    out = {"file": file}
+    for k, _, v in (x.partition("=") for x in more):
+        out[k] = [int(n) for n in v.split("-")] if k == "layers" else float(v) if k == "scale" else v in ("1", "true") if k == "decode-only" else v
+    return out
+
+
 def _typed(row):
+    if row["kind"] == "adapter":
+        return _adapter(row["value"])
     if row["type"] == "bool":
         return row["value"] == "on"
     v = row["value"]
-    return int(v) if re.fullmatch(r"\d+", v) else float(v) if re.fullmatch(r"\d+\.\d+", v) else v
+    return int(v) if re.fullmatch(r"-?\d+", v) else float(v) if re.fullmatch(r"\d+\.\d+", v) else v
+
+
+def _exe():
+    return ROOT / f"basalt-v{version()}-windows-x64" / "bin" / "basalt.exe"
+
+
+def _config(model, rows):
+    """(configurazione, voci scritte). Cio' che vale il default non si scrive: decide Basalt."""
+    chosen = {r["key"]: r for r in rows if r["value"] not in (r["default"], BY_MODEL, BY_BASALT, "non dichiarato") and not (r["key"] == "drafter" and r["value"] in ("on", "off"))}  # quelli li dice spec
+    put = lambda place: {k: _typed(r) for k, r in chosen.items() if r["place"] == place}
+    return {"version": 2, "models": [{"model": model["path"], "alias": slug(model["name"]), "gpu": "0", **put("entry")}], "server": {"host": "127.0.0.1", "port": PORT, **put("server")}}, chosen
 
 
 def command(model, rows, folder):
-    """Scrive la configurazione e dice come avviare. Cio' che vale il default non si scrive: decide Basalt."""
-    chosen = {r["key"]: _typed(r) for r in rows if r["value"] not in (r["default"], BY_MODEL, "non dichiarato")}
-    config = {"version": 2, "models": [{"model": model["path"], "alias": slug(model["name"]), "gpu": "0", **chosen}], "server": {"host": "127.0.0.1", "port": PORT}}
+    """Scrive la configurazione e dice come avviare."""
+    config, chosen = _config(model, rows)
     file = Path(folder) / "basalt-run.json"
     file.write_text(json.dumps(config, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {"argv": [str(ROOT / f"basalt-v{version()}-windows-x64" / "bin" / "basalt.exe"), "serve", "--config", str(file)], "env": None,
-            "lines": [f"modello = {model['path']}"] + [f"{r['key']} = {r['value']}{'' if r['key'] in chosen else ' (default)'}" for r in rows]}
+    return {"argv": [str(_exe()), "serve", "--config", str(file)], "env": None,
+            "lines": [f"modello = {model['path']}"] + [f"{r['key']} = {r['value']}{'' if r['key'] in chosen else ' (default)'}" for r in rows if not r["quiet"]]}
 
 
 # ---------- prova ----------
 
 ALONE = True  # basalt-bench accende un motore suo
 ONE_DRAFTER = {"Qwen3.8-Flash-Next": "MTP", "Qwen3.6-35B-A3B": "MTP", "Mistral-5-Nano": "MTP", "DeepSeek-V4.1-Flash": "DSpark", "Inkling-2-Mini": "DSpark", "ERNIE-5.5-Flash": "DSpark",
-               "Hy4-flash": "DFly2", "Qwen3.8-27B": "DFlash 2", "Muse-Glimmer-1.5-30B": "DFlash 2"}
+               "Hy4-flash": "DFly2", "Hy4.1-flash": "DFly2.1", "Qwen3.8-27B": "DFlash 2", "Muse-Glimmer-1.5-30B": "DFlash 2", "GLM-5.3-Flash": "next-n",
+               "Gemma-4-12B": "assistant", "Gemma-4-31B": "assistant", "Gemma-4-26B-A4B": "assistant"}
 # byte di cache per token con int8: li dichiara il motore (kv_room, Basalt 0.10.0). Gli altri modelli restano da misurare
 CACHE = {"Qwen4-35B-A3B": 12058}
 KV_SIZE = {"fp16": 2, "int8": 1, "fp8": 1, "nvfp4": 0.5}
@@ -448,34 +626,22 @@ REFERENCES = {"Qwen4-35B-A3B": "ref_qwen4_35b_assistant.safetensors"}
 TESTS = {"tg conv": "Conversazione", "tg struct": "Strutturato", "tg prose": "Prosa", "pp16384": "Lettura"}
 
 
-def _drafters(rows):
-    """(offerti, default, attuale)"""
-    r = {x["key"]: x for x in rows}
-    spec = r.get("spec", {"default": "0", "value": "0"})
-    if spec["default"] in ("0", "1", "non dichiarato"):
-        return ["off"], "off", "off"
-    many = r.get("drafter")
-    default = many["default"] if many else "on"
-    return [*(many["options"] if many else ["on"]), "off"], default, "off" if spec["value"] in ("0", "1") else many["value"] if many else "on"
-
-
 def choices(model, rows, hw, known=None):
     """Cio' che si puo' provare con questo modello."""
     mid = model["model_id"]
-    offered, default, current = _drafters(rows)
+    r = next((x for x in rows if x["key"] == "drafter"), {"options": ["off"], "default": "off", "value": "off"})
     top = next((k.get("maxContext") for k in (installed_models() if known is None else known) if k["id"] == mid), None) or 262144
     cache = CACHE.get(mid, 0) * KV_SIZE.get(next((r["value"] for r in rows if r["key"] == "kv"), ""), 0)
     base = next((int(r["default"]) for r in rows if r["key"] == "max-context" and r["default"].isdigit()), None)
-    return {"drafters": [bench.drafter(d, default, current, ONE_DRAFTER.get(mid) if d == "on" else None) for d in offered],
+    return {"drafters": [bench.drafter(d, r["default"], r["value"], r.get("name") if d == "on" else None) for d in r["options"]],
             "contexts": bench.contexts(top, base, bench.number(rows, "max-context"), lambda n: n * cache / GIB or None, (hw.get("vram_gib") or 99) - DENSE_GIB),
             "vision": [False, True] if any(r["key"] == "vision" for r in rows) else [False]}
 
 
 def pick(rows, drafter, context, vision):
     """I parametri di una combinazione. Con il drafter acceso la lunghezza delle bozze resta la tua."""
-    r = {x["key"]: x["value"] for x in rows}
-    return {"max-context": str(context), **({"vision": "dynamic" if vision else "off"} if "vision" in r else {}), **({"drafter": drafter} if "drafter" in r and drafter != "off" else {}),
-            **({"spec": "0"} if drafter == "off" and "spec" in r else {"spec": "default"} if r.get("spec") in ("0", "1") else {})}
+    has = {x["key"] for x in rows}
+    return {"max-context": str(context), **({"vision": "dynamic" if vision else "off"} if "vision" in has else {}), **({"drafter": drafter} if "drafter" in has else {})}
 
 
 def read_bench(j):

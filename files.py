@@ -56,6 +56,19 @@ def folder(text, disks):
     return Path(drive + "\\", *parts)
 
 
+def check_path(key, kind, value, ext, fresh=False):
+    """Un percorso scritto a mano: kind file e dir ci sono gia', new lo scrive il motore."""
+    p = Path(value)
+    if kind == "file" and not (p.is_absolute() and p.is_file()):
+        raise ValueError(f"{key} vuole il percorso intero di un file che c'è")
+    if kind == "dir" and not (p.is_absolute() and p.is_dir()):
+        raise ValueError(f"{key} vuole il percorso intero di una cartella che c'è")
+    if kind == "new" and not (p.is_absolute() and p.parent.is_dir() and p.suffix == ext):
+        raise ValueError(f"{key} vuole il percorso intero di un file {ext}, in una cartella che c'è")
+    if kind == "new" and fresh and p.exists():
+        raise ValueError(f"{p.name} c'è già: per {key} scrivi un nome nuovo")
+
+
 def room(needs, free=None):
     """needs = [(cartella, byte)]: ogni disco deve restare con almeno KEEP_FREE liberi."""
     by = {}

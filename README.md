@@ -73,15 +73,15 @@ While the model works, the bar at the top shows how many tokens per second it re
 
 ![Bar at the top of the page while the model writes, with the reading and writing speed under "Model loaded"](docs/img/en/speed.png)
 
-The engine parameters are next to the memory the model will use. Defaults are purple, changed values are white, and each name opens an explanation. For Strata models you choose the same things as in its app: context, vision, drafter, reasoning, Loop and how much room to leave for other programs. Strata's own functions recalculate the memory after every change, and the page shows the arguments the engine will receive. A missing drafter can be downloaded or prepared from here. For Muse Glimmer, NemoChonk and DeepSeek you can download the image reader too. The reasoning level you choose is also written into the configuration of Codex or OpenCode. The profile saved by Strata is never modified.
+The engine parameters are next to the memory the model will use. Defaults are purple, changed values are white, and each name opens an explanation. Context, vision, drafter and reasoning are buttons on both engines. Basalt also has the cache format there, and Strata has Loop and how much room to leave for other programs. "Other settings" holds every other parameter the engine accepts for that model, up to about a hundred, grouped by subject. For Strata models, Strata's own functions recalculate the memory after every change, and the page shows the arguments the engine will receive. A missing drafter can be downloaded or prepared from here. For Muse Glimmer, NemoChonk and DeepSeek you can download the image reader too. The reasoning level you choose is also written into the configuration of Codex or OpenCode. The profile saved by Strata is never modified.
 
 ![Dashboard with the three steps on the left, and the memory used by the model next to the engine parameters](docs/img/en/dashboard.png)
 
-### Browse the models Strata supports
+### Browse the models each engine supports
 
-"Strata models", at the top of the Dashboard, has the same list as the Strata app, because it is read from Strata itself. Every version shows whether it fits on your PC, how much there is to download and who published it. You can filter by author, keep only the ones you follow or only those that fit, and see what each Strata release added or removed. Tick a version and it appears in the model list and in the Map.
+The list at the top of the Dashboard follows the engine you chose. "Basalt models" has the models your version of Basalt can load, with the official packs and those of the profiles you follow. "Strata models" has the same list as the Strata app, because it is read from Strata itself. Every version shows whether it fits on your PC, how much there is to download and who published it. You can filter by author and keep only the ones you follow or only those that fit. For Strata you also see what each release added or removed. Tick a version and it appears in the model list and in the Map.
 
-You can browse the list before installing Strata. The launcher then offers to download the official Strata component that contains it, 65 MB from GitHub.
+You can browse Strata's list before installing it. The launcher then offers to download the official Strata component that contains it, 65 MB from GitHub.
 
 Models that are not in Strata's catalogue are tagged "Unofficial". If the author publishes them ready to use and gives the command that starts them, the launcher can download and start them with those parameters, which you can change. [How it works](docs/guide.md#unofficial-strata-versions).
 

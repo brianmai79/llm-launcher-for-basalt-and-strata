@@ -33,7 +33,7 @@ HIDDEN = re.compile(r"^data-go=|\\[bsdwS(|]|^import sys|https?:|default-src|^You
 SAME = {"e", "o", "il 7"}  # pezzi di codice, mai un testo da soli
 # uguali nelle due lingue, o scritti nella lingua giusta dal programma. Una frase o una parola con la maiuscola che resta uguale e non e' qui manca in en.js.
 # shortcut: una parola sola minuscola non si distingue da un nome del codice: la ferma solo ITALIAN
-NAMES = {"Loop", "Auto", "DFly 2", "DMTP 5", "DSpark 3", "+ 7 GiB", "token/s · 7", "Basalt", "Strata", "Strata Control", "Drafter", "Harness", "Codex", "Codex Desktop", "OpenCode", "OpenCode Desktop", "Desktop", "Eng", "English", "Ita", "Italiano", "LLM Launcher for Basalt and Strata", "Hugging Face", "Hugging Face 7", "NVIDIA GeForce", "3. Harness", "Packages", 'cmd.exe /s /k ""7""',
+NAMES = {"Architecture id", "Base", "Card", "Dec", "Drafting", "For", "Free", "Kind", "Lang", "Like", "Main", "Many", "Moe", "Needs", "Off", "Video", "Loop", "Basalt 7: 7", "Auto", "DFly 2", "DMTP 5", "DSpark 3", "+ 7 GiB", "token/s · 7", "Basalt", "Strata", "Strata Control", "Drafter", "Harness", "Codex", "Codex Desktop", "OpenCode", "OpenCode Desktop", "Desktop", "Eng", "English", "Ita", "Italiano", "LLM Launcher for Basalt and Strata", "Hugging Face", "Hugging Face 7", "NVIDIA GeForce", "3. Harness", "Packages", 'cmd.exe /s /k ""7""',
          "Balanced", "Compact", "Ultra", "Help", "Guess", "Bypass", "Authorization", "Range", "Host", "Ciao", "Eff", "Fit", "Gib", "Need", "Only", "Opt", "Par", "Spec", "Vis", "UkisAI", "NemoChonk Nano 95B", "DFlash 2",
          "Where to save the model", "Where the engine is", "gate and up differ in type", "off, dynamic", "stream_idle_timeout_ms = 600000", "model_catalog_json = 7", "tg conv", "tg prose", "tg struct", "as JSON:", ", default", "default 7", ",| and", "use strict", "; charset=utf-8",
          "Strata: 7", "Hugging Face: 7", "left 7", "In 1 repository", "news strata", "may run slower", "Swift", "Coder", "Uncensored", "Hy4 Flash", "Ling 3.2 Air", "Mistral 5 Nano", "Muse Glimmer 1.5 30B", "Qwen3.8 Flash Next", "Qwen4 35B A3B", "7 UkisAI 7", "Local engine 7"} | set(codex.EFFORTS_EN.values())
@@ -143,8 +143,9 @@ class TraduzioneTest(unittest.TestCase):
 
     def test_ogni_spiegazione_dei_parametri(self):
         def walk(x):
-            return [x] if isinstance(x, str) else [t for k, v in (x.items() if isinstance(x, dict) else enumerate(x)) if k not in ("Opt", "Kv", "Eff", "Vis") for t in walk(v)] if isinstance(x, (dict, list)) else []
-        self.assertEqual(self.missing(walk(json.loads((HERE / "basalt_data.json").read_text(encoding="utf-8")))), [])
+            return [x] if isinstance(x, str) else [t for k, v in (x.items() if isinstance(x, dict) else enumerate(x)) if k not in ("Opt", "OptBy", "OptFrom", "Kv", "Eff", "Vis", "Need", "K", "Kind", "Like", "Only", "Free", "Many", "For", "No", "Off", "left") for t in walk(v)] if isinstance(x, (dict, list)) else []
+        for name in ("basalt_data.json", "strata_params.json"):
+            self.assertEqual(self.missing(walk(json.loads((HERE / name).read_text(encoding="utf-8")))), [])
 
     def test_frasi_composte(self):
         for it, en in {

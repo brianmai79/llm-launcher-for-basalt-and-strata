@@ -11,7 +11,7 @@ RUN = """
 const vm = require('vm'), fs = require('fs'), [web, state, call] = process.argv.slice(1);
 const app = fs.readFileSync(`${web}/app.js`, 'utf8'), cut = (a, b) => app.slice(app.indexOf(a), app.indexOf(b)); // di app.js solo l'ordine dei gruppi
 const ctx = vm.createContext({ LOCALE: 'it-IT', document: { addEventListener() {} } });
-vm.runInContext(cut('const VERDICT', 'const PARTS') + `const ENGINES = { basalt: 'Basalt', strata: 'Strata' }; let S = ${state}, sel = { engine: 'basalt', id: '' };` + cut('const rank', 'const current') + fs.readFileSync(`${web}/seguiti.js`, 'utf8') + fs.readFileSync(`${web}/catalogo.js`, 'utf8').replace("'use strict';", ''), ctx);
+vm.runInContext(cut('const VERDICT', 'const PARTS') + `const ENGINES = { basalt: 'Basalt', strata: 'Strata' }; let S = ${state}, sel = { engine: S._engine, id: '' };` + cut('const rank', 'const current') + fs.readFileSync(`${web}/seguiti.js`, 'utf8') + fs.readFileSync(`${web}/catalogo.js`, 'utf8').replace("'use strict';", ''), ctx);
 console.log(JSON.stringify(vm.runInContext(call, ctx)));
 """
 
@@ -20,8 +20,8 @@ def model(engine, repo, version, v="ok", gib=10, **more):
     return {"engine": engine, "id": f"{repo}/{version}", "repo": repo, "group": repo, "author": repo.split("/")[0], "name": repo.split("/")[1], "version": version, "gib": gib, "path": None, "fit": {"v": v}, **more}
 
 
-def state(models, **more):
-    return {"engines": {k: {"models": [m for m in models if m["engine"] == k]} for k in ("basalt", "strata")}, "authors": ["jesdga", "strata-engine", "ukisai"], "hidden": [], "bases": {},
+def state(models, engine="basalt", **more):
+    return {"_engine": engine, "engines": {k: {"models": [m for m in models if m["engine"] == k]} for k in ("basalt", "strata")}, "authors": ["jesdga", "strata-engine", "ukisai"], "hidden": [], "bases": {},
             "settings": {"follow": [], "mute": [], "chosen": []} | more.pop("settings", {}), **more}
 
 
@@ -81,7 +81,7 @@ class SeguitiTest(unittest.TestCase):
     def catalogue(self, models=None, then="0", **support):
         ms = models if models is not None else [strata("ISTA/Q-GGUF", "GSQ-RCO-IQ3_S"), strata("ISTA/Q-GGUF", "GSQ-RCO-CHiPS-Q9", "lento"), strata("ukisai/Swift-GGUF", "IQ2_XS", family="swift"), strata("ISTA/M-GGUF", "Compact", family="nuova-7b", title="Nuova-7B"),
                                                    model("strata", "y/Mio", "mio", path="x", family="qwen4-35b-a3b", unofficial=True)]
-        s = state(ms, support={"version": "0.2.42", "at": "ora", "installed": True, "error": None, "waiting": False, "newer": None, "tag": "v0.2.42", "left": {}, "news": [], **support}, settings={"mute": ["jesdga"]})
+        s = state(ms, engine="strata", support={"version": "0.2.42", "at": "ora", "installed": True, "error": None, "waiting": False, "newer": None, "tag": "v0.2.42", "left": {}, "news": [], **support}, settings={"mute": ["jesdga"]})
         return self.js(f"({self.PAGE}, {then}, catalogPanel(), box.html)", s)
 
     def test_il_catalogo_di_strata_e_diviso_per_famiglia(self):
@@ -93,11 +93,31 @@ class SeguitiTest(unittest.TestCase):
         self.assertEqual(re.findall(r"<b>([^<]+?) ?</b><span class=\"small muted\">", html), ["Mio", "GSQ-RCO IQ3_S", "GSQ-RCO CHiPS Q9"])  # prima chi segui, e chi ha un file gia' sul PC
         self.assertIn("tuo file", html)
 
+    def test_il_catalogo_segue_il_motore_scelto(self):
+        ms = [strata("ISTA/Q-GGUF", "GSQ-RCO-IQ3_S"), model("basalt", "jesdga/Mistral-5-Nano-Basalt", "Mistral-5-Nano-Preview-MXFP4", "lento", model_id="Mistral-5-Nano", path="x"),
+              model("basalt", "jesdga/Qwen4-35B-A3B-Basalt", "Qwen4-35B-A3B-MXFP8", "no", model_id="Qwen4-35B-A3B", needs_update=True), model("basalt", "ukisai/Swift-Qwen4-35B-A3B-Basalt", "Swift-Qwen4-35B-A3B-NVFP4", model_id="Qwen4-35B-A3B"),
+              {**model("basalt", "nessun file/GLM-5.3-Flash", None, "no", model_id="GLM-5.3-Flash"), "author": "nessun file", "repo": None, "gib": None, "fit": {"v": "no", "why": "Nessun file pubblicato."}}]
+        s = state(ms, support=None)  # l'elenco di Strata qui non c'entra: quello di Basalt lo dice la versione installata
+        s["engines"]["basalt"]["version"] = "0.12.0"
+        shown = lambda then: self.js(f"({self.PAGE}, {then}, catalogPanel(), box.hidden ? '' : box.html)", s)
+        shut = shown("catOpen = false")
+        self.assertIn("<h2>Modelli di Basalt</h2>", shut)
+        self.assertIn("Basalt 0.12.0: 3 versioni, 1 entra", shut)
+        html = shown("catOpen = true")
+        self.assertEqual(re.findall(r'data-family="(.+?)"', html), ["Qwen4 35B A3B", "Mistral 5 Nano", "GLM 5.3 Flash"])
+        self.assertNotIn("ISTA", html)
+        self.assertNotIn("Strata", html)
+        self.assertEqual(re.findall(r"<b>([^<]+?) ?</b><span class=\"small muted\">", html), ["MXFP8", "NVFP4"])
+        self.assertIn("serve l'aggiornamento", html)
+        self.assertIn("Nessun file pubblicato.", shown("catOpen = true, catFamily = 'GLM 5.3 Flash'"))
+        self.assertIn("3 versioni", shown("catOpen = true, catWho = 'ISTA'"))  # un autore scelto per l'altro motore non svuota questo elenco
+        self.assertEqual(shown("sel.engine = 'strata'"), "")
+
     def test_i_filtri_del_catalogo(self):
         self.assertIn("1 versione, 1 entra", self.catalogue(then="catOpen = true, catWho = 'mine'"))
         self.assertIn("3 versioni, 2 entrano", self.catalogue(then="catOpen = true, catWho = 'ISTA'"))
         self.assertIn("3 versioni, 3 entrano", self.catalogue(then="catOpen = true, catFit = true"))
-        self.assertIn("Nessuna versione con questi filtri", self.catalogue(then="catOpen = true, catWho = 'nessuno'"))
+        self.assertIn("Nessuna versione con questi filtri", self.catalogue([strata("ISTA/Q-GGUF", "GSQ-RCO-IQ3_S", "no")], then="catOpen = true, catFit = true"))
 
     def test_senza_strata_il_riquadro_dice_cosa_fare(self):
         none = {"version": None, "at": None, "installed": False}

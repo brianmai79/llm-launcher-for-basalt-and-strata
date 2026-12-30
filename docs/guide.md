@@ -100,7 +100,7 @@ Open Windows Settings, then Apps and Installed apps, and uninstall "LLM Launcher
 
 The left column of the [Dashboard](http://127.0.0.1:47900/) has three steps:
 
-1. Engine: Basalt or Strata.
+1. Engine: Basalt or Strata, with the version you have installed.
 2. Model: the ones on the PC come first, then the versions you ticked in "Repositories you follow". "Everything else" opens the rest. The list follows the engine you chose. If you have models for the other engine, a row says how many and switches to them.
 3. Harness, the program that will use the model: Codex or OpenCode, as a desktop app or in the terminal. The launcher remembers your choice.
 
@@ -119,9 +119,15 @@ Under "Model loaded", in the bar at the top of every section, there are two numb
 
 The dot and the line below show which of the two is happening. When the model is idle you see the averages of the last request it answered. The numbers are hidden during a test, which measures speed on its own.
 
+## Choose a Basalt model
+
+With Basalt selected, open "Basalt models" at the top of the Dashboard with "Show". It lists the models your version of Basalt can load. Pick one on the left to see its packs on the right, grouped by author: the official ones, wherever Basalt's authors publish them, and those of the profiles you follow. Ticked packs go into the model list and the Map, and you download them from there. A model with 0 has no published pack yet.
+
+"Fits" and "Slow" are the launcher's own estimate, worked out from your graphics card and RAM.
+
 ## Choose a Strata model
 
-Open "Strata models" at the top of the Dashboard with "Show". The list is the one in the Strata app: the launcher asks the version installed on your PC and reads it again when that version changes. Pick a family on the left to see its versions on the right, grouped by author, with the profiles you follow first. Ticked versions go into the model list and the Map, and you download them from there.
+With Strata selected, open "Strata models" at the top of the Dashboard with "Show". The list is the one in the Strata app: the launcher asks the version installed on your PC and reads it again when that version changes. Pick a family on the left to see its versions on the right, grouped by author, with the profiles you follow first. Ticked versions go into the model list and the Map, and you download them from there.
 
 "Fits" and "Slow" are Strata's own verdicts, worked out from your graphics card and all of your RAM. The Strata app counts only the RAM that is free at that moment, so with a model loaded it can call "slow" a version that the launcher says fits. For a model already on your PC, the launcher uses the plan Strata saved when it installed it.
 
@@ -149,9 +155,23 @@ The engine parameters are in the Dashboard, next to the memory the model needs. 
 
 Changes apply from the next start. If the model is running, the page says "Parameters changed" and "Start" reloads it.
 
+"Other settings", under the two columns, holds every other parameter the engine accepts for that model. They are grouped by subject, and a closed group still shows how many settings it has and how many you changed. The names are the engine's own, so you can look them up in its documentation. When a setting has no effect with your other choices, it is disabled and the page says why: with the drafter off, for example, the drafter's settings are.
+
+Some parameters are left out on purpose: the ones for several graphics cards, the network address, and the engines' diagnostics.
+
+### Basalt models
+
+The main choices are buttons:
+
+- "Context": how much text the model keeps in mind. You can also type a number in "another value".
+- "Cache format": smaller formats leave more memory free and lose some precision. The explanation says how much.
+- "Drafter": Basalt keeps it inside the model file, so there is nothing to download. Qwen4 has two, DFlash 2 and MTP. The other models have one, named next to the title, and you turn it on or off.
+- "Vision": with "When needed" the image reader uses the graphics card only while it looks at a picture. Models that can't read images don't have this choice.
+- "Reasoning": the level used when a request doesn't ask for one. "Model" leaves it to the model. "Start" also writes the level you chose into the configuration of Codex or OpenCode.
+
 ### Strata models
 
-The main choices are buttons. You only see the ones the model has:
+You only see the choices the model has:
 
 - "Context": how much text the model keeps in mind. Under it is the memory the cache takes.
 - "Vision": off, on the processor, on the graphics card, or "Auto" to let Strata decide. If the profile has no image reader, "Download" puts it next to the model and checks it for Muse Glimmer, NemoChonk and DeepSeek. For Muse Glimmer the file is 1.9 GiB. Then turn vision on here. For the other models, add the reader from the Strata app.
@@ -160,7 +180,7 @@ The main choices are buttons. You only see the ones the model has:
 - "Loop": only for Qwen4. The model goes over every word twice, so it is slower and answers better. While it is on, Strata keeps the drafter off.
 - "Computer use": "Leave room" keeps some memory free for other programs. Only for Qwen4 and NemoChonk. If you set the reserved memory yourself, your number is used.
 
-"Other settings" has the cache format, the reserved memory, temperature and the other sampling values, the reasoning limit, the API key and "Free arguments", which go to Strata's engine as you write them. Address, port and keys can't be written there.
+"Other settings" ends with the API key and "Free arguments", which go to Strata's engine as you write them. Address, port and keys can't be written there. For Qwen4 some drafter settings work only with MTP and others only with DFlash 2, because Strata removes the ones of the drafter that isn't in use.
 
 The memory bars follow your choices, using Strata's own calculation. For Glimmer that calculation leaves out the context cache. The launcher adds it, so the total is an estimate. If the model doesn't fit with the parameters you chose, "Start" stops and says why.
 
@@ -174,7 +194,7 @@ The "Configuration file" panel shows the path of `config.toml` and the model it 
 
 Codex reads the file when it starts. If the page says "Needs reopening", Codex is still using the previous model.
 
-Codex sends a reasoning level with every request, and Strata's engine follows it. If you change the level inside Codex, that one is used until the next "Start" or "Align Codex". With a model that has no level to choose here, such as the Basalt ones, the file goes back to the level you had before.
+Codex sends a reasoning level with every request, and Strata's engine follows it. If you change the level inside Codex, that one is used until the next "Start" or "Align Codex". With a model that has no level here, or with "Reasoning" on "Model" for Basalt, the file goes back to the level you had before.
 
 ## Check OpenCode
 

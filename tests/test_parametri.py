@@ -61,8 +61,23 @@ class Vision(Base):
         self.assertEqual((self.rows(m)["vision"]["value"], self.rows(m)["vision"]["options"]), ("on", ["off", "on", "cpu", "gpu"]))
         got = self.run_with(m, {"vision": "gpu"})
         self.assertEqual((got["nemochonk_vision_device"], strata._flags(got["args"])["vision-mode"]), ("gpu", "gpu"))
-        self.assertEqual(self.run_with(m, {})["nemochonk_vision_device"], "cpu")  # auto sotto i 24 GB
+        self.assertEqual(self.run_with(m, {})["nemochonk_vision_device"], "cpu")  # come dice il profilo
         self.assertNotIn("vision-mode", self.rows(m))
+
+    def test_strata_says_where_the_reader_goes(self):
+        """Da 0.2.47 NemoChonk lo tiene sulla scheda anche sotto i 24 GB: la regola si chiede alla versione installata."""
+        new, old = {"vision": {"where": "gpu"}}, {"vision": {"where": "cpu"}}
+        was_gpu = {"nemochonk_vision_device": "gpu", "ui_vision_device": "gpu"}
+        off = {"nemochonk_vision": None, "nemochonk_vision_device": None, "args": ["--model", "M", "--ctx", "131072"]}
+        (self.dir / strata.EYES["nemochonk"][1]).write_bytes(b"x")
+        for extras, want in ((new, "gpu"), (old, "cpu"), ({}, "cpu")):
+            for more in (was_gpu, off):
+                with self.subTest(extras=extras, more=more):
+                    self.assertEqual(self.run_with(self.model(NEMO, extras, **more), {"vision": "on"})["nemochonk_vision_device"], want)
+        self.assertEqual(self.run_with(self.model(NEMO, new), {"vision": "on"})["nemochonk_vision_device"], "cpu")  # quello che il profilo dice gia'
+        self.assertIn("solo mentre legge", self.rows(self.model(NEMO, new))["vision"]["note"])
+        self.assertIn("della scheda se gira lì", self.rows(self.model(NEMO, old))["vision"]["note"])
+        self.assertEqual(strata._item(self.model(NEMO), json.loads(json.dumps(NEMO)))["device"], "cpu")
 
     def test_qwen4_reader_section(self):
         m = self.model(QWEN)
@@ -413,6 +428,103 @@ class Rest(Base):
         self.assertNotIn(b"sk-segreto", run.call_args.kwargs["input"])
 
 
+FLASH = {"model_name": "qwen3.8-flash-next-ud-q4", "drafting": "auto", "vision": {"exe": "C:/x/strata-vision.exe", "max_tokens": 300}, "env": {"STRATA_SPEC_COST": "1", "STRATA_ROUTE_TAIL_SKIP": "7"},
+         "args": ["--native", "M", "--kv", "int8", "--vision", "--max-context", "262144", "--mtp", "C:/x/mtp", "--spec", "4", "--resident-experts", "--expert-cache", "auto"]}
+GLIMMER = {"model_name": "glimmer-gsq-rco-iq3_s", "arch": "muse-glimmer", "drafting": "off", "parallel": 8, "args": ["--model", "M", "--ctx", "131072", "--parallel", "1", "--kv", "auto"]}
+
+
+class EveryParameter(Base):
+    """Le voci di Strata che il profilo non nomina: quelle della sua app, del suo terminale e del motore."""
+
+    def test_each_family_shows_only_its_own(self):
+        keys = {n: set(self.rows(self.model(b))) for n, b in (("nemo", NEMO), ("qwen", QWEN), ("flash", FLASH), ("glimmer", GLIMMER))}
+        everyone = {"fit_max_tokens", "engine_silence_s", "idle_unload_s", "aliases", "api_monitor", "anthropic_thinking", "sampling.seed"}
+        for name, mine in keys.items():
+            self.assertLessEqual(everyone, mine, name)
+        self.assertLessEqual({"kv-resident", "kv-grow", "vram-gib", "ram-gib", "prefix-cache"}, keys["nemo"])
+        self.assertFalse({"prompt-cache", "spec-min-p", "sampling.presence_penalty", "slot_cache_mib"} & keys["nemo"])
+        self.assertLessEqual({"kv-swa", "slot_cache_mib", "draft-k", "prefill-chunk"}, keys["glimmer"])
+        self.assertLessEqual({"prompt-cache-spread", "vram_elastic", "ram-keep-gib", "spec-min-p", "draft-conf", "vision.max_tokens", "deterministic"}, keys["flash"] & keys["qwen"])
+        self.assertLessEqual({"effort_position", "STRATA_KVA"}, keys["flash"])
+        self.assertFalse({"effort_position", "STRATA_KVA", "STRATA_ROUTE_PRIOR"} & keys["qwen"])
+        self.assertNotIn("STRATA_ROUTE_PRIOR", keys["flash"])  # solo per le schede fino a 13 GB
+        self.assertIn("STRATA_ROUTE_PRIOR", self.rows({**self.model(FLASH), "hw": {"vram_gib": 12, "ram_gib": 32}}))
+
+    def test_what_the_profile_says_is_the_default(self):
+        r = self.rows(self.model(FLASH))
+        self.assertEqual([r[k]["value"] for k in ("resident-experts", "vision.max_tokens", "STRATA_ROUTE_TAIL_SKIP", "prompt-cache", "prompt-cache-spread", "fit_max_tokens", "expert-profile")], ["on", "300", "7", "6", "off", "on", strata.BY_STRATA])
+        self.assertTrue(all(x["group"] and x["help"] and x["help"] != "Voce del profilo Strata." for x in r.values() if not x.get("main") and x["key"] != "extra-args"), [k for k, x in r.items() if not x.get("group")])
+        self.assertEqual(len(r), len(strata.params(self.model(FLASH), {})))  # nessuna voce due volte
+
+    def test_each_goes_where_strata_reads_it(self):
+        was = self.run_with(self.model(FLASH), {})
+        got = self.run_with(self.model(FLASH), {"prompt-cache": "12", "prompt-cache-spread": "on", "resident-experts": "off", "fit_max_tokens": "off", "aliases": "uno, due", "engine_silence_s": "900", "vision.max_tokens": "1024",
+                                                "STRATA_KVA": "on", "STRATA_ROUTE_TAIL_SKIP": "off", "spec-min-p": "0.7", "sampling.seed": "42", "sampling.presence_penalty": "0.5", "ram-keep-gib": "4"})
+        flags = strata._flags(got["args"])
+        self.assertEqual([flags.get(k) for k in ("prompt-cache", "prompt-cache-spread", "resident-experts", "spec-min-p", "ram-keep-gib")], ["12", True, None, "0.7", "4"])
+        self.assertEqual(strata._flags(got["user_args"]), {"prompt-cache": "12", "prompt-cache-spread": True, "spec-min-p": "0.7", "ram-keep-gib": "4"})
+        self.assertEqual((got["fit_max_tokens"], got["aliases"], got["engine_silence_s"], got["vision"]["max_tokens"], got["env"], got["sampling"]),
+                         (False, ["uno", "due"], 900, 1024, {"STRATA_SPEC_COST": "1", "STRATA_KVA": "1"}, {"seed": 42, "presence_penalty": 0.5}))
+        self.assertEqual(was["args"], [str(self.dir / "m.gguf") if a == "M" else a for a in FLASH["args"]])  # niente di scelto, niente di cambiato
+        self.assertNotIn("user_args", was)
+        self.assertEqual(strata._flags(self.run_with(self.model(NEMO), {"kv-grow": "off"})["args"]).get("no-kv-grow"), True)
+
+    def test_requests_together_on_glimmer(self):
+        """L'argomento del motore vince sulla voce del profilo: va cambiato lui."""
+        m = self.model(GLIMMER)
+        self.assertEqual((self.rows(m)["parallel"]["value"], self.rows(m)["parallel"]["max"]), ("1", 64))
+        got = self.run_with(m, {"parallel": "4"})
+        self.assertEqual((strata._flags(got["args"])["parallel"], got["parallel"]), ("4", 4))
+        self.assertEqual(self.run_with(m, {})["parallel"], 8)
+        got = self.run_with(self.model({**GLIMMER, "user_args": ["--parallel", "1"]}), {"parallel": "4"})  # user_args vince su args
+        self.assertEqual(strata._flags(got["user_args"])["parallel"], "4")
+
+    def test_requests_together_stay_visible_where_only_the_profile_has_them(self):
+        r = self.rows(self.model(NEMO, args=[*NEMO["args"], "--parallel", "2"]))["parallel"]
+        self.assertEqual(r["value"], "2")
+
+    def test_settings_of_something_that_is_off_wait(self):
+        r = self.rows(self.model(QWEN, vision=QWEN["vision"]), {"vision": "off"})
+        self.assertIn("Loop", r["loop-cd-omega"]["blocked"])
+        self.assertIn("Visione", r["vision.max_tokens"]["blocked"])
+        r = self.rows(self.model(QWEN, args=[*QWEN["args"], *LOOP]), {"loop-cd-omega": "0.5"})
+        self.assertNotIn("blocked", r["loop-cd-omega"])
+        self.assertEqual(r["loop-cd-omega"]["value"], "0.5")
+
+    def test_off_is_written_where_strata_would_turn_it_on(self):
+        got = self.run_with(self.model({**NEMO, "model_name": "hy4-flash-iq3", "arch": "hy4flash"}), {"session-cache-dir": "off"})
+        self.assertEqual((strata._flags(got["args"])["session-cache-dir"], strata._flags(got["user_args"])["session-cache-dir"]), ("off", "off"))
+        self.assertNotIn("mtp-q4", strata._flags(self.run_with(self.model(FLASH, args=[*FLASH["args"], "--mtp-q4", "head"]), {"mtp-q4": "off"})["args"]))
+
+    def test_without_drafter_its_settings_wait(self):
+        r = self.rows(self.model(FLASH), {"drafting": "off", "spec-min-p": "0.7"})
+        self.assertIn("Drafter", r["spec-min-p"]["blocked"])
+        self.assertNotIn("blocked", r["lookup-max-t"])
+        by = lambda drafter: {k for k, x in self.rows(self.model(FLASH), {"drafting": drafter}).items() if "Vale solo con" in x.get("blocked", "")}
+        self.assertEqual(by("mtp"), {"draft-conf"})  # Strata toglie quelle dell'altro drafter
+        self.assertEqual(by("dflash2"), {"spec-min-p", "spec-long-ctx", "mtp-q4", "mtp-hnorm", "batch-mtp"})
+        self.assertEqual(by("auto"), set())
+        self.assertIn("blocked", self.rows({**self.model(FLASH), "auto_drafter": "mtp"})["draft-conf"])
+        self.assertNotIn("spec-min-p", strata._flags(self.run_with(self.model(FLASH), {"drafting": "off", "spec-min-p": "0.7"})["args"]))
+
+    def test_only_what_changed_is_printed(self):
+        lines = strata.command(self.model(FLASH), strata.params(self.model(FLASH), {"prompt-cache": "12"}), self.dir)["lines"]
+        self.assertIn("prompt-cache = 12", lines)
+        self.assertFalse([x for x in lines if x.startswith(("fit_max_tokens", "rope-", "prompt-cache-every"))])
+
+    def test_wrong_values_are_refused(self):
+        r = self.rows(self.model(FLASH))
+        (self.dir / "c.bin").write_bytes(b"x")
+        for key, value in (("prompt-cache", "molti"), ("prompt-cache", "-1"), ("spec-min-p", "2"), ("ram-keep-gib", "x"), ("expert-profile", "C:/non/c/e.bin"), ("expert-profile-save", str(self.dir / "c.bin")),
+                           ("expert-profile-save", str(self.dir / "nuovo.exe")), ("pool-cores", "0;1"), ("aliases", "a" * 90), ("aliases", "a,a"), ("prefill", "tanto"), ("lookup-sizes", "4")):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                strata.check_value(r[key], value)
+        for key, value in (("prompt-cache", "0"), ("spec-min-p", "0.5"), ("expert-profile", str(self.dir / "c.bin")), ("expert-profile-save", str(self.dir / "nuovo.bin")), ("pool-cores", "2,4,6-10:2"),
+                           ("aliases", "uno, due"), ("prefill", "auto:32768"), ("prefill", "4096"), ("expert-cache", "auto"), ("lookup-sizes", "4,6")):
+            with self.subTest(key=key, value=value):
+                strata.check_value(r[key], value)
+
+
 class RealArguments(unittest.TestCase):
     """Hy4, Ling e Inkling aggiungono visione e drafter solo se il programma del motore dice che li sa usare."""
     def start(self, cfg, engine):
@@ -520,6 +632,27 @@ class Panel(Base):
             app.answers = {}
             app.start_engine(self.at)
 
+    def test_a_combination_already_loaded_here_fits_even_if_measured_before_the_new_rows(self):
+        m = self.model(NEMO)
+        app = self.app(m)
+        sig = app._sig("strata", m)
+        now = {r["key"]: r["value"] for r in strata.params(m, strata.pick(strata.params(m, {}), "off", 131072, False))}
+        app.measured = {app._key("strata", m): {"sig": {**sig, "valori": {k: now[k] for k in ("ctx", "vision", "drafting")}}, "vram": 13.0, "ram": 17.0}}
+        with mock.patch.object(strata, "fit_with", return_value={"v": "no", "why": "grande"}):
+            self.assertEqual(app._fit_picked("strata", m, "off", 131072, False)["v"], "ok")
+            self.assertEqual(app._fit_picked("strata", m, "off", 262144, False)["v"], "no")
+
+    def test_the_settings_of_loop_are_saved(self):
+        """Compaiono solo con Loop acceso: si salvano, e i due pulsanti che riportano tutto indietro funzionano."""
+        (self.dir / "Qwen4-35B-A3B-Loop.safetensors").write_bytes(b"x")
+        pin = {"loop": {"name": "Loop", "file": "Qwen4-35B-A3B-Loop.safetensors", "repo": "a/b", "path": "p", "bytes": 1, "sha256": "0" * 64}}
+        app = self.app(self.model(QWEN, pin))
+        rows = app.save({**self.at, "values": {"loop": "on"}})["params"]
+        got = {r["key"]: r["value"] for r in app.save({**self.at, "values": {"loop-cd-omega": "0.5"}})["params"]}
+        self.assertEqual(got["loop-cd-omega"], "0.5")
+        app.save({**self.at, "values": {r["key"]: "default" for r in rows}})
+        app.save({**self.at, "values": {r["key"]: r["profile"] for r in rows if r["profile"] != r["default"]}})
+
     def test_a_model_that_was_loaded_here_fits(self):
         m = self.model(NEMO)
         app = self.app(m)
@@ -562,7 +695,7 @@ class Memory(unittest.TestCase):
         self.assertEqual((strata._flags(got)["ctx"], "--vision" in got), ("8192", False))
 
     def test_every_choice_moves_the_memory(self):
-        base = {"family": "nemochonk", "name": "nemochonk-gsq-rco-iq2_xs", "bytes": 0, "ctx": 131072, "kv": None, "gpu": "NVIDIA GeForce RTX 5080 Laptop GPU"}
+        base = {"family": "nemochonk", "name": "nemochonk-gsq-rco-iq2_xs", "bytes": 0, "ctx": 131072, "kv": None, "gpu": "NVIDIA GeForce RTX 5080 Laptop GPU", "device": "cpu"}
         qwen = {"family": "qwen4", "name": "qwen4-35b-a3b-gsq-rco-iq3_s", "bytes": 0, "ctx": 131072, "kv": "int8"}
         asked = {"a": base, "ctx": {**base, "ctx": 262144}, "novis": {**base, "vision": False}, "bozze": {**base, "drafter": True}, "q": qwen, "qoff": {**qwen, "drafter": False}, "qloop": {**qwen, "loop": True}}
         got = strata.fits(HW, [{"id": k, **v} for k, v in asked.items()])
@@ -588,6 +721,7 @@ class Memory(unittest.TestCase):
             eyes = {f: ask(f, n)["extras"]["vision"] for f, n in (("glimmer", "muse-glimmer-1.5-30b-gsq-rco-iq2_xs"), ("nemochonk", "nemochonk-gsq-rco-iq2_xs"), ("deepseek", "deepseek-v4.1-flash-1214-gsq-rco-iq1_s"))}
             self.assertEqual({f: (x["file"], x["bytes"], len(x["sha256"])) for f, x in eyes.items()}, {"glimmer": (strata.EYES["glimmer"][1], 2055298080, 64), "nemochonk": (strata.EYES["nemochonk"][1], 1742110720, 64), "deepseek": ("mmproj-DeepSeek-V4.1-Flash-1214-Q8_0.gguf", 518043616, 64)})
             self.assertEqual(eyes["glimmer"]["revision"], got["glimmer"]["revision"])
+            self.assertLessEqual({x["where"] for x in eyes.values()}, {"cpu", "gpu"})
             x = ask("qwen4", "qwen4-35b-a3b-gsq-rco-iq3_s")["extras"]["drafting"]
             self.assertEqual((x["file"], x["bytes"], x["folder"], Path(x["make"][1]).parent), ("mtp-rt-blk40", 0, d, Path(d)))
             (Path(d) / "mtp-rt-blk40").mkdir()

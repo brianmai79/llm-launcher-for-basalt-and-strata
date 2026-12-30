@@ -318,6 +318,17 @@ class AppTest(unittest.TestCase):
             app.save({"engine": "basalt", "id": "a", "values": {key: "default"}})
         app.save({"engine": "basalt", "id": "a", "values": {"cache": "piena"}})
 
+    def test_a_word_among_the_choices_is_good_even_when_the_value_is_a_number(self):
+        engine = FakeEngine([model("a")])
+        row = {"key": "expert-cache", "type": "num", "value": "0", "options": ["auto", "host"], "default": "deciso da Basalt"}
+        engine.params = lambda m, saved: [{**row, "value": saved.get("expert-cache", "0")}]
+        app = self.app(basalt=engine, strata=FakeEngine([]))
+        for value in ("auto", "host", "120", "-1"):
+            got = app.save({"engine": "basalt", "id": "a", "values": {"expert-cache": value}})
+            self.assertEqual(got["params"][0]["value"], value)
+        with self.assertRaises(ValueError):
+            app.save({"engine": "basalt", "id": "a", "values": {"expert-cache": "tanti"}})
+
     def test_strange_catalog_does_not_stop_the_scan(self):
         class Strange(FakeEngine):
             def fetch_catalog(self, folder):
@@ -526,6 +537,19 @@ class AppTest(unittest.TestCase):
 
     def names(self, app):
         return [m["id"] for m in app.state({})["engines"]["basalt"]["models"]]
+
+    def test_a_pack_the_engine_declares_is_read_wherever_it_is(self):
+        asked = []
+
+        def scan(user, cache, follow):
+            asked.append(list(follow))
+            return {"errors": []}
+        e = FakeEngine([])
+        e.declared = lambda folder: ["altri/ERNIE-Basalt", "jesdga/Q-Basalt"]
+        app = self.app(scan=scan, basalt=e, strata=FakeEngine([]))
+        app.start_scan({})
+        self.finish(app)
+        self.assertEqual(asked, [["altri/ERNIE-Basalt", "jesdga/Q-Basalt"]])
 
     def test_following_a_profile_from_the_launcher(self):
         app, asked = self.followed()

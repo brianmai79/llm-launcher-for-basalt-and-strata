@@ -100,7 +100,7 @@ Apri Impostazioni di Windows, poi App e App installate, e disinstalla «LLM Laun
 
 Nel [Cruscotto](http://127.0.0.1:47900/) la colonna a sinistra ha tre passi:
 
-1. Motore: Basalt o Strata.
+1. Motore: Basalt o Strata, con la versione che hai installato.
 2. Modello: prima quelli sul PC, poi le versioni spuntate in «Repository che segui». «Tutto il resto» apre gli altri. L'elenco segue il motore scelto. Se hai modelli per l'altro motore, una riga dice quanti sono e ti ci porta.
 3. Harness, cioè il programma che userà il modello: Codex o OpenCode, come app o nel terminale. Il launcher ricorda la tua scelta.
 
@@ -119,9 +119,15 @@ Sotto «Modello caricato», nella barra in alto di ogni sezione, ci sono due num
 
 Il pallino e la riga sotto indicano quale delle due è in corso. A riposo vedi le medie dell'ultima richiesta a cui ha risposto. Durante una prova i numeri non si vedono, perché la prova misura la velocità per conto suo.
 
+## Scegliere un modello per Basalt
+
+Con Basalt selezionato, apri «Modelli di Basalt», in alto nel Cruscotto, con «Mostra». Ci sono i modelli che la tua versione di Basalt sa caricare. Scegline uno a sinistra per vedere a destra i suoi pacchetti, divisi per autore: quelli ufficiali, ovunque gli autori di Basalt li pubblichino, e quelli dei profili che segui. I pacchetti spuntati vanno nell'elenco dei modelli e nella Mappa, e da lì si scaricano. Un modello con 0 non ha ancora un pacchetto pubblicato.
+
+«Entra» e «Lento» sono una stima del launcher, calcolata sulla tua scheda video e sulla RAM.
+
 ## Scegliere un modello per Strata
 
-Apri «Modelli di Strata», in alto nel Cruscotto, con «Mostra». L'elenco è quello dell'app di Strata: il launcher lo chiede alla versione installata sul PC e lo rilegge quando questa cambia. Scegli una famiglia a sinistra per vedere a destra le sue versioni, divise per autore, con i profili che segui per primi. Le versioni spuntate vanno nell'elenco dei modelli e nella Mappa, e da lì si scaricano.
+Con Strata selezionata, apri «Modelli di Strata», in alto nel Cruscotto, con «Mostra». L'elenco è quello dell'app di Strata: il launcher lo chiede alla versione installata sul PC e lo rilegge quando questa cambia. Scegli una famiglia a sinistra per vedere a destra le sue versioni, divise per autore, con i profili che segui per primi. Le versioni spuntate vanno nell'elenco dei modelli e nella Mappa, e da lì si scaricano.
 
 «Entra» e «Lento» sono giudizi di Strata, calcolati sulla tua scheda video e su tutta la RAM. L'app di Strata conta solo la RAM libera in quel momento, quindi con un modello caricato può dare per lenta una versione che per il launcher entra. Per un modello già sul PC il launcher usa il piano che Strata ha salvato quando l'ha installato.
 
@@ -149,9 +155,23 @@ I parametri del motore sono nel Cruscotto, accanto alla memoria che serve al mod
 
 Le modifiche valgono dal prossimo avvio. Se il modello è acceso, la pagina scrive «Parametri cambiati» e «Avvia» lo ricarica.
 
+In «Altre impostazioni», sotto le due colonne, ci sono tutti gli altri parametri che il motore accetta per quel modello. Sono divisi per argomento, e un gruppo chiuso dice comunque quante voci ha e quante ne hai cambiate. I nomi sono quelli del motore, così li ritrovi nella sua documentazione. Se una voce non ha effetto con le altre scelte è disattivata, e la pagina dice perché: succede per esempio a quelle del drafter quando il drafter è spento.
+
+Alcuni parametri mancano di proposito: quelli per più schede video, l'indirizzo di rete e la diagnostica dei motori.
+
+### Modelli di Basalt
+
+Le scelte principali sono pulsanti:
+
+- «Contesto»: quanto testo il modello tiene a mente. Puoi anche scrivere un numero in «un altro valore».
+- «Formato della cache»: i formati più piccoli lasciano libera più memoria e perdono un po' di precisione. Quanta, lo dice la spiegazione.
+- «Drafter»: in Basalt è dentro il file del modello, quindi non c'è niente da scaricare. Qwen4 ne ha due, DFlash 2 e MTP. Gli altri modelli ne hanno uno, scritto accanto al titolo, che accendi o spegni.
+- «Visione»: con «Quando serve» il lettore di immagini usa la scheda solo mentre guarda una figura. I modelli che non leggono immagini non hanno questa scelta.
+- «Ragionamento»: il livello usato quando la richiesta non ne chiede uno. «Modello» lascia decidere al modello. «Avvia» scrive il livello scelto anche nella configurazione di Codex o di OpenCode.
+
 ### Modelli di Strata
 
-Le scelte principali sono pulsanti. Vedi solo quelle che il modello ha:
+Vedi solo le scelte che il modello ha:
 
 - «Contesto»: quanto testo il modello tiene a mente. Sotto c'è la memoria che occupa la cache.
 - «Visione»: spenta, sul processore, sulla scheda, oppure «Auto» per far decidere a Strata. Se il profilo non ha il lettore di immagini, per Muse Glimmer, NemoChonk e DeepSeek «Scarica» lo mette accanto al modello e lo controlla. Per Muse Glimmer il file è di 1,9 GiB. Poi accendi la visione qui. Per gli altri modelli il lettore si aggiunge dall'app di Strata.
@@ -160,7 +180,7 @@ Le scelte principali sono pulsanti. Vedi solo quelle che il modello ha:
 - «Loop»: solo per Qwen4. Il modello rilegge ogni parola due volte, quindi va più piano e risponde meglio. Finché è acceso, Strata tiene spento il drafter.
 - «Uso del computer»: «Lascia spazio» tiene libera un po' di memoria per gli altri programmi. Solo per Qwen4 e NemoChonk. Se la memoria riservata l'hai scritta tu, vale il tuo numero.
 
-In «Altre impostazioni» ci sono il formato della cache, la memoria riservata, la temperatura e gli altri valori di campionamento, il limite di ragionamento, la chiave API e gli «Argomenti liberi», che arrivano al motore di Strata come li scrivi. Indirizzo, porta e chiavi lì non si possono scrivere.
+In fondo ad «Altre impostazioni» ci sono la chiave API e gli «Argomenti liberi», che arrivano al motore di Strata come li scrivi. Indirizzo, porta e chiavi lì non si possono scrivere. Per Qwen4 alcune voci del drafter valgono solo con MTP e altre solo con DFlash 2, perché Strata toglie quelle del drafter che non è in uso.
 
 Le barre della memoria seguono le tue scelte con il conto di Strata. Per Glimmer quel conto non comprende la cache del contesto: la aggiunge il launcher, quindi il totale è una stima. Se con i parametri scelti il modello non entra, «Avvia» si ferma e dice perché.
 
@@ -174,7 +194,7 @@ Il riquadro «File di configurazione» mostra il percorso di `config.toml` e il 
 
 Codex legge il file quando parte. Se la pagina dice «Da riaprire», sta ancora usando il modello di prima.
 
-Codex manda un livello di ragionamento con ogni richiesta, e il motore di Strata segue quello. Se lo cambi dentro Codex, vale il livello di Codex fino al prossimo «Avvia» o «Allinea Codex». Con un modello che qui non ha un livello da scegliere, come quelli di Basalt, nel file torna quello che avevi prima.
+Codex manda un livello di ragionamento con ogni richiesta, e il motore di Strata segue quello. Se lo cambi dentro Codex, vale il livello di Codex fino al prossimo «Avvia» o «Allinea Codex». Con un modello che qui non ha un livello, o con «Ragionamento» su «Modello» per Basalt, nel file torna quello che avevi prima.
 
 ## Controllare OpenCode
 

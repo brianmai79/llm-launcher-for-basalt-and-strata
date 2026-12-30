@@ -39,7 +39,7 @@ HEAD = "| Name | Where | Values | Default | Text |\n|---|---|---|---|---|\n"
 OLD = HEAD + "| `kv-resident` | entry or engine | cells or `0` | 0 | Text. |\n| `spec` | entry or engine | integer | 8 | Text. |\n| `kv` | entry or engine | Mistral 5 Nano: `fp8` | x | Text. |\n"
 NEW = HEAD + """| `kv-resident` | entry or engine | cells, `host` (Mistral 5 Nano, Muse Glimmer 1.5) or `0` | 0 | Text. |
 | `kv` | entry or engine | Mistral 5 Nano: `fp8`, `nvfp4` | x | Text. |
-| `terse` | entry or engine | switch | off | Append the terse block. Qwen4 only. |
+| `laconic` | entry or engine | switch | off | Append the laconic block. Qwen4 only. |
 | `roomy` | entry or engine | switch | off | For everybody. |
 | `log-colors` | server | auto, on, or off | auto | ANSI colors. |
 """
@@ -96,7 +96,7 @@ class Motori(unittest.TestCase):
                  basalt.DOCS_URL.format("0.12.0"): NEW.encode()}
         got = basalt.news({"latest": "0.12.0"}, "0.11.0", pages.__getitem__, OLD)
         self.assertEqual([r["version"] for r in got["releases"]], ["0.12.0", "0.11.1"])
-        self.assertEqual({p["name"]: p["families"] for p in got["params"]}, {"kv-resident host": ["glimmer", "mistral5"], "terse": ["qwen4"], "roomy": []})
+        self.assertEqual({p["name"]: p["families"] for p in got["params"]}, {"kv-resident host": ["glimmer", "mistral5"], "laconic": ["qwen4"], "roomy": []})
         self.assertEqual(got["gone"], ["spec"])
 
     def test_without_the_installed_table_nothing_is_called_new(self):
@@ -112,12 +112,12 @@ class Motori(unittest.TestCase):
 
 class Righe(unittest.TestCase):
     NEWS = {"releases": [{"version": "0.12.0", "date": None, "page": "https://x", "points": novita.points(BODY)}], "gone": [],
-            "params": [{"name": "terse", "families": ["qwen4"], "text": ""}, {"name": "roomy", "families": [], "text": ""}]}
+            "params": [{"name": "laconic", "families": ["qwen4"], "text": ""}, {"name": "roomy", "families": [], "text": ""}]}
 
     def test_one_row_for_each_family_on_the_pc(self):
         got = novita.about(self.NEWS, [{"name": "Qwen4 35B A3B", "version": "Qwen4-35B-A3B-NVFP4"}, {"name": "Qwen4 35B A3B AD", "version": "qwen4-35b-a3b-ad"}, {"name": "Mistral 5 Nano", "version": "Mistral-5-Nano"}])
         self.assertEqual([(r["names"], r["titles"], r["params"]) for r in got["rows"]], [
-            (["Qwen4 35B A3B", "Qwen4 35B A3B AD"], ["Adapters"], ["terse", "roomy"]),
+            (["Qwen4 35B A3B", "Qwen4 35B A3B AD"], ["Adapters"], ["laconic", "roomy"]),
             (["Mistral 5 Nano"], ["A Mistral 5 Nano crash is fixed", "Adapters"], ["roomy"])])
         self.assertEqual(got["absent"], ["Qwen3.6-35B-A3B is not in the release archives any more"])
 

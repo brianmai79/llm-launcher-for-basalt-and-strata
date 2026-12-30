@@ -57,7 +57,7 @@ const sign = s => `<svg class="sign ${s}" viewBox="0 0 16 16" fill="none" stroke
 const row = ([s, title, text], cls = '') => `<div class="row ${cls}">${sign(s)}<div><b>${esc(title)}</b><p class="muted">${esc(text)}</p></div></div>`;
 
 const engineSeg = () => `<div class="seg" role="group" aria-label="Motore">${Object.entries(ENGINES).map(([n, t]) => { const k = news(n);
-  return `<button data-engine="${n}" data-k="engine:${n}" aria-pressed="${n === sel.engine}"${k ? ` class="${k}"` : ''}>${t}${k ? ` <span class="badge">${newsIcon(k)}${NEWS[k][0]}</span>` : ''}</button>`; }).join('')}</div>`;
+  return `<button data-engine="${n}" data-k="engine:${n}" aria-pressed="${n === sel.engine}"${k ? ` class="${k}"` : ''}>${t}${S.engines[n].version ? ` <span class="v" translate="no">${esc(S.engines[n].version)}</span>` : ''}${k ? ` <span class="badge">${newsIcon(k)}${NEWS[k][0]}</span>` : ''}</button>`; }).join('')}</div>`;
 const harnessRow = r => slot(harness) === 'app' ? r.app : r.shell;
 // i quattro segni: cosa è già vero adesso per il modello scelto; mentre si avvia, a che punto è
 const STEPS = ['engine', 'model', 'config', 'harness'];

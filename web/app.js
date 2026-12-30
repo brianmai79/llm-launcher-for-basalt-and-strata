@@ -211,16 +211,18 @@ function detail(m) {
       ${tank('vram', 'Scheda video', known ? num(over ? f.vram + f.missing : f.vram) : '?', `su ${num(S.hw.vram_gib)} GiB`, known ? 100 * f.vram / S.hw.vram_gib : 0, over && f.missing)}
       ${tank('ram', 'RAM', num(f.ram), `su ${num(S.hw.ram_gib)} GiB`, known ? 100 * f.ram / S.hw.ram_gib : 0, !over && f.missing)}
       ${tank('ssd', 'SSD a ogni token', num(f.ssd), !known || f.ssd == null ? 'da misurare' : f.ssd ? 'rallenta' : over ? 'non conta' : 'niente: veloce', known && m.gib ? 100 * f.ssd / m.gib : 0)}
-    </div>${whyLine({ ...m, fit: f })}${nextStart(m)}</div><div class="fields params" role="group" aria-label="Parametri del motore">${paramBody(m)}</div></div></section>`;
+    </div>${whyLine({ ...m, fit: f })}${nextStart(m)}</div><div class="fields params" role="group" aria-label="Parametri del motore">${paramBody(m)}</div></div>${moreBox(m)}</section>`;
 }
 
-const DECIDED = 'deciso da Strata';
+const DECIDED = { 'deciso da Strata': 'Strata', 'deciso da Basalt': 'Basalt', 'deciso dal modello': 'Modello' };
+const GROUPS = ['Contesto', 'Memoria ed esperti', 'Drafter', 'Lettura del prompt', 'Conversazioni già lette', 'Immagini e video', 'Stile delle risposte', 'Ragionamento', 'Richieste', 'Adattatori', 'Altri parametri'];
 const NAMES = { ctx: 'Contesto', 'max-context': 'Contesto', vision: 'Visione', loop: 'Loop', drafting: 'Drafter', effort: 'Ragionamento', computer: 'Uso del computer', 'sampling.temperature': 'Temperatura', 'sampling.top_p': 'Top-p', 'sampling.top_k': 'Top-k',
-  'sampling.min_p': 'Min-p', 'sampling.repetition_penalty': 'Penalità di ripetizione', reasoning_budget_tokens: 'Limite di ragionamento', parallel: 'Richieste insieme', 'extra-args': 'Argomenti liberi' };
-const WORDS = { off: 'Spento', on: 'Acceso', auto: 'Auto', cpu: 'CPU', gpu: 'Scheda', low: 'Basso', medium: 'Medio', high: 'Alto', xhigh: 'Molto alto', max: 'Massimo', mtp: 'MTP', dflash2: 'DFlash 2', performance: 'Al massimo', work: 'Lascia spazio' };
-const paramName = p => p.strict || p.main || p.key.includes('sampling.') || ['reasoning_budget_tokens', 'parallel', 'extra-args'].includes(p.key) ? NAMES[p.key] || p.key : p.key; // Basalt tiene i nomi del suo file
+  'sampling.min_p': 'Min-p', 'sampling.repetition_penalty': 'Penalità di ripetizione', 'sampling.presence_penalty': 'Penalità di presenza', 'sampling.frequency_penalty': 'Penalità di frequenza', 'sampling.penalty_last_n': 'Token per le penalità', 'sampling.seed': 'Seme',
+  kv: 'Formato della cache', drafter: 'Drafter', 'reasoning-effort': 'Ragionamento', reasoning_budget_tokens: 'Limite di ragionamento', parallel: 'Richieste insieme', 'extra-args': 'Argomenti liberi' };
+const WORDS = { off: 'Spento', on: 'Acceso', auto: 'Auto', cpu: 'CPU', gpu: 'Scheda', low: 'Basso', medium: 'Medio', high: 'Alto', xhigh: 'Molto alto', max: 'Massimo', mtp: 'MTP', dflash2: 'DFlash 2', performance: 'Al massimo', work: 'Lascia spazio', none: 'Spento', minimal: 'Minimo', dynamic: 'Quando serve', dmtp: 'DMTP' };
+const paramName = p => p.main || p.key.includes('sampling.') || ['reasoning_budget_tokens', 'parallel', 'extra-args'].includes(p.key) ? NAMES[p.key] || p.key : p.key; // Basalt tiene i nomi del suo file
 const isContext = p => p.key === 'ctx' || p.key === 'max-context';
-const say = (p, v) => !p.main ? v : v === DECIDED ? 'Strata' : isContext(p) ? /^\d+$/.test(v) ? size(+v) : v : p.key === 'vision' && { off: 'Spenta', on: 'Auto' }[v] || WORDS[v] || v;
+const say = (p, v) => !p.main ? v : DECIDED[v] || (isContext(p) ? /^\d+$/.test(v) ? size(+v) : v : p.key === 'vision' && { off: 'Spenta', on: 'Auto', 0: 'Scheda' }[v] || WORDS[v] || v);
 
 function nextStart(m) { // cosa cambia rispetto al profilo, e cosa riceve davvero il motore
   if (!params.length || !m.path) return '';
@@ -233,12 +235,14 @@ function nextStart(m) { // cosa cambia rispetto al profilo, e cosa riceve davver
     : `<p class="small muted">${mine.wait ? 'Chiedo a Strata gli argomenti veri. Può volerci un quarto di minuto.' : esc(mine.error || '')}</p>`}</div>`;
 }
 
-const helpBox = (p, isB) => `<div class="help"><p>${esc(p.help)}</p>${p.why && p.why !== p.note ? `<p><b>${isB ? `Consigliato qui: ${esc(p.recommended || p.default)}.` : ''}</b> ${esc(p.why)}</p>` : ''}<p class="muted small">Default letto da: ${esc(p.default_source)}.</p></div>`;
+const helpBox = (p, isB) => `<div class="help"><p ${p.lang ? `lang="${p.lang}"` : ''}>${esc(p.help)}</p>${p.why && p.why !== p.note ? `<p><b>${isB ? `Consigliato qui: ${esc(p.recommended || p.default)}.` : ''}</b> ${esc(p.why)}</p>` : ''}<p class="muted small">Default letto da: ${esc(p.default_source)}.</p></div>`;
 const backLink = p => p.value === p.default || p.blocked ? '' : `<button class="back" data-default="${p.key}" data-k="d:${p.key}" aria-label="${esc(paramName(p))}: torna al default ${esc(say(p, p.default))}">default ${esc(say(p, p.default))}</button>`;
 function mainField(p) { // le scelte principali: tutte in vista, un clic
-  const known = [...new Set([...(p.default === DECIDED ? [DECIDED] : []), ...p.options, p.value])].filter(o => !isContext(p) || !(+o < 32768) || o === p.value || o === p.default), shown = open === p.key;
+  const known = [...new Set([...(DECIDED[p.default] ? [p.default] : []), ...p.options, ...(p.recommended ? [p.recommended] : []), p.value])].filter(o => !isContext(p) || !(+o < 32768) || o === p.value || o === p.default), shown = open === p.key;
+  if (isContext(p)) known.sort((a, b) => (+a || 0) - (+b || 0)); // un valore scritto a mano va al suo posto
   return `<div class="onep"><div class="top"><button class="k" data-help="${p.key}" data-k="h:${p.key}" aria-expanded="${shown}">${esc(paramName(p))}${p.name ? ` <span>${esc(p.name)}</span>` : ''}</button>${backLink(p)}</div>
     <div class="popt" role="group" aria-label="${esc(paramName(p))}">${known.map(o => `<button data-set="${p.key}" data-value="${esc(o)}" data-k="s:${p.key}:${esc(o)}" aria-pressed="${o === p.value}" class="${o !== p.value ? '' : p.value === p.default ? 'd' : 'c'}" ${p.blocked ? 'disabled' : ''}>${esc(say(p, o))}</button>`).join('')}</div>
+    ${p.free && !p.blocked ? `<input class="own" data-param="${p.key}" data-k="o:${p.key}" aria-label="${esc(paramName(p))}: un altro valore" placeholder="un altro valore" autocomplete="off" spellcheck="false">` : ''}
     ${p.blocked ? `<p class="small stop">${esc(p.blocked)}</p>` : p.note && !(shown && p.note === p.help) ? `<p class="small muted">${esc(p.note)}</p>` : ''}
     ${p.get ? `<button class="btn" data-extra="${p.get.what}" data-k="x:${p.get.what}" ${live?.job.running || acting ? 'disabled' : ''}>${p.get.bytes ? `Scarica ${esc(p.get.name)} · ${num(p.get.bytes / 2 ** 30)} GiB` : `Prepara ${esc(p.get.name)}`}</button>` : ''}${shown ? helpBox(p) : ''}</div>`;
 }
@@ -247,28 +251,43 @@ function paramRow(p) {
   const known = [...new Set([...p.options, ...(p.options.length ? [p.default, p.value] : [])])], off = p.blocked ? 'disabled' : '';
   // il valore scelto resta corto: se è cambiato, il default è scritto sotto
   const label = o => o === p.value ? o : o + (o === p.default ? ' (default)' : o === p.recommended ? isB ? ' (consigliato)' : ' (tuo)' : '');
-  const control = known.length
+  const control = known.length && !p.free
     ? `<select id="${id}" aria-label="${name}" data-param="${p.key}" data-k="${id}" ${off}>${known.map(o => `<option value="${esc(o)}" ${o === p.value ? 'selected' : ''}>${esc(label(o))}</option>`).join('')}</select>`
-    : `<input id="${id}" aria-label="${name}" data-param="${p.key}" data-k="${id}" value="${/^[\d.]+$/.test(p.value) ? esc(p.value) : p.value === p.default ? '' : esc(p.value)}" placeholder="${esc(p.default)}" autocomplete="off" spellcheck="false" ${off}>`;
-  return `<div class="param ${isDef ? 'is-default' : ''}"><button class="k" data-help="${p.key}" data-k="h:${p.key}" aria-expanded="${shown}" aria-label="${name}: spiegazione">${name}</button>${control}
+    : `<input id="${id}" aria-label="${name}" data-param="${p.key}" data-k="${id}" value="${/^[\d.]+$/.test(p.value) ? esc(p.value) : p.value === p.default ? '' : esc(p.value)}" placeholder="${esc(p.default)}" autocomplete="off" spellcheck="false" ${known.length ? `list="l-${p.key}"` : ''} ${off}>${known.length ? `<datalist id="l-${p.key}">${known.map(o => `<option value="${esc(o)}"></option>`).join('')}</datalist>` : ''}`;
+  return `<div class="param ${isDef ? 'is-default' : ''}"><button class="k" data-help="${p.key}" data-k="h:${p.key}" aria-expanded="${shown}" aria-label="${name}: spiegazione">${name.replaceAll('_', '_<wbr>')}</button>${control}
     ${backLink(p)}${p.blocked ? `<p class="small stop">${esc(p.blocked)}</p>` : ''}${shown ? helpBox(p, isB) : ''}</div>`;
 }
 let moreOpen = false;
-document.addEventListener('toggle', ev => { if (ev.target.className === 'more') moreOpen = ev.target.open; }, true);
+const openGroups = new Set();
+document.addEventListener('toggle', ev => {
+  const t = ev.target;
+  if (t.className === 'more') moreOpen = t.open;
+  if (t.dataset?.group) openGroups[t.open ? 'add' : 'delete'](t.dataset.group);
+}, true);
+function groupBox([name, list]) { // chiusa dice comunque quante voci hai cambiato
+  const own = list.filter(p => p.value !== p.default).length;
+  return `<details class="group" data-group="${esc(name)}" ${openGroups.has(name) ? 'open' : ''}><summary data-k="g:${esc(name)}">${esc(name)} <span class="small muted">${list.length === 1 ? '1 voce' : `${list.length} voci`}</span>${own ? ` <b class="small">${own === 1 ? '1 cambiata' : `${own} cambiate`}</b>` : ''}</summary><div class="rows">${list.map(paramRow).join('')}</div></details>`;
+}
 function paramBody(m) {
   const engine = ENGINES[sel.engine], isB = sel.engine === 'basalt';
   if (!params.length) {
     const why = m.recipe && !m.path ? 'I parametri si vedono dopo il download.' : m.path || isB ? 'Nessun parametro noto per questo modello.' : 'I parametri arrivano dal profilo che Strata crea quando installa il modello.';
     return `<h3>Parametri del motore</h3><p class="muted">${why}</p>`;
   }
-  const main = params.filter(p => p.main && p.options.length), rest = params.filter(p => !main.includes(p));
-  const rows = `<div class="rows">${rest.map(paramRow).join('')}${isB ? '' : keyForm(m)}</div>`;
   return `<h3>Parametri del motore</h3>
     <div class="presets"><button class="btn" id="use-rec" data-k="use-rec">${isB ? 'Usa i consigliati' : 'Usa il mio profilo'}</button><button class="btn" id="use-def" data-k="use-def">Usa i default</button></div>
     <p class="small muted"><b class="def">Viola</b> = ${isB ? `default di ${engine}` : 'valore del profilo, o deciso da Strata'}. <b style="color:var(--ink)">Bianco</b> = cambiato. Il nome di un parametro apre la spiegazione.</p>
-    ${main.length ? `<div class="choices">${main.map(mainField).join('')}</div><details class="more" ${moreOpen ? 'open' : ''}><summary data-k="more">Altre impostazioni <span class="small muted">memoria, stile delle risposte, chiave API, argomenti liberi</span></summary>${rows}</details>` : rows}`;
+    <div class="choices">${params.filter(isMain).map(mainField).join('')}</div>`;
 }
-const paramPanel = m => `<section class="panel params" aria-label="Parametri del motore">${paramBody(m)}</section>`;
+const isMain = p => p.main && p.options.length > 0;
+function moreBox(m) { // sotto le due colonne, a tutta larghezza: sono fino a cento voci
+  if (!params.length) return '';
+  const isB = sel.engine === 'basalt', rest = params.filter(p => !isMain(p));
+  const loose = rest.filter(p => !GROUPS.includes(p.group) || p.key === 'extra-args'), groups = GROUPS.map(g => [g, rest.filter(p => p.group === g && !loose.includes(p))]).filter(g => g[1].length);
+  const rows = `${groups.map(groupBox).join('')}${loose.length || !isB ? `<div class="rows">${loose.map(paramRow).join('')}${isB ? '' : keyForm(m)}</div>` : ''}`;
+  return `<details class="more" ${moreOpen ? 'open' : ''}><summary data-k="more">Altre impostazioni <span class="small muted">${isB ? 'memoria, drafter, conversazioni già lette, ragionamento' : 'memoria, drafter, stile delle risposte, chiave API, argomenti liberi'}</span></summary>${rows}</details>`;
+}
+const paramPanel = m => `<section class="panel params" aria-label="Parametri del motore">${paramBody(m)}${moreBox(m)}</section>`;
 
 const KEY_FROM = {
   profilo: 'Presa dal profilo di Strata Desktop e riletta a ogni avvio.',

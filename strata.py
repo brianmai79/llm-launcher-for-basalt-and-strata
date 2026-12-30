@@ -84,10 +84,12 @@ EYES = {"glimmer": ("--mmproj", "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf"), "nemoc
 LOOP_FILE = "Qwen4-35B-A3B-Loop.safetensors"
 LOOP_FLAGS = ("--loop-adapter", "--loop-passes", "--loop-coda", "--loop-direct-t1", "--loop", "--loop-file")
 VISION_FLAGS = ("--vision", "--vision-mode", "--mmproj", "--vision-shard", "--vision-device", "--vision-max-pixels", "--vision-resident", "--vision-lazy")
+GROUPS = {"kv": "Contesto", "sampling": "Stile delle risposte", "reasoning_budget_tokens": "Ragionamento", "loop-passes": "Ragionamento", "loop-coda": "Ragionamento", "parallel": "Richieste", "extra-args": "Altri parametri"}  # quelle della tabella ce l'hanno scritto
 SAMPLING = {"temperature": (0, 10), "top_p": (0.01, 1), "top_k": (1, 64), "min_p": (0, 1), "repetition_penalty": (0.01, 10)}
 REFUSED = {"nemochonk": {"repetition_penalty"}, "ling": {"repetition_penalty", "min_p"}}  # con queste nel profilo il motore rifiuta ogni richiesta
 WORK_MIB = 1536  # quanta scheda lascia l'app con «Lascia spazio»; 1024 sopra i 16 GB
-KEYS = ("args", "user_args", "effort", "reasoning_effort", "thinking", "drafting", "mtp", "qwen4_mtp", "qwen4_mtp_mode", "qwen4_loop", "model_name", "ui_context_chosen", "ui_vision_enabled", "ui_vision_device", "ui_resource_profile",
+DATA = json.loads((HERE / "strata_params.json").read_text(encoding="utf-8"))
+KEYS = (*(x["K"] for x in DATA["params"] if x.get("At") == "config"), "args", "user_args", "effort", "reasoning_effort", "thinking", "drafting", "mtp", "qwen4_mtp", "qwen4_mtp_mode", "qwen4_loop", "model_name", "ui_context_chosen", "ui_vision_enabled", "ui_vision_device", "ui_resource_profile",
         "sampling", "reasoning_budget_tokens", "parallel", "custom_source", "launcher", "arch", "nemochonk_dmtp5", "ling32_mtp", "ling32_mtp_mode", "glimmer_draft", "dsv41_dspark", "drafting_probe", *READERS.values(), *DEVICES.values())
 
 
@@ -441,7 +443,7 @@ def list_models(hw, remote, install_dir=None, fits=None, catalogue=()):
              "is_new": False, "updated": r and r["updated"], "needs_update": False, "fit": _saved_plan(j), "files": r["files"] if r else [], "local_bytes": size,
              "family": c["family"] if c else j.get("base_family") or j.get("family") or FAMILIES.get(family_of(name)), **({k: c[k] for k in ("pick", "title", "download", "was")} if c else {}),
              "hw": {k: hw.get(k) for k in ("vram_gib", "ram_gib")},
-             "profile": {k: j.get(k) for k in KEYS} | {"vision": bool(j.get("vision"))}}
+             "profile": {k: j.get(k) for k in KEYS} | {"vision": {k: v.get(k) for k in ("max_tokens", "min_tokens")} if isinstance(v := j.get("vision"), dict) else bool(v), "env": {x["K"]: j["env"].get(x["K"]) for x in DATA["params"] if x.get("At") == "env"} if isinstance(j.get("env"), dict) else {}}}
         out.append(m)
         ask.append(_item(m, j, r["files"][0]["bytes"] if r and r["files"] else 0) | {"gpu": hw.get("gpu")})
         if mine := j.get("launcher"):
@@ -482,6 +484,8 @@ def _item(m, j, published=0):
     where, keep = _vision(j), f.get("vram-reserve-mib")
     if where == "on" and isinstance(j.get("vision"), dict) and j["vision"].get("gpu") is True:  # nessuna scelta nell'app, ma il profilo lo mette sulla scheda
         where = "gpu"
+    if where == "on" and j.get(DEVICES.get(kind)) in ("cpu", "gpu"):
+        where = j[DEVICES[kind]]
     return {"id": m["id"], "name": name, "family": kind if kind in ("ling", "glimmer", "deepseek") else family_of(name) or family_of(j.get("base_family")), "bytes": next((p.stat().st_size for p in files[:1] if p.is_file()), published), "strata": pack,
             "ctx": int(ctx) if str(ctx).isdigit() else None, "kv": f.get("kv") if isinstance(f.get("kv"), str) else None, "args": j["args"], "mtp": j.get("qwen4_mtp") or (pack and _kind(j) == "qwen4" and _side(j, BESIDES["qwen4"][1])) or None,
             "catalog": m["family"], "own": bool(j.get("launcher")), "vision": where != "off", "device": where, "reserve": int(keep) if str(keep).isdigit() else None, "drafter": _drafting(j) != "off", "auto": _drafting(j) == "auto", "loop": _loop(j) == "on", "work": j.get("ui_resource_profile") == "work"}
@@ -631,8 +635,9 @@ def _vision(j):
     return said if said in ("cpu", "gpu") and (_kind(j) in DEVICES or j.get("vision")) else "on"
 
 
-def _set_vision(j, value, vram):
-    kind = _kind(j)
+def _set_vision(j, value, place):
+    """place = dove Strata metterebbe il lettore di immagini su questa scheda."""
+    kind, was = _kind(j), _vision(j)
     if (value != "off") != (_vision(j) != "off"):  # l'interruttore dell'app: per Strata conta piu' degli argomenti
         j["ui_vision_enabled"] = value != "off"
     if value == "off":
@@ -647,11 +652,17 @@ def _set_vision(j, value, vram):
         j[READERS[kind]] = added
         j["args"] = _set(j["args"], EYES[kind][0], added)
     if kind in DEVICES and (value != "on" or kind == "nemochonk" or added):
-        where = value if value != "on" else "gpu" if (vram or 0) >= 23 else "cpu"  # la regola di Strata: sulla scheda da 24 GB in su
+        said = j.get(DEVICES[kind])
+        where = value if value != "on" else said if was == "on" and said in ("cpu", "gpu") else place
         j[DEVICES[kind]] = where
         j["args"] = _set(_drop(j["args"], "--vision-resident"), "--vision-mode", where)
         if kind == "deepseek" and where == "gpu":
             j["args"].append("--vision-resident")
+
+
+def _place(model):
+    """La regola della versione installata; se non la dice, quella di prima: sulla scheda da 24 GB in su."""
+    return ((model.get("extras") or {}).get("vision") or {}).get("where") or ("gpu" if ((model.get("hw") or {}).get("vram_gib") or 0) >= 23 else "cpu")
 
 
 def _effort(j):
@@ -713,6 +724,30 @@ def _get(model, what):
     return x and {"what": what, "name": x["name"], "bytes": x["bytes"]}
 
 
+def _table(kind, flags, card):
+    """Le voci di strata_params.json per questa famiglia, {nome: voce}. main e' il motore di Flash-Next, Qwen3.6 e Qwen4: il profilo lo dice con --native."""
+    mine = {kind, *(["main"] if kind in (None, "flashnext", "qwen36", "qwen4") and "native" in flags else [])}
+    return {x["K"]: x for x in DATA["params"] if mine & {*x.get("For", mine)} and kind not in x.get("No", ()) and (card or 0) <= x.get("Card", 1e9)}
+
+
+def _off_flag(x, kind):
+    """L'argomento che spegne una voce, dove non basta toglierla."""
+    return (x.get("Off") or {}).get(kind) or (x.get("Off") or {}).get("main")
+
+
+def _in_profile(x, p, flags, kind):
+    """Il valore che il profilo da' a una voce della tabella, None se non la nomina."""
+    at, key = x.get("At", "args"), x["K"]
+    v = flags.get(key) if at == "args" else ((p.get(at) if isinstance(p.get(at), dict) else None) or {}).get(key.removeprefix(f"{at}.")) if at != "config" else p.get(key)
+    if x.get("Kind") == "bool":
+        if at == "args" and v is None and (_off_flag(x, kind) or "")[2:] in flags:
+            return "off"
+        return None if v is None else "off" if v in (False, "0", "") else "on"
+    if x.get("Kind") in ("file", "dir", "new"):  # i percorsi del profilo non si mostrano: finche' non scegli resta il suo
+        return None
+    return ", ".join(map(str, v)) if isinstance(v, list) else None if v is None or v is True else str(v)
+
+
 def params(model, saved):
     """Cio' che si puo' scegliere per il prossimo avvio, percorsi e chiavi segrete esclusi. Quelle in user_args (o il contesto scelto nell'app) sono modifiche tue: il default lo decide Strata."""
     p = model.get("profile")
@@ -725,7 +760,7 @@ def params(model, saved):
         now = saved.get(key)
         now = default if now == "default" else value if now is None or strict and now not in [*options, value] else now
         out.append({"key": key, "type": "list" if options or strict else "num", "options": list(options), "default": default, "default_source": "profilo Strata", "recommended": value if changed else None,
-                    "why": "Scelto da te in Strata." if changed else "", "value": now, "profile": value, "help": HELP.get(key, "Voce del profilo Strata."), "note": "", **more})
+                    "why": "Scelto da te in Strata." if changed else "", "value": now, "profile": value, "help": HELP.get(key, "Voce del profilo Strata."), "group": GROUPS.get(key.split(".")[0], "Altri parametri"), "note": "", **more})
         return out[-1]
 
     ctx = next((k for k in ("max-context", "ctx") if isinstance(flags.get(k), str)), None)
@@ -739,7 +774,7 @@ def params(model, saved):
     if not _sees(p):
         vision["note"] = "Il profilo non ha il lettore di immagini." if vision.get("get") else "Il profilo non ha il lettore di immagini: si aggiunge dall'app di Strata."
     elif kind == "nemochonk":
-        vision["note"] = "Il lettore di immagini occupa 1,6 GiB: di RAM se gira sul processore, della scheda se gira lì."
+        vision["note"] = "Il lettore di immagini occupa 1,6 GiB di RAM se gira sul processore. Sulla scheda prende posto solo mentre legge un'immagine." if _place(model) == "gpu" and ((model.get("hw") or {}).get("vram_gib") or 0) < 23 else "Il lettore di immagini occupa 1,6 GiB: di RAM se gira sul processore, della scheda se gira lì."
     loop = None
     if kind == "qwen4":
         there = bool(_loop_file(p))
@@ -773,10 +808,12 @@ def params(model, saved):
     if told := p.get("launcher"):
         for r in out:
             r["default_source"] = "scelto dal launcher"
-    hidden = {ctx, "vision", *(["vision-mode"] if kind in DEVICES else []), *(["loop-passes", "loop-coda"] if loop and loop["value"] == "off" else [])}
+    table = _table(kind, flags, (model.get("hw") or {}).get("vram_gib"))
+    many = kind in ("inkling", "deepseek", "flashnext", "glimmer") or kind == "qwen4" and any(w.suffix == ".strata" for w in _weights(flags))
+    hidden = {ctx, "vision", *(["parallel"] if many else []), *(k for k in table if k != "kv"), *(x["Off"][k][2:] for x in table.values() if "Off" in x for k in x["Off"]), *(["vision-mode"] if kind in DEVICES else []), *(["loop-passes", "loop-coda"] if loop and loop["value"] == "off" else [])}
     for key, value in flags.items():
         if key not in hidden and isinstance(value, str) and not _is_path(value) and not SECRET.search(key):
-            add(key, value, (model.get("kv_options") or []) if key == "kv" else (), key in mine, **({"type": "list"} if key == "kv" else {}))
+            add(key, value, model.get("kv_options") or _choices(table.get("kv"), kind) if key == "kv" else (), key in mine, **({"type": "list"} if key == "kv" else {}))
             if told:
                 out[-1]["default_source"] = "comando dell'autore" if f"--{key}" in told["args"] else "scelto dal launcher"
     for key, (low, high) in ((k, v) for k, v in SAMPLING.items() if k not in REFUSED.get(kind, ())):
@@ -785,14 +822,43 @@ def params(model, saved):
         if r["key"].startswith("sampling."):
             r["default_source"] = "modello da cui nasce" if r["key"][9:] in ((told.get("sampling") or {}).get("values") or {}) else "motore"
     add("reasoning_budget_tokens", _said(p.get("reasoning_budget_tokens")), min=0, max=1048576, int=True)
-    if kind in ("inkling", "deepseek", "flashnext") or kind == "qwen4" and any(w.suffix == ".strata" for w in _weights(flags)):
-        r = add("parallel", _said(p.get("parallel")), min=1, max=64 if kind == "qwen4" else 8, int=True)
+    has = {r["key"] for r in out}
+    for key, x in table.items():
+        at = x.get("At", "args")
+        if key in has or at == "vision" and not isinstance(p.get("vision"), dict) or x.get("Needs") and not now and key not in flags:
+            continue
+        said, own = _in_profile(x, p, flags, kind), {k: x[k.capitalize()] for k in ("min", "max") if k.capitalize() in x}
+        options, what = ["off", "on"] if x.get("Kind") == "bool" else _choices(x, kind), x.get("Kind", "num")
+        r = add(key, said or x.get("Base") or BY_STRATA, options, said is not None and key in mine, type={"num": "num", "bool": "list", "list": "list"}.get(what, "text"), kind=what, at=at, help=x["Help"], group=x["G"],
+                **own, **({"int": not x.get("Dec")} if own else {}), **({"free": True} if x.get("Free") or what == "dir" else {"strict": True} if options else {}), **({"like": x["Like"]} if "Like" in x else {}))
+        if said is None:
+            r["default_source"] = "motore"
+        elif told and at == "args":
+            r["default_source"] = "comando dell'autore" if f"--{key}" in told["args"] else "scelto dal launcher"
+        stop = _stopped(x["Needs"], next((d["value"] for d in out if d["key"] == "drafting"), None), model.get("auto_drafter")) if x.get("Needs") else \
+            "Loop è spento: accendilo nella voce Loop." if x.get("If") == "loop" and loop["value"] == "off" else "La visione è spenta: accendila nella voce Visione." if at == "vision" and vision["value"] == "off" else None
+        if stop:  # resta in elenco, cosi' si salva e si azzera come le altre
+            r.update(value=r["profile"], blocked=stop)
+    if many:
+        r = add("parallel", _said(flags.get("parallel") or p.get("parallel")), min=1, max=64 if kind in ("qwen4", "glimmer") else 8, int=True)  # l'argomento vince sulla voce
         if loop and loop["value"] == "on":
             r.update(value=r["default"], blocked="Con Loop acceso il motore serve una richiesta per volta.")
     add("extra-args", BY_STRATA, type="text")
     for r in out:
-        r["quiet"] = r["value"] == BY_STRATA == r["default"] and not r.get("main") and r["key"] not in flags or r["key"].startswith("sampling.") and r["value"] == r["default"]
+        r["quiet"] = r["value"] == r["default"] and not r.get("main") and r["key"] not in flags and (r["value"] == BY_STRATA or "at" in r or r["key"].startswith("sampling."))
     return out
+
+
+def _stopped(needs, drafter, auto):
+    """Perche' una voce del drafter adesso non conta: e' spento, o e' quella dell'altro, che Strata toglie."""
+    if drafter == "off":
+        return "Il drafter è spento: accendilo nella voce Drafter."
+    names, used = {"mtp": "MTP", "dflash2": "DFlash 2"}, auto if drafter == "auto" else drafter
+    return f"Vale solo con {names[needs]}: sceglilo nella voce Drafter." if needs in names and used in names and used != needs else None
+
+
+def _choices(x, kind):
+    return [o for o in ((x or {}).get("OptBy", {}).get(kind) or (x or {}).get("Opt") or "").split(",") if o]
 
 
 def _said(v):
@@ -820,6 +886,13 @@ def _split(text):
 def check_value(row, value):
     """I limiti dell'app di Strata sui valori scritti a mano."""
     if row["key"] != "extra-args":
+        if value in (*row.get("options", ()), row.get("default"), row.get("profile")):
+            return
+        if len(value) > 2000 or not value.isprintable():
+            raise ValueError(f"valore non valido per {row['key']}")
+        hub.check_path(row["key"], row.get("kind"), value, ".bin", fresh=True)
+        if "like" in row and (not re.fullmatch(row["like"], value) or row["key"] == "aliases" and len(names := [a.strip() for a in value.split(",")]) != len({*names} - {""})):
+            raise ValueError(f"valore non valido per {row['key']}")
         if "min" in row:
             if not re.fullmatch(r"\d+" if row["int"] else r"\d+([.]\d+)?", value) or not row["min"] <= float(value) <= row["max"]:
                 raise ValueError(f"{row['key']} vuole un numero intero tra {row['min']} e {row['max']}" if row["int"] else f"{row['key']} vuole un numero tra {row['min']} e {row['max']}")
@@ -868,6 +941,35 @@ def api_key(model, own=""):
     return "", None
 
 
+def _write(j, r):
+    """Una voce della tabella, dove Strata la legge. Gli argomenti vanno anche tra quelli «tuoi» (user_args): altrimenti Strata ne ricalcola alcuni."""
+    key, value, at = r["key"], r["value"], r["at"]
+    x = next(x for x in DATA["params"] if x["K"] == key)
+    switch = x.get("Kind") == "bool"
+    gone = value == BY_STRATA or value == "off" and "off" in r["options"] and (switch or x.get("Base") == "off")  # dove spento non e' il default, si scrive
+    if at == "args":
+        off = _off_flag(x, _kind(j))
+        for where in ("args", "user_args"):
+            had = j.get(where) or []
+            new = _drop(had, f"--{key}", *([off] if off else [])) if switch or gone else _set(had, f"--{key}", value)
+            if switch and (value == "on" or value == "off" and off):
+                new.append(f"--{key}" if value == "on" else off)
+            if where in j or new:
+                j[where] = new
+        return
+    if at == "vision" and not isinstance(j.get("vision"), dict):  # visione spenta
+        return
+    where = j if at == "config" else j.setdefault(at, {})
+    if value == BY_STRATA or gone and at == "env":
+        where.pop(key.removeprefix(f"{at}."), None)
+    elif switch:
+        where[key] = x.get("On", "1") if at == "env" else value == "on"
+    elif x.get("Kind") == "text":
+        where[key] = [a.strip() for a in value.split(",")]  # l'unica e' aliases
+    else:
+        where[key.removeprefix(f"{at}.")] = value if at == "env" or not re.fullmatch(r"\d+([.]\d+)?", value) else float(value) if "." in value else int(value)
+
+
 def _applied(model, rows):
     """Il profilo con i valori scelti, scritti dove li scrive l'app di Strata per quella famiglia."""
     j = json.loads(Path(model["path"]).read_text(encoding="utf-8-sig"))
@@ -887,12 +989,18 @@ def _applied(model, rows):
         elif key == "drafting" and not r.get("blocked") and (value != _drafting(j) or value == "off" and _kind(j) in ONE_DRAFTER):  # spento nell'app: va scritto lo stesso, vedi _set_drafting
             _set_drafting(j, value)
         elif key == "vision" and (value != "off" or _vision(j) != "off" or _sees(j)):
-            _set_vision(j, value, hw.get("vram_gib"))
+            _set_vision(j, value, _place(model))
         elif key == "computer" and value != (j.get("ui_resource_profile") or "performance"):
             j["ui_resource_profile"] = value
+        elif "at" in r:
+            if value != r["profile"]:
+                _write(j, r)
         elif key.startswith("sampling.") or key in ("reasoning_budget_tokens", "parallel"):
             where, name = (j.get("sampling") or {}, key[9:]) if key.startswith("sampling.") else (j, key)
-            if value != _said(where.get(name)):
+            if value != r["profile"]:
+                for args in ("args", "user_args"):  # parallel di Glimmer: conta l'argomento
+                    if f"--{key}" in (j.get(args) or []):
+                        j[args] = _set(j[args], f"--{key}", None if value == BY_STRATA else value)
                 where.pop(name, None) if value == BY_STRATA else where.update({name: int(value) if value.isdigit() else float(value)})
                 if where is not j:
                     j["sampling"] = where

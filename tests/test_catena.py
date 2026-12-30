@@ -94,6 +94,11 @@ class Catena(unittest.TestCase):
         self.assertEqual(self.page(fatto + "hushed.add('strata0.2.42'); " + both)[1], "")
         self.assertIn('class="new"', self.page(fatto + novita + both)[0])
 
+    def test_ogni_motore_mostra_la_sua_versione(self):
+        seg = lambda v: self.page(f"S.engines.basalt.version = {json.dumps(v)}, S.engines.strata.version = '0.2.47', engineSeg().replace(/<[^>]+>/g, '|').replace(/[|]+/g, '|')")
+        self.assertEqual(seg("0.12.0"), "|Basalt |0.12.0|Strata |0.2.47|")
+        self.assertEqual(seg(None), "|Basalt|Strata |0.2.47|")  # non installato: niente numero
+
     def test_l_avviso_dice_cosa_porta_ai_modelli_sul_pc(self):
         riga = {"names": ["Qwen4 35B A3B NVFP4"], "titles": ["Uno <b>", "Due", "Tre", "Quattro", "Cinque"], "warn": ["Occhio"], "params": ["terse"]}
         vuota = {"names": ["Boh 9B"], "titles": [], "warn": [], "params": []}

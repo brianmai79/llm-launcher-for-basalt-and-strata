@@ -273,6 +273,19 @@ def one(i, card, ram):
 EYES = "Lettore di immagini"
 
 
+def eyes(i):
+    """Dove questa versione di Strata mette il lettore di immagini se non lo scegli tu; None se non lo dice."""
+    try:
+        if i["family"] == "nemochonk":
+            from strata_control import nemochonk_fit as n
+            from strata_control import nemochonk_family as fam
+            return n.vision_device(None, i["vram"], build=known(i["name"], fam.ALL_BUILDS))
+        from strata_control import dsv41_family, glimmer_family
+        return {"glimmer": glimmer_family, "deepseek": dsv41_family}[i["family"]].vision_device(i["vram"])
+    except Exception:  # prima della 0.2.47 alcune non c'erano
+        return None
+
+
 def extras(i):
     """I file che si possono aggiungere a un modello installato, con la dimensione e l'impronta che dichiara Strata."""
     def pin(name, file, repo, path, bytes_sha, **more):
@@ -294,7 +307,7 @@ def extras(i):
         if i["family"] == "nemochonk":
             from strata_control import nemochonk_family as n
             advised = n.default_dmtp5("cuda", {"vendor": "nvidia", "name": i.get("gpu")}, vram_gib=i.get("vram"))
-            return {"drafting": pin("DMTP 5", n.DMTP5_FILE, n.HF_REPO, n.DMTP5_FILE, n.FILES[n.DMTP5_FILE], advised=advised), "vision": pin(EYES, n.VISION_FILE, n.HF_REPO, n.VISION_FILE, n.FILES[n.VISION_FILE])}
+            return {"drafting": pin("DMTP 5", n.DMTP5_FILE, n.HF_REPO, n.DMTP5_FILE, n.FILES[n.DMTP5_FILE], advised=advised), "vision": pin(EYES, n.VISION_FILE, n.HF_REPO, n.VISION_FILE, n.FILES[n.VISION_FILE], where=eyes(i))}
         if i["family"] == "inkling":
             from strata_control import inkling_family as k
             return {"drafting": pin("DFlash 2", k.DFLASH2_FILE, k.DFLASH2_REPO, k.DFLASH2_Q_FILE, k.DFLASH2_Q_PIN)}
@@ -304,11 +317,11 @@ def extras(i):
         if i["family"] == "glimmer":
             from strata_control import glimmer_family as g
             return {"drafting": pin("DFlash 2", g.DFLASH_FILE, g.gsq_repo(), g.DFLASH_FILE, g.pin_of(g.DFLASH_FILE), revision=g.gsq_revision()),
-                    "vision": pin(EYES, g.MMPROJ_FILE, g.gsq_repo(), g.MMPROJ_FILE, g.pin_of(g.MMPROJ_FILE), revision=g.gsq_revision())}
+                    "vision": pin(EYES, g.MMPROJ_FILE, g.gsq_repo(), g.MMPROJ_FILE, g.pin_of(g.MMPROJ_FILE), revision=g.gsq_revision(), where=eyes(i))}
         if i["family"] == "deepseek":  # di questo Strata dichiara solo la dimensione: l'impronta si legge dalla pagina prima di scaricare
             from strata_control import dsv41_family as v
             return {"drafting": pin("DSpark 3", v.DSPARK_FILE, v.gsq_repo(), v.DSPARK_FILE, (v.DSPARK_BYTES, None), revision=v.gsq_revision()),
-                    "vision": pin(EYES, v.MMPROJ_FILE, v.gsq_repo(), v.MMPROJ_FILE, (v.VISION_BYTES, v.VISION_SHA256), revision=v.gsq_revision())}
+                    "vision": pin(EYES, v.MMPROJ_FILE, v.gsq_repo(), v.MMPROJ_FILE, (v.VISION_BYTES, v.VISION_SHA256), revision=v.gsq_revision(), where=eyes(i))}
     except Exception:  # nomi cambiati con un aggiornamento: si aggiungono dall'app di Strata
         pass
     return {}

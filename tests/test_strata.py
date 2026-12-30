@@ -249,7 +249,7 @@ class ListTest(unittest.TestCase):
         m = next(m for m in self.models() if m["version"] == p["model_name"])
         with mock.patch.dict("os.environ", {"STRATA_API_KEY": ""}):
             self.assertEqual(strata.api_key(m), ("sk-segreto", "profilo"))
-        self.assertEqual((m["profile"]["custom_source"], m["profile"]["vision"]), ("C:/m/Mio.gguf", True))
+        self.assertEqual((m["profile"]["custom_source"], bool(m["profile"]["vision"])), ("C:/m/Mio.gguf", True))
         self.assertEqual(strata.choices(m, [], HW)["vision"], [False, True])
 
     def test_with_loop_strata_keeps_the_drafter_off(self):

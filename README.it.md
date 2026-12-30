@@ -73,15 +73,15 @@ Mentre il modello lavora, la barra in alto mostra quanti token al secondo legge 
 
 ![Barra in alto mentre il modello scrive, con le velocità di lettura e di scrittura sotto «Modello caricato»](docs/img/it/speed.png)
 
-I parametri del motore stanno accanto alla memoria che userà il modello: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione. Per i modelli di Strata scegli le stesse cose della sua app: contesto, visione, drafter, ragionamento, Loop e quanto spazio lasciare agli altri programmi. A ogni modifica la memoria viene ricalcolata con le funzioni di Strata, e la pagina mostra gli argomenti che il motore riceverà. Se il drafter manca, si scarica o si prepara da qui; per Muse Glimmer, NemoChonk e DeepSeek si scarica anche il lettore di immagini. Il livello di ragionamento scelto viene scritto anche nella configurazione di Codex o di OpenCode. Il profilo salvato da Strata non viene mai modificato.
+I parametri del motore stanno accanto alla memoria che userà il modello: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione. Contesto, visione, drafter e ragionamento sono pulsanti con tutti e due i motori. Con Basalt c'è anche il formato della cache, con Strata ci sono Loop e quanto spazio lasciare agli altri programmi. In «Altre impostazioni» trovi tutti gli altri parametri che il motore accetta per quel modello, fino a un centinaio, divisi per argomento. Con i modelli di Strata la memoria viene ricalcolata a ogni modifica con le sue funzioni, e la pagina mostra gli argomenti che il motore riceverà. Se il drafter manca, si scarica o si prepara da qui; per Muse Glimmer, NemoChonk e DeepSeek si scarica anche il lettore di immagini. Il livello di ragionamento scelto viene scritto anche nella configurazione di Codex o di OpenCode. Il profilo salvato da Strata non viene mai modificato.
 
 ![Cruscotto con i tre passi a sinistra, e la memoria usata dal modello accanto ai parametri del motore](docs/img/it/dashboard.png)
 
-### Sfogliare i modelli che Strata supporta
+### Sfogliare i modelli che ogni motore supporta
 
-«Modelli di Strata», in alto nel Cruscotto, ha lo stesso elenco dell'app di Strata, perché lo legge da Strata. Di ogni versione dice se entra nel tuo PC, quanto c'è da scaricare e chi l'ha pubblicata. Puoi scegliere un autore, tenere solo quelli che segui o solo le versioni che entrano, e vedere cosa ha aggiunto o tolto ogni release di Strata. Le versioni che spunti compaiono nell'elenco dei modelli e nella Mappa.
+L'elenco in alto nel Cruscotto segue il motore scelto. «Modelli di Basalt» ha i modelli che la tua versione di Basalt sa caricare, con i pacchetti ufficiali e quelli dei profili che segui. «Modelli di Strata» ha lo stesso elenco dell'app di Strata, perché lo legge da lì. Di ogni versione dice se entra nel tuo PC, quanto c'è da scaricare e chi l'ha pubblicata. Puoi scegliere un autore e tenere solo quelli che segui o solo le versioni che entrano. Per Strata vedi anche cosa ha aggiunto o tolto ogni release. Le versioni che spunti compaiono nell'elenco dei modelli e nella Mappa.
 
-L'elenco si può guardare anche prima di installare Strata. In quel caso il launcher propone di scaricare il componente ufficiale di Strata che lo contiene, 65 MB da GitHub.
+L'elenco di Strata si può guardare anche prima di installarla. In quel caso il launcher propone di scaricare il componente ufficiale di Strata che lo contiene, 65 MB da GitHub.
 
 I modelli che non sono nel catalogo di Strata hanno l'etichetta «Non ufficiale». Se l'autore li pubblica già pronti e dà il comando per avviarli, il launcher li scarica e li avvia con quei parametri, che puoi cambiare. [Come funziona](docs/guida.md#versioni-di-strata-non-ufficiali).
 

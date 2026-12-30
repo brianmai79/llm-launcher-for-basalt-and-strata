@@ -744,9 +744,9 @@ class App:
         same = bool(on and on["slug"]) and (on["id"] == m["id"] if on["id"] else on["slug"] == (m["version"] or "").lower())
         return same and ("values" not in on or self._alike(n, m, on["values"]))
 
-    def _alike(self, n, m, was):
+    def _alike(self, n, m, was, rows=None):
         """I valori di allora sono quelli di adesso? Una voce che allora non c'era vale se e' rimasta come nel profilo."""
-        rows = {p["key"]: p for p in self.engines[n].params(m, self._saved_for(n, m))}
+        rows = {p["key"]: p for p in rows or self.engines[n].params(m, self._saved_for(n, m))}
         return was.keys() - {"vision-mode"} <= rows.keys() and all(p["value"] == was.get(k, p.get("profile")) for k, p in rows.items())  # vision-mode adesso e' dentro vision
 
     def _values(self, n, m):
@@ -953,7 +953,7 @@ class App:
         e, mine = self.engines[n], self._saved_for(n, m)
         rows = hasattr(e, "fit_with") and e.params(m, {**mine, **e.pick(e.params(m, mine), drafter, context, vision)})
         got = self.measured.get(self._key(n, m))
-        if rows and got and got["sig"] == {**self._sig(n, m), "valori": {r["key"]: r["value"] for r in rows}}:  # con questi valori si e' gia' caricato qui
+        if rows and got and {**got["sig"], "valori": None} == {**self._sig(n, m), "valori": None} and self._alike(n, m, got["sig"]["valori"], rows):  # con questi valori si e' gia' caricato qui
             return {**m["fit"], "v": "ok"}
         return rows and e.fit_with(m, rows, self.hw) or m["fit"]
 
@@ -1506,8 +1506,8 @@ class App:
                 continue
             if not re.fullmatch(r"[\w.,:+-]{1,40}", str(v)):
                 raise ValueError(f"valore non valido per {k}")
-            # alcune voci accettano anche una parola, come "auto": si riconoscono dal valore attuale
-            if rows[k].get("type") == "num" and not re.fullmatch(r"[a-z_-]+", rows[k]["value"]) and not re.fullmatch(r"\d+([.]\d+)?", str(v)):
+            # alcune voci accettano anche una parola, come "auto": si riconoscono dalle scelte o dal valore attuale
+            if rows[k].get("type") == "num" and v not in rows[k].get("options", ()) and not re.fullmatch(r"[a-z_-]+", rows[k]["value"]) and not re.fullmatch(r"-?\d+([.]\d+)?", str(v)):
                 raise ValueError(f"{k} vuole un numero")
         with self.lock:
             mine = {**self._saved_for(a["engine"], m), **values}
@@ -1522,6 +1522,7 @@ class App:
             job.update(None, "Leggo i modelli su Hugging Face")
             # i repository dei file sul PC si leggono anche se il profilo non e' piu' seguito: servono per il link e per le nuove versioni
             mine = {m["repo"] for f in self.found.values() for m in f["models"] if m["path"] and self._muted(m.get("repo"))}
+            mine.update(*(e.declared(self.data) for e in self.engines.values() if hasattr(e, "declared")))
             errors = self.scan(self.settings["hf_user"], self.data / "hf.json", [*self.settings["follow"], *sorted(mine)])["errors"]
             if any(hasattr(e, "read_catalog") for e in self.engines.values()):
                 job.update(None, "Leggo quali modelli supporta Strata")

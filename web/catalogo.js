@@ -1,19 +1,24 @@
 'use strict';
-// ---------- i modelli che Strata supporta, dal suo catalogo: il riquadro del Cruscotto ----------
+// ---------- i modelli che il motore scelto supporta: il riquadro del Cruscotto. Strata li dice nel suo catalogo, Basalt nella versione installata ----------
 let catOpen = false, catFamily = '', catWho = '', catFit = false; // catWho: '' tutti, 'mine' quelli che segui, altrimenti un autore
 const QWEN38 = 'Qwen3.8 Flash Next';
 const FAMILY = { qwen: QWEN38, swift: QWEN38, coder: QWEN38, unsloth: QWEN38, gyro: QWEN38, nvfp4: QWEN38, 'qwen4-35b-a3b': 'Qwen4 35B A3B', nemochonk: 'Mistral 5 Nano', glimmer: 'Muse Glimmer 1.5 30B', 'hy4-flash': 'Hy4 Flash', 'ling-3.2-air': 'Ling 3.2 Air' };
-const catFamilyOf = m => FAMILY[m.family] || (m.title || m.family || '').replaceAll('-', ' '); // una famiglia nuova si vede con il nome di Strata
-const quantOf = m => m.pick ? ({ swift: 'Swift ', coder: 'Coder ' }[m.family] || '') + m.pick.model.replace('UkisAI-', '').replace('AD-Uncensored-', 'Uncensored ').replace('-abliterated', ' abliterated').replace(/^(GSQ-RCO-)?(CHiPS-)?/, (_, a, b) => (a ? 'GSQ-RCO ' : '') + (b ? 'CHiPS ' : '')) : m.name;
+const onBasalt = () => sel.engine === 'basalt';
+const catFamilyOf = m => m.engine === 'basalt' ? (m.model_id || m.name).replaceAll('-', ' ') : FAMILY[m.family] || (m.title || m.family || '').replaceAll('-', ' '); // una famiglia nuova si vede con il nome di Strata
+const quantOf = m => m.pick ? ({ swift: 'Swift ', coder: 'Coder ' }[m.family] || '') + m.pick.model.replace('UkisAI-', '').replace('AD-Uncensored-', 'Uncensored ').replace('-abliterated', ' abliterated').replace(/^(GSQ-RCO-)?(CHiPS-)?/, (_, a, b) => (a ? 'GSQ-RCO ' : '') + (b ? 'CHiPS ' : '')) : m.engine === 'basalt' ? shortName(m) : m.name;
 const strataRows = () => (S.engines.strata?.models || []).filter(m => m.pick || (m.path && m.family)); // quelle del catalogo, e i tuoi file già installati
-const listedIn = l => l.filter(m => m.pick).length;
-const fitsIn = l => l.filter(m => m.pick && ['ok', 'limite'].includes(m.fit.v)).length;
+const catModels = () => onBasalt() ? S.engines.basalt.models : strataRows();
+const inList = m => m.engine === 'basalt' ? !!m.repo && !!m.version : !!m.pick; // gli altri sono file tuoi, o modelli senza un file pubblicato
+const listedIn = l => l.filter(inList).length;
+const fitsIn = l => l.filter(m => inList(m) && ['ok', 'limite'].includes(m.fit.v)).length;
 const versionsText = n => n === 1 ? '1 versione' : `${n} versioni`;
 const followed = () => new Set(profiles().map(p => low(p.name)));
 
+const catAuthors = () => [...new Set(catModels().filter(m => m.repo).map(m => m.author))].sort((a, b) => a.localeCompare(b));
+const whose = () => catWho === 'mine' || catAuthors().includes(catWho) ? catWho : ''; // un autore scelto per l'altro motore qui non c'è
 function catRows() {
-  const mine = followed();
-  return strataRows().filter(m => (!catFit || ['ok', 'limite'].includes(m.fit.v)) && (!catWho || (catWho === 'mine' ? mine.has(low(m.author)) : m.author === catWho)));
+  const mine = followed(), who = whose();
+  return catModels().filter(m => (!catFit || ['ok', 'limite'].includes(m.fit.v)) && (!who || (who === 'mine' ? mine.has(low(m.author)) : m.author === who)));
 }
 function catState() { // cosa manca, o cosa si può aggiornare
   const c = S.support, j = live?.job, card = (title, text, button = '') => `<div class="empty"><div><b>${title}</b><p class="muted">${text}</p></div>${button}</div>`;
@@ -39,28 +44,30 @@ function catNews() { // cosa hanno aggiunto o tolto le release di Strata
     ${on ? `<ul class="small">${rows.slice(1).map(r => `<li><b>${esc(r.tag.replace(/^v/, ''))}</b> <span class="muted">${shortDay(r.date)}</span>${line(r)}</li>`).join('')}</ul>` : ''}</div>`;
 }
 function catGrid() {
-  const rows = catRows(), all = strataRows(), mine = followed(), by = Map.groupBy(rows, catFamilyOf), names = [...by.keys()].sort((a, b) => listedIn(by.get(b)) - listedIn(by.get(a)) || a.localeCompare(b));
+  const rows = catRows(), all = catModels(), who = whose(), mine = followed(), by = Map.groupBy(rows, catFamilyOf), names = [...by.keys()].sort((a, b) => listedIn(by.get(b)) - listedIn(by.get(a)) || a.localeCompare(b));
   const now = by.has(catFamily) ? catFamily : by.has(catFamilyOf(current() || {})) ? catFamilyOf(current()) : names[0], list = by.get(now) || [];
-  const authors = [...new Set(all.filter(m => m.repo).map(m => m.author))].sort((a, b) => a.localeCompare(b)), count = (l, vs, v) => { const n = l.filter(m => m.pick && vs.includes(m.fit.v)).length; return n ? `<span title="${VERDICT[v][0]}">${icon(v)}${n}</span>` : ''; };
-  const pickers = `<div class="pickers"><div class="seg" role="group" aria-label="Autori"><button data-catwho="" data-k="cat:all" aria-pressed="${!catWho}">Tutti gli autori · ${listedIn(all)}</button><button data-catwho="mine" data-k="cat:mine" aria-pressed="${catWho === 'mine'}">Solo quelli che segui · ${listedIn(all.filter(m => mine.has(low(m.author))))}</button></div>
-    <select id="cat-author" data-k="cat:author" aria-label="Un autore solo"><option value="">Un autore…</option>${authors.map(a => `<option ${a === catWho ? 'selected' : ''} value="${esc(a)}">${esc(a)}</option>`).join('')}</select>
+  const authors = catAuthors(), count = (l, vs, v) => { const n = l.filter(m => inList(m) && vs.includes(m.fit.v)).length; return n ? `<span title="${VERDICT[v][0]}">${icon(v)}${n}</span>` : ''; };
+  const pickers = `<div class="pickers"><div class="seg" role="group" aria-label="Autori"><button data-catwho="" data-k="cat:all" aria-pressed="${!who}">Tutti gli autori · ${listedIn(all)}</button><button data-catwho="mine" data-k="cat:mine" aria-pressed="${who === 'mine'}">Solo quelli che segui · ${listedIn(all.filter(m => mine.has(low(m.author))))}</button></div>
+    <select id="cat-author" data-k="cat:author" aria-label="Un autore solo"><option value="">Un autore…</option>${authors.map(a => `<option ${a === who ? 'selected' : ''} value="${esc(a)}">${esc(a)}</option>`).join('')}</select>
     <label class="chip"><input type="checkbox" id="cat-fit" data-k="cat:fit" ${catFit ? 'checked' : ''}>Solo quelli che entrano</label><span class="muted tot" role="status">${versionsText(listedIn(rows))}, ${fitsIn(rows) === 1 ? '1 entra' : `${fitsIn(rows)} entrano`}</span></div>`;
   if (!rows.length) return `${pickers}<p class="muted">Nessuna versione con questi filtri.</p>`;
   const fam = n => { const l = by.get(n), here = l.filter(m => m.path).length, stars = l.filter(m => !m.path && isChosen(m)).length;
     return `<button class="fam" data-family="${esc(n)}" data-k="fam:${esc(n)}" aria-pressed="${n === now}"><b translate="no">${esc(n)}</b><span class="n">${listedIn(l)}</span><span class="small muted">${count(l, ['ok', 'limite'], 'ok')}${count(l, ['lento'], 'lento')}${count(l, ['?'], '?')}${here ? `<span>${here} <span>sul PC</span></span>` : ''}${stars ? `<span>${star}${stars}</span>` : ''}</span></button>`; };
   const groups = [...Map.groupBy(list, m => m.author)].sort(([a, l], [b, k]) => mine.has(low(b)) - mine.has(low(a)) || k.length - l.length);
   return `${pickers}<div class="fgrid"><div class="fcol">${names.map(fam).join('')}</div><div class="fcol"><div class="line"><h3 translate="no">${esc(now)}</h3><span class="muted">${versionsText(listedIn(list))}, ${groups.length === 1 ? '1 autore' : `${groups.length} autori`}</span></div>
-    ${groups.map(([a, l]) => `<div class="auth"><div class="line">${l[0].repo ? `<b translate="no">${esc(a)}</b>` : '<b>Autore sconosciuto</b>'}${mine.has(low(a)) ? '<span class="tag follows">lo segui</span>' : ''}</div>
-      ${byRepo(l).map(r => `${r[0].repo ? `<span class="small">${hub(r[0].repo, `${esc(r[0].repo.split('/')[1])} ↗`)}</span>` : ''}<div class="vers">${r.map(m => versionBox(m, quantOf(m))).join('')}</div>`).join('')}</div>`).join('')}</div></div>`;
+    ${groups.map(([a, l]) => `<div class="auth"><div class="line">${l[0].repo ? `<b translate="no">${esc(a)}</b>` : `<b>${l[0].version ? 'Autore sconosciuto' : 'Senza un file pubblicato'}</b>`}${mine.has(low(a)) ? '<span class="tag follows">lo segui</span>' : ''}</div>
+      ${byRepo(l).map(r => `${r[0].repo ? `<span class="small">${hub(r[0].repo, `${esc(r[0].repo.split('/')[1])} ↗`)}</span>` : ''}<div class="vers">${r.map(m => m.version ? versionBox(m, quantOf(m)) : `<p class="small muted">${esc(m.fit.why)}</p>`).join('')}</div>`).join('')}</div>`).join('')}</div></div>`;
 }
 function catalogPanel() {
-  const box = $('catalog'), c = S.support;
-  box.hidden = sel.view !== 'cruscotto' || !c;
+  const box = $('catalog'), basalt = onBasalt(), c = basalt ? S.engines.basalt : S.support, title = basalt ? 'Modelli di Basalt' : 'Modelli di Strata';
+  box.hidden = sel.view !== 'cruscotto' || (basalt ? !c.models.length : !c);
   if (box.hidden) return;
-  const all = strataRows(), chosen = all.filter(m => !m.path && isChosen(m)).length;
-  const say = !c.version ? '' : catOpen ? `Catalogo di Strata ${esc(c.version)}, letto il ${day(c.at)}. Le versioni che scegli compaiono tra i modelli e nella Mappa.`
-    : `Catalogo di Strata ${esc(c.version)}: ${versionsText(listedIn(all))}, ${fitsIn(all) === 1 ? '1 entra' : `${fitsIn(all)} entrano`}${chosen ? `, ${chosen === 1 ? '1 scelta' : `${chosen} scelte`}` : ''}.`;
-  put(box, `<div class="top"><h2>Modelli di Strata</h2><p class="muted">${say}</p>${catOpen ? '<button class="btn" data-scan="1" data-k="scan3">Cerca novità</button>' : ''}${c.version ? `<button class="btn" data-cat="panel" data-k="cat:panel" aria-expanded="${catOpen}">${catOpen ? 'Nascondi' : 'Mostra'}</button>` : ''}</div>${catState()}${catOpen && c.version ? catGrid() + catNews() : ''}`);
+  box.ariaLabel = title;
+  const all = catModels(), show = basalt || c.version, chosen = all.filter(m => !m.path && isChosen(m)).length;
+  const count = `${versionsText(listedIn(all))}, ${fitsIn(all) === 1 ? '1 entra' : `${fitsIn(all)} entrano`}${chosen ? `, ${chosen === 1 ? '1 scelta' : `${chosen} scelte`}` : ''}.`;
+  const say = basalt ? catOpen ? 'I modelli che questa versione di Basalt sa caricare. Le versioni che scegli compaiono tra i modelli e nella Mappa.' : c.version ? `Basalt ${esc(c.version)}: ${count}` : count : !c.version ? '' : catOpen ? `Catalogo di Strata ${esc(c.version)}, letto il ${day(c.at)}. Le versioni che scegli compaiono tra i modelli e nella Mappa.`
+    : `Catalogo di Strata ${esc(c.version)}: ${count}`;
+  put(box, `<div class="top"><h2>${title}</h2><p class="muted">${say}</p>${catOpen ? '<button class="btn" data-scan="1" data-k="scan3">Cerca novità</button>' : ''}${show ? `<button class="btn" data-cat="panel" data-k="cat:panel" aria-expanded="${catOpen}">${catOpen ? 'Nascondi' : 'Mostra'}</button>` : ''}</div>${basalt ? '' : catState()}${catOpen && show ? catGrid() + (basalt ? '' : catNews()) : ''}`);
 }
 document.addEventListener('click', ev => {
   const d = ev.target.closest('button')?.dataset;
@@ -68,7 +75,7 @@ document.addEventListener('click', ev => {
   if (d.cat === 'stop') return $('job-stop').click();
   if (d.cat === 'panel') catOpen = !catOpen;
   else if (d.cat === 'news') unfolded.delete('news strata') || unfolded.add('news strata');
-  else if (d.cat === 'author') { [catOpen, catWho, catFit] = [true, d.name, false]; }
+  else if (d.cat === 'author') { [catOpen, catWho, catFit] = [true, d.name, false]; if (onBasalt()) go({ engine: 'strata', id: '' }); }
   else if (d.catwho != null) catWho = d.catwho;
   else if (d.family) catFamily = d.family;
   else return;

@@ -1,0 +1,421 @@
+# Da data/flags.toml di Basalt 0.12.0 (MIT, Jesús Gulfo), senza le spiegazioni
+
+[engine]
+help.flag = {}
+model.flag = {value = "FILE", type = "string", by_hand = false}
+expert-profile.flag = {value = "P", type = "string", by_hand = false}
+expert-profile.doc = {default = "`data/profiles/<arch>-<layers>x<experts>.prof`"}
+tokens.flag = {value = "LIST", type = "custom", by_hand = true}
+tokens.doc = {binary = "CLI", default = "required"}
+tokens-file.flag = {value = "PATH", type = "custom", by_hand = true}
+ple-io.flag = {value = "direct|ram", type = "string", default = "direct", models = ["qwen4exp", "deepseek41", "hy4flash"]}
+ple-io.doc = {default = "`direct`"}
+ple-row-cache.flag = {value = "N", type = "i64", default = 1048576, models = ["qwen4exp", "deepseek41"]}
+ple-row-cache.doc = {default = "1048576 (`0` = off)"}
+ple-inflight.flag = {value = "N", type = "int", default = 256, models = ["qwen4exp"]}
+ple-inflight.doc = {default = "256"}
+ple-delay-us.flag = {value = "U", type = "f64", default = 0.0, models = ["qwen4exp"], by_hand = true}
+ple-delay-us.doc = {binary = "engine", default = "0"}
+kv.flag = {value = "FORMAT", type = "string", models = ["qwen4exp", "deepseek41", "qwen35", "qwen35moe", "hy4flash", "inkling2", "ernie55", "gemma4", "mistral5", "museglimmer"]}
+kv.doc = {default = "Flash-Next `fp16`, Qwen4-35B-A3B `fp16`, DeepSeek `fp8`, Qwen3.8-27B `fp16`, Qwen3.6-35B-A3B `fp16`, Hy4-flash `fp16`, Inkling 2 Mini `fp16`, ERNIE-5.5-Flash `fp8`, Gemma 4 `fp16`, Mistral 5 Nano `fp8`, Muse Glimmer 1.5 `fp16`"}
+kv-resident.flag = {value = "N|host|auto", type = "custom", models = ["qwen4exp", "qwen35", "qwen35moe", "mistral5", "museglimmer"]}
+kv-resident.doc = {default = "0"}
+kv-disk.flag = {value = "DIR", type = "string", models = ["qwen4exp"], by_hand = false}
+kv-disk.doc = {default = "none (off)"}
+serve.flag = {by_hand = true}
+exp.flag = {value = "NAME=VALUE[,...]", type = "custom", models = ["qwen4exp"], by_hand = true}
+gpu.flag = {value = "A,B,..|all", type = "string"}
+gpu-mode.flag = {value = "MODE", type = "string"}
+gpu-share.flag = {value = "A,B,..", type = "string"}
+gpu-plan.flag = {by_hand = true}
+gpu-plan.doc = {binary = "engine", default = ""}
+plan-reclaim-mib.flag = {value = "CARD:MIB,..", type = "custom", by_hand = true}
+plan-reclaim-mib.doc = {binary = "engine", default = "none"}
+mtp-window.flag = {value = "N", type = "i64", default = 32768, models = ["qwen4exp"]}
+mtp-window.doc = {default = "32768 (`0` = all)"}
+stop-eos.flag = {}
+stop-eos.doc = {binary = "CLI", default = "off"}
+eos-ids.flag = {value = "LIST", type = "custom"}
+eos-ids.doc = {binary = "engine", default = "the pack's"}
+prompt-cache-root.flag = {value = "N", type = "i64", min = 0, default = 2048}
+prompt-cache-root.doc = {default = "2048 (`0` = never)"}
+stall-seconds.flag = {value = "N", type = "int", default = 60}
+stall-seconds.doc = {default = "60 (`0` = never)"}
+max-new.flag = {value = "N", type = "i64", default = 16}
+max-new.doc = {binary = "CLI", default = "16"}
+max-context.flag = {value = "N", type = "i64", default = 8192}
+max-context.doc = {default = "8192"}
+rope-scaling.flag = {value = "T", type = "string", models = ["qwen4exp", "qwen35", "qwen35moe"]}
+rope-scaling.doc = {default = "model's, else `none`"}
+rope-scale.flag = {value = "F", type = "f64", default = 0.0, models = ["qwen4exp", "qwen35", "qwen35moe"]}
+rope-scale.doc = {default = "model's, else 1"}
+rope-freq-base.flag = {value = "N", type = "f64", default = 0.0, models = ["qwen4exp", "qwen35", "qwen35moe"]}
+rope-freq-base.doc = {default = "0 (model's own)"}
+rope-freq-scale.flag = {value = "F", type = "f64", default = 0.0, models = ["qwen4exp", "qwen35", "qwen35moe"]}
+yarn-orig-ctx.flag = {value = "N", type = "f64", default = 0.0, models = ["qwen4exp", "qwen35", "qwen35moe"]}
+yarn-orig-ctx.doc = {default = "0 (the model's 262144), auto, 1, 32, 1"}
+yarn-ext-factor.flag = {value = "F", type = "f64", default = -1.0, models = ["qwen4exp", "qwen35", "qwen35moe"]}
+yarn-attn-factor.flag = {value = "F", type = "f64", default = 1.0, models = ["qwen4exp", "qwen35", "qwen35moe"]}
+yarn-beta-fast.flag = {value = "F", type = "f64", default = 32.0, models = ["qwen4exp", "qwen35", "qwen35moe"]}
+yarn-beta-slow.flag = {value = "F", type = "f64", default = 1.0, models = ["qwen4exp", "qwen35", "qwen35moe"]}
+greedy.flag = {}
+greedy.doc = {binary = "CLI", default = "on"}
+seed.flag = {value = "S", type = "custom", default = 0}
+seed.doc = {binary = "CLI", default = ""}
+top-k.flag = {value = "N", type = "int", default = 20}
+top-p.flag = {value = "F", type = "custom", default = 0.95}
+temperature.flag = {value = "F", type = "custom", default = 1.0}
+dump-residual.flag = {value = "PATH", type = "string", models = ["qwen4exp"], by_hand = true}
+dump-residual.doc = {binary = "CLI"}
+dump-routing.flag = {value = "PATH", type = "string", models = ["qwen4exp"], by_hand = true}
+dump-routing.doc = {binary = "CLI"}
+no-capture.flag = {models = ["qwen4exp"]}
+no-capture.doc = {binary = "CLI"}
+vision.flag = {}
+vision-external.flag = {}
+vision-external.doc = {binary = "serve", default = "off"}
+no-prompt-skip.flag = {models = ["deepseek41"]}
+no-prompt-skip.doc = {default = "off"}
+prompt-cache.flag = {value = "N", type = "int", min = 0, default = 6}
+prompt-cache.doc = {default = "6"}
+checkpoint-pool-mib.flag = {value = "N", type = "count", default = 4096}
+checkpoint-pool-mib.doc = {default = "4096"}
+conversation-cache-mib.flag = {value = "N", type = "count", default = 0}
+conversation-cache-mib.doc = {default = "0 (off)"}
+conversation-cache-page-lock.flag = {value = "on|off", type = "choice", choices = ["on", "off"], default = "on"}
+conversation-cache-page-lock.doc = {default = "on"}
+conversation-cache-prefault-mib.flag = {value = "N", type = "count", default = 0}
+conversation-cache-prefault-mib.doc = {default = "0 (off)"}
+conversation-cache-slots.flag = {value = "N", type = "count", default = 4}
+conversation-cache-slots.doc = {default = "4"}
+conversation-cache-min-free-mib.flag = {value = "N", type = "count", default = 2560}
+conversation-cache-min-free-mib.doc = {default = "2560"}
+ram-reserve-mib.flag = {value = "N", type = "count", default = 2048}
+ram-reserve-mib.doc = {default = "2048"}
+conversation-cache-min-tokens.flag = {value = "N", type = "count", default = 0}
+conversation-cache-min-tokens.doc = {default = "0"}
+conversation-idle-seconds.flag = {value = "S", type = "int", default = 0}
+conversation-idle-seconds.doc = {default = "0 (never)"}
+conversation-cache-disk-min-tokens.flag = {value = "N", type = "count", default = -1}
+conversation-cache-disk-min-tokens.doc = {default = "the model's floor (8192 for most)"}
+conversation-cache-disk-mib.flag = {value = "N", type = "count", default = 0}
+conversation-cache-disk-mib.doc = {default = "0 (off)"}
+conversation-cache-disk-queue-mib.flag = {value = "N", type = "count", default = 4096}
+conversation-cache-disk-queue-mib.doc = {default = "4096"}
+conversation-cache-eviction.flag = {value = "NAME", type = "choice", choices = ["lru", "value"], default = "lru"}
+conversation-cache-eviction.doc = {default = "`lru`"}
+conversation-cache-park-mode.flag = {value = "NAME", type = "choice", choices = ["auto", "stream", "image"], default = "auto"}
+conversation-cache-park-mode.doc = {default = "`auto`"}
+conversation-cache-dir.flag = {value = "DIR", type = "string", by_hand = false}
+conversation-cache-dir.doc = {default = "model cache folder"}
+vram-elastic.flag = {models = ["qwen4exp"]}
+vram-elastic.doc = {default = "off"}
+vram-segment-mib.flag = {value = "N", type = "i64", default = 512, models = ["qwen4exp"]}
+vram-segment-mib.doc = {default = "512"}
+max-running.flag = {value = "N", type = "int", min = 0, default = 0, except = ["ernie55", "glm5next"]}
+prompt-cache-every.flag = {value = "N", type = "i64", min = 0, default = 0, models = ["qwen4exp", "museglimmer"]}
+prompt-cache-every.doc = {default = "`0` (off)"}
+late-edit-checkpoint.flag = {models = ["mistral5", "museglimmer"]}
+late-edit-checkpoint.doc = {default = "off"}
+turn-token.flag = {value = "ID", type = "i64", default = -1}
+turn-token.doc = {default = "the pack's"}
+tail-role-token.flag = {value = "ID", type = "i64", default = -1}
+tail-role-token.doc = {default = "-1 (off)"}
+short-read.flag = {value = "N", type = "i64", min = 0, default = 64, models = ["qwen4exp"]}
+short-read.doc = {default = "64 (`0` = off)"}
+suffix-draft.flag = {value = "N", type = "int", default = 3, models = ["qwen4exp", "deepseek41", "qwen35", "qwen35moe", "hy4flash", "inkling2", "ernie55", "gemma4"]}
+suffix-draft.doc = {default = "3 (`0` = the drafter only)"}
+spec.flag = {value = "N", type = "int", default = 0, models = ["qwen4exp", "deepseek41", "qwen35", "qwen35moe", "hy4flash", "inkling2", "ernie55", "gemma4", "glm5next", "mistral5", "museglimmer"]}
+spec.doc = {default = "8 (MTP; 4 on Mistral 5 Nano), 8 with `--suffix-draft` or 6 with `--suffix-draft 0` (DeepSeek DSpark / Hy4 DFly2), 16 (Qwen3.8-27B, Muse Glimmer 1.5 30B; Inkling 2 Mini with `--suffix-draft`, 8 with `--suffix-draft 0`), 8 (ERNIE-5.5 DSpark), else 0"}
+drafter.flag = {value = "NAME", type = "choice", choices = ["mtp", "dflash2", "dmtp"], default = "", models = ["qwen4exp"]}
+drafter.doc = {default = "`dmtp` on one card or beside a peer when the pack has its section, else `dflash2`, else `mtp`"}
+dmtp-weights.flag = {value = "FORMAT", type = "choice", choices = ["bf16", "nvfp4"], default = "nvfp4", models = ["qwen4exp"]}
+draft-vocab.flag = {value = "FILE", type = "string", models = ["inkling2", "mistral5", "qwen4exp"], by_hand = false}
+draft-vocab.doc = {default = "Inkling 2 Mini: the shipped `data/draft-vocab/inkling2-dflash2.txt`; Mistral 5 Nano: the shipped `data/draft-vocab/mistral5-mtp.txt`; Qwen4-35B-A3B: the pack's"}
+draft-experts.flag = {value = "N", type = "int", default = 32, models = ["deepseek41", "ernie55"]}
+draft-experts.doc = {default = "DeepSeek 32; ERNIE-5.5-Flash sized by the main card's free VRAM"}
+relaxed-drafting.flag = {value = "[P]", type = "custom", models = ["qwen4exp"]}
+relaxed-drafting.doc = {default = "off"}
+route-tail-skip.flag = {value = "[R]", type = "custom", models = ["qwen4exp", "deepseek41", "hy4flash", "ernie55"]}
+route-tail-skip.doc = {default = "off"}
+route-prior.flag = {value = "[LAMBDA]", type = "custom", models = ["qwen4exp", "deepseek41", "hy4flash", "ernie55"]}
+route-prior.doc = {default = "off"}
+grammar.flag = {value = "on|off", type = "choice", choices = ["on", "off"], default = "off"}
+script-filter.flag = {value = "M", type = "choice", choices = ["auto", "ban-cjk", "ban-latin", "off"], default = "off"}
+script-filter.doc = {default = "off"}
+more-samplers.flag = {value = "on|off", type = "choice", choices = ["on", "off"], default = "off"}
+kv-pool.flag = {value = "on|full|N", type = "custom", default = "on"}
+mtp-max-t.flag = {value = "M", type = "int", min = 0, default = 0, models = ["qwen4exp"]}
+mtp-max-t.doc = {default = "0 (= `spec`)"}
+adapter.flag = {value = "FILE[,...]", type = "string", models = ["qwen4exp", "museglimmer", "mistral5", "deepseek41"], by_hand = false}
+adapter.doc = {where = "entry only", default = "off"}
+prefill.flag = {value = "CHUNK", type = "custom", default = "auto", models = ["qwen4exp"]}
+prefill.doc = {default = "`auto`"}
+no-pool.flag = {models = ["qwen4exp"]}
+no-pool.doc = {binary = "CLI"}
+dump-mixed.flag = {value = "PATH", type = "string", models = ["qwen4exp"], by_hand = true}
+dump-final-r.flag = {value = "FILE", type = "string", models = ["qwen4exp"], by_hand = true}
+stage-timing.flag = {models = ["qwen4exp"], by_hand = true}
+stage-timing.doc = {binary = "CLI"}
+graph-only.flag = {models = ["qwen4exp"], by_hand = true}
+graph-only.doc = {binary = "CLI"}
+gpu-only-full.flag = {models = ["qwen4exp"], by_hand = true}
+gpu-only-full.doc = {binary = "CLI"}
+stats.flag = {models = ["qwen4exp"], by_hand = true}
+stats.doc = {binary = "CLI"}
+profile.flag = {models = ["qwen4exp"], by_hand = true}
+profile.doc = {binary = "serve"}
+wait-stats.flag = {models = ["qwen4exp"], by_hand = true}
+wait-stats.doc = {binary = "serve"}
+gap-warnings.flag = {value = "[N|all]", type = "custom", by_hand = true}
+gap-warnings.doc = {binary = "serve"}
+trace-ring.flag = {value = "SECONDS", type = "custom", by_hand = true}
+trace-ring.doc = {binary = "serve"}
+trace-dir.flag = {value = "DIR", type = "string", by_hand = true}
+trace-dir.doc = {binary = "serve"}
+trace-gap-ms.flag = {value = "MS", type = "custom", by_hand = true}
+trace-gap-ms.doc = {binary = "serve"}
+decode-timing.flag = {models = ["qwen4exp"], by_hand = true}
+decode-timing.doc = {binary = "serve"}
+draft-log.flag = {value = "FILE", type = "string", models = ["qwen4exp", "deepseek41", "qwen35", "qwen35moe", "hy4flash", "inkling2", "ernie55", "gemma4", "glm5next", "mistral5", "museglimmer"], by_hand = true}
+draft-log.doc = {binary = "serve"}
+reproducible.flag = {}
+reproducible.doc = {binary = "serve"}
+force-zero-doorbell.flag = {models = ["qwen4exp"], by_hand = true}
+force-zero-doorbell.doc = {binary = "serve"}
+ppl-base.flag = {value = "FILE", type = "string", by_hand = true}
+ppl-base.doc = {binary = "serve", default = ""}
+ppl-out.flag = {value = "FILE", type = "string", by_hand = true}
+gpu-stages.flag = {models = ["qwen4exp"], by_hand = true}
+gpu-stages.doc = {binary = "CLI"}
+expert-profile-save.flag = {value = "P", type = "string", models = ["qwen4exp", "deepseek41"], by_hand = true}
+expert-profile-save.doc = {default = "off"}
+expert-profile-save-every.flag = {value = "F", type = "f64", default = 10.0, models = ["qwen4exp", "deepseek41"]}
+expert-profile-save-every.doc = {default = "10 (`0` = on exit only)"}
+expert-cache.flag = {value = "N|auto", type = "custom", default = 0}
+expert-cache.doc = {default = "`auto`"}
+vram-reserve-mib.flag = {value = "N", type = "int", default = 0}
+vram-reserve-mib.doc = {default = "unset: each model's own spare (700 on Flash-Next, which lowers it to 300 on a card with too few slots; 544 on Qwen4-35B-A3B (700 on Windows and WSL2, which page device memory), also lowered to 300 on a card with too few slots; 1 GiB on Gemma 4, Inkling-2-Mini and Muse Glimmer 1.5; 512 MiB on Hy4-flash; 512 MiB on Mistral 5 Nano)"}
+peer-exclusive.flag = {models = ["qwen4exp"]}
+no-prompt-split.flag = {models = ["qwen4exp"]}
+peer-reserve-mib.flag = {value = "N[,N..]", type = "custom", default = 600}
+peer-reserve-mib.doc = {default = "600"}
+adapt-every.flag = {value = "N", type = "int", default = 4, models = ["qwen4exp"]}
+adapt-every.doc = {default = "1 on a server, 4 with `gpu-mode split` (`0` = off)"}
+adapt-decay.flag = {value = "F", type = "f64", default = 0.7, models = ["qwen4exp"]}
+adapt-decay.doc = {default = "0.85 (0.7 with `gpu-mode split`)"}
+prefill-cpu-share.flag = {value = "F", type = "f64", default = 0.6, models = ["qwen4exp"]}
+prefill-cpu-share.doc = {default = "0.6"}
+adapt-swaps.flag = {value = "N", type = "int", default = 96, models = ["qwen4exp"]}
+adapt-swaps.doc = {default = "96 (`0` = off)"}
+peer-adapt-swaps.flag = {value = "N", type = "int", default = -1, models = ["qwen4exp"]}
+peer-adapt-swaps.doc = {default = "`adapt-swaps`"}
+pool-workers.flag = {value = "N", type = "int", default = 0}
+pool-affinity.flag = {value = "MODE", type = "choice", choices = ["auto", "p-cores", "all"], default = "auto"}
+mmap-experts.flag = {models = ["qwen4exp", "mistral5"]}
+mmap-experts.doc = {default = "off"}
+shared-expert-arena.flag = {value = "FILE", type = "string", models = ["qwen4exp"], by_hand = true}
+shared-expert-arena.doc = {default = "off"}
+resident-cpu-experts.flag = {models = ["qwen4exp"]}
+resident-cpu-experts.doc = {default = "off (implied by `resident-experts`)"}
+resident-experts.flag = {models = ["qwen4exp"]}
+resident-experts.doc = {default = "on with a profile"}
+resident-budget-gib.flag = {value = "N", type = "custom"}
+resident-budget-gib.doc = {default = "auto"}
+diag-batch-check.flag = {by_hand = true}
+diag-batch-check.doc = {binary = "CLI"}
+diag-drafter-gpu.flag = {value = "N", type = "int", default = -1, models = ["deepseek41"], by_hand = true}
+diag-drafter-gpu.doc = {binary = "CLI, serve"}
+diag-dump.flag = {value = "FILE", type = "string", by_hand = true}
+diag-dump.doc = {binary = "CLI"}
+diag-fixed-experts.flag = {models = ["qwen4exp"], by_hand = true}
+diag-fixed-experts.doc = {binary = "CLI, serve"}
+diag-gpu-check.flag = {by_hand = true}
+diag-gpu-check.doc = {binary = "CLI"}
+diag-gpu-cut.flag = {value = "N", type = "int", default = 0, by_hand = true}
+diag-gpu-cut.doc = {binary = "CLI, serve"}
+diag-gpu-ref.flag = {value = "FILE", type = "string", by_hand = true}
+diag-gpu-same.flag = {by_hand = true}
+diag-gpu-same.doc = {binary = "serve"}
+diag-gpu-trace.flag = {value = "FILE", type = "string", by_hand = true}
+diag-logits.flag = {value = "FILE", type = "string", by_hand = true}
+diag-logits.doc = {binary = "CLI"}
+diag-main-card-bits.flag = {models = ["qwen4exp"], by_hand = true}
+diag-main-card-bits.doc = {binary = "CLI, serve"}
+diag-rows.flag = {value = "N", type = "int", default = 0, models = ["hy4flash", "ernie55"], by_hand = true}
+diag-rows.doc = {binary = "CLI"}
+diag-serial-prompt.flag = {by_hand = true}
+diag-serial-prompt.doc = {binary = "CLI"}
+diag-teacher.flag = {models = ["deepseek41", "hy4flash", "glm5next"], by_hand = true}
+diag-teacher.doc = {binary = "CLI"}
+diag-tensor-link.flag = {value = "host|p2p", type = "choice", choices = ["host", "p2p"], models = ["qwen4exp", "mistral5"], by_hand = true}
+diag-tensor-link.doc = {binary = "CLI, serve", default = "p2p when the cards have peer access both ways, else host"}
+diag-tier-frozen.flag = {by_hand = true}
+diag-tier-frozen.doc = {binary = "CLI, serve"}
+diag-sleep-refuse.flag = {by_hand = true}
+diag-tier-ram.flag = {value = "N", type = "int", default = -1, by_hand = true}
+diag-tier-ram.doc = {binary = "CLI, serve", default = "off"}
+diag-tier-vram.flag = {value = "N", type = "int", default = -1, by_hand = true}
+diag-tree-verify.flag = {models = ["qwen35", "qwen35moe"], by_hand = true}
+diag-tree-verify.doc = {binary = "CLI"}
+image.flag = {value = "FILE", type = "string", by_hand = true}
+image.doc = {binary = "CLI, serve", default = ""}
+image-at.flag = {value = "N", type = "i64", by_hand = true}
+image-pad-id.flag = {value = "N", type = "i64", default = -1}
+prefill-until.flag = {value = "N", type = "i64", default = 0, models = ["qwen4exp"], by_hand = true}
+prefill-until.doc = {binary = "CLI"}
+spec-corrupt.flag = {value = "N", type = "int", default = 0, models = ["qwen4exp"], by_hand = true}
+spec-corrupt.doc = {binary = "CLI"}
+spec-oracle.flag = {value = "FILE", type = "string", models = ["qwen4exp", "deepseek41", "hy4flash", "glm5next"], by_hand = true}
+spec-oracle.doc = {binary = "CLI"}
+version.flag = {}
+list-flags.flag = {}
+list-flags.doc = {binary = "engine", default = ""}
+
+[server]
+mock-engine.flag = {action = "switch", by_hand = true}
+mock-engine.doc = {default = "off"}
+model.flag = {scope = "model-entry", by_hand = false}
+model.doc = {default = "required"}
+engine-bin.flag = {scope = "command-line", by_hand = true}
+alias.flag = {scope = "model-entry"}
+alias.doc = {default = "name in the file"}
+max-running.flag = {value = "N", type = "running-count", max = 64, scope = "entry"}
+max-running.doc = {default = "1"}
+kv-pool.flag = {value = "on|full|N", type = "kv-pool", default = "on", scope = "entry"}
+kv-pool.doc = {default = "true"}
+pool-spread.flag = {action = "on-off", default = false}
+pool-spread.doc = {default = "off"}
+config.flag = {value = "FILE", scope = "command-line", by_hand = true}
+config.doc = {default = "none"}
+vision.flag = {value = "MODE|GPU", type = "vision", action = "optional", default = "off", scope = "entry"}
+vision.doc = {default = "`off`"}
+vision-exe.flag = {value = "PATH", scope = "entry", by_hand = true}
+vision-exe.doc = {default = "none"}
+vision-cache-mib.flag = {value = "MIB", type = "int", default = 1024, scope = "entry"}
+vision-cache-mib.doc = {default = "1024"}
+media-cache.flag = {action = "switch", scope = "entry"}
+media-cache.doc = {default = "off"}
+image-url-host.flag = {value = "HOST[:PORT]", type = "image-url-host", action = "append", by_hand = true}
+image-url-host.doc = {default = "none"}
+image-dir.flag = {value = "DIR", action = "append", by_hand = true}
+image-dir.doc = {default = "none"}
+image-remote-only.flag = {action = "switch", by_hand = true}
+image-remote-only.doc = {default = "off"}
+host.flag = {default = "127.0.0.1", by_hand = true}
+host.doc = {default = "`127.0.0.1`"}
+script.flag = {action = "append", by_hand = true}
+script.doc = {default = "a short greeting"}
+port.flag = {type = "int", default = 8080, by_hand = false}
+port.doc = {default = "`8080`"}
+listen-fd.flag = {value = "FD", type = "int", by_hand = true}
+listen-fd.doc = {default = "none"}
+web-host.flag = {by_hand = true}
+web-host.doc = {default = "`127.0.0.1`"}
+web-port.flag = {type = "int", by_hand = false}
+web-port.doc = {default = "none (one port)"}
+gpu.flag = {scope = "entry"}
+gpu.doc = {default = "GPU 0 alone"}
+gpu-mode.flag = {scope = "entry"}
+gpu-mode.doc = {default = "none"}
+gpu-share.flag = {scope = "entry"}
+gpu-share.doc = {default = "by the mode"}
+tokenizer.flag = {default = "{root}/pack/full/tokenizer", by_hand = true}
+tokenizer.doc = {default = "`pack/full/tokenizer`"}
+open.flag = {action = "switch"}
+open.doc = {default = "off"}
+fit-max-tokens.flag = {action = "switch", scope = "entry"}
+fit-max-tokens.doc = {default = "off"}
+grammar.flag = {action = "on-off", default = true, scope = "entry"}
+grammar.doc = {default = "on"}
+more-samplers.flag = {choices = ["on", "off"]}
+more-samplers.doc = {default = "off"}
+gbnf-grammar.flag = {choices = ["on", "off"]}
+gbnf-grammar.doc = {default = "off"}
+api-key.flag = {default = "", scope = "command-line", by_hand = true}
+api-key.doc = {default = "none"}
+api-key-file.flag = {value = "FILE", default = "", scope = "command-line", by_hand = true}
+api-key-file.doc = {default = "none"}
+allowed-host.flag = {value = "NAME", action = "append", by_hand = true}
+allowed-host.doc = {default = "none"}
+cors-origin.flag = {value = "ORIGIN", action = "append", by_hand = true}
+cors-origin.doc = {default = "none"}
+session-headers.flag = {value = "NAMES", default = ""}
+session-headers.doc = {default = "none"}
+max-payload-mib.flag = {value = "MIB", type = "int", default = 256}
+max-payload-mib.doc = {default = "`256`"}
+debug.flag = {action = "switch", by_hand = true}
+debug.doc = {default = "off"}
+request-lines.flag = {action = "switch"}
+request-lines.doc = {default = "off"}
+log-colors.flag = {value = "MODE", choices = ["auto", "on", "off"], by_hand = true}
+log-colors.doc = {default = "`auto`"}
+lazy.flag = {action = "switch"}
+lazy.doc = {default = "off"}
+idle-unload.flag = {value = "SECONDS", type = "float", scope = "entry"}
+idle-unload.doc = {default = "off"}
+model-cache-mib.flag = {value = "MIB", type = "int", default = 0}
+model-cache-mib.doc = {default = "off"}
+max-loaded-models.flag = {value = "N", type = "int", default = 1}
+max-loaded-models.doc = {default = "`1`"}
+max-queue.flag = {value = "N", type = "int", default = 0}
+max-queue.doc = {default = "off"}
+queue-timeout.flag = {value = "SECONDS", type = "float", default = 0}
+queue-timeout.doc = {default = "off"}
+idle-sleep.flag = {value = "SECONDS", type = "float", scope = "entry"}
+idle-sleep.doc = {default = "off"}
+temperature.flag = {value = "N", type = "sampling", scope = "entry"}
+temperature.doc = {default = "the model file's `sampling`, else the engine's"}
+top-p.flag = {value = "N", type = "sampling", scope = "entry"}
+top-k.flag = {value = "N", type = "sampling", scope = "entry"}
+min-p.flag = {value = "N", type = "sampling", scope = "entry"}
+presence-penalty.flag = {value = "N", type = "sampling", scope = "entry"}
+frequency-penalty.flag = {value = "N", type = "sampling", scope = "entry"}
+repetition-penalty.flag = {value = "N", type = "sampling", scope = "entry"}
+penalty-last-n.flag = {value = "N", type = "sampling", scope = "entry"}
+seed.flag = {value = "N", type = "sampling", scope = "entry"}
+tfs.flag = {value = "N", type = "sampling"}
+tfs.doc = {default = "the model file's `sampling`, else off"}
+typical.flag = {value = "N", type = "sampling"}
+top-a.flag = {value = "N", type = "sampling"}
+xtc-threshold.flag = {value = "N", type = "sampling"}
+xtc-probability.flag = {value = "N", type = "sampling"}
+dynatemp-min.flag = {value = "N", type = "sampling"}
+dynatemp-max.flag = {value = "N", type = "sampling"}
+dynatemp-exponent.flag = {value = "N", type = "sampling"}
+smoothing-factor.flag = {value = "N", type = "sampling"}
+smoothing-curve.flag = {value = "N", type = "sampling"}
+thinking-temperature.flag = {value = "N", type = "sampling"}
+thinking-temperature.doc = {default = "the model file's `sampling`, else off"}
+min-free-vram-mib.flag = {type = "int", scope = "entry"}
+min-free-vram-mib.doc = {default = "off"}
+reasoning-effort.flag = {type = "lower", choices = ["none", "low", "medium", "high", "xhigh", "max"], scope = "entry"}
+reasoning-effort.doc = {default = "unset (the template's default)"}
+terse.flag = {action = "switch", scope = "entry"}
+terse.doc = {default = "off"}
+reasoning-budget-tokens.flag = {value = "N", type = "budget", scope = "entry"}
+reasoning-budget-tokens.doc = {default = "`0`"}
+reasoning-wrap-up.flag = {choices = ["model", "bare"], default = "model", scope = "entry"}
+reasoning-wrap-up.doc = {default = "`model`"}
+thinking-loop-tokens.flag = {value = "N", type = "budget", default = 256, scope = "entry"}
+thinking-loop-tokens.doc = {default = "`256`"}
+thinking-max-codeblocks.flag = {value = "N", type = "budget", default = 0, scope = "entry"}
+thinking-max-codeblocks.doc = {default = "`0`"}
+force-call-on-reopen.flag = {action = "switch"}
+force-call-on-reopen.doc = {default = "off"}
+video-max-tokens.flag = {value = "N", type = "video-tokens", scope = "entry"}
+video-max-tokens.doc = {default = "the model's own video budget, else 8192"}
+answer-room.flag = {value = "auto|N", type = "answer-room", default = "auto", scope = "entry"}
+answer-room.doc = {default = "`auto`"}
+totals-file.flag = {value = "PATH", default = "", by_hand = true}
+totals-file.doc = {default = "`<config>.totals.json` next to the config; with several models `<config>.totals.<model>.json` (the model's name lowercased, letters, digits and dots)"}
+health-loading.flag = {choices = ["200", "503"], default = "200"}
+health-loading.doc = {default = "`200`"}
+totals-reset.flag = {action = "switch"}
+totals-reset.doc = {default = "off"}
+cost-in.flag = {value = "USD", type = "cost", default = 0}
+cost-in.doc = {default = "`0`"}
+cost-out.flag = {value = "USD", type = "cost", default = 0}
+cost-cache-write.flag = {value = "USD", type = "cost"}
+cost-cache-write.doc = {default = "`cost-in`"}
+cost-cache-hit.flag = {value = "USD", type = "cost"}

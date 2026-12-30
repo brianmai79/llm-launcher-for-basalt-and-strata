@@ -1,5 +1,6 @@
 import json
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -10,6 +11,8 @@ FIX = Path(__file__).parent / "fixtures"
 HW = {"gpu": "RTX 5090 Laptop", "vram_gib": 15.9, "ram_gib": 31.8, "disks": {}}
 DOCS = (FIX / "basalt-configuration.md").read_text(encoding="utf-8")
 KNOWN = json.loads((FIX / "basalt-models.json").read_text(encoding="utf-8"))["models"]
+FLAGS = tomllib.loads((FIX / "basalt-flags.toml").read_text(encoding="utf-8"))
+INDEX = (FIX / "basalt-models-index.md").read_text(encoding="utf-8")
 
 
 def row(repo, version, gib, **more):
@@ -89,8 +92,8 @@ class DefaultsTest(unittest.TestCase):
     def test_per_model_defaults(self):
         kv = {i: self.rows(i)["kv"]["default"] for i in ("Mistral-5-Nano", "DeepSeek-V4.1-Flash", "Gemma-4-12B", "Muse-Glimmer-1.5-30B", "Qwen3.8-Flash-Next")}
         self.assertEqual(kv, {"Mistral-5-Nano": "fp8", "DeepSeek-V4.1-Flash": "fp8", "Gemma-4-12B": "fp16", "Muse-Glimmer-1.5-30B": "fp16", "Qwen3.8-Flash-Next": "fp16"})
-        spec = {i: self.rows(i)["spec"]["default"] for i in ("Mistral-5-Nano", "Qwen3.8-27B", "Hy4-flash", "Inkling-2-Mini", "Gemma-4-12B")}
-        self.assertEqual(spec, {"Mistral-5-Nano": "4", "Qwen3.8-27B": "16", "Hy4-flash": "6", "Inkling-2-Mini": "8", "Gemma-4-12B": "0"})
+        spec = {i: self.rows(i)["spec"]["default"] for i in ("Mistral-5-Nano", "Qwen3.8-27B", "Hy4-flash", "Inkling-2-Mini", "Gemma-4-12B", "GLM-5.3-Flash")}
+        self.assertEqual(spec, {"Mistral-5-Nano": "4", "Qwen3.8-27B": "16", "Hy4-flash": "6", "Inkling-2-Mini": "8", "Gemma-4-12B": "deciso dal modello", "GLM-5.3-Flash": "0"})
         r = self.rows("Mistral-5-Nano")["max-context"]  # 32768 è nella guida, ma se non glielo si dice il motore parte con 8192
         self.assertEqual((r["default"], r["value"]), ("8192", "131072"))
         self.assertEqual(self.rows("Mistral-5-Nano")["resident-budget-gib"]["value"], "6")
@@ -125,8 +128,8 @@ class DefaultsTest(unittest.TestCase):
         self.assertIn("ple-io", self.rows("Qwen4-35B-A3B"))
         self.assertIn("drafter", self.rows("Qwen4-35B-A3B"))
         gemma = self.rows("Gemma-4-12B")
-        for k in ("ple-io", "drafter", "vision", "media-cache", "stall-seconds", "reasoning-effort"):
-            self.assertEqual(k in gemma, k == "reasoning-effort", k)
+        for k in ("ple-io", "vision", "media-cache", "resident-budget-gib", "drafter", "reasoning-effort"):
+            self.assertEqual(k in gemma, k in ("drafter", "reasoning-effort"), k)
 
     def test_only_the_drafters_inside_the_file(self):
         """Senza la parte dmtp Basalt usa DFlash 2 senza dirlo: la pagina non deve chiamarlo DMTP."""
@@ -138,11 +141,11 @@ class DefaultsTest(unittest.TestCase):
                 (f := Path(d) / "x.basalt").write_bytes(head)
                 r = next(x for x in basalt.params({"id": "x", "model_id": "Qwen4-35B-A3B", "path": str(f)}, saved or {}, docs=DOCS, known=KNOWN) if x["key"] == "drafter")
             return r["options"], r["default"], r["value"]
-        self.assertEqual(look(["dense", "dflash2", "mtp/dense", "mtp/experts"]), (["dflash2", "mtp"], "dflash2", "dflash2"))
+        self.assertEqual(look(["dense", "dflash2", "mtp/dense", "mtp/experts"]), (["dflash2", "mtp", "off"], "dflash2", "dflash2"))
         self.assertEqual(look(["dflash2", "mtp/dense"], {"drafter": "dmtp"})[2], "dflash2")
         self.assertEqual(look(["dflash2", "mtp/dense"], {"drafter": "mtp"})[2], "mtp")
-        self.assertEqual(look(["dmtp", "dflash2", "mtp/dense"]), (["dmtp", "dflash2", "mtp"], "dmtp", "dmtp"))
-        self.assertEqual(look(["dense"]), (["dmtp", "dflash2", "mtp"], "dmtp", "dmtp"))  # indice che non si capisce: decide la guida
+        self.assertEqual(look(["dmtp", "dflash2", "mtp/dense"]), (["dmtp", "dflash2", "mtp", "off"], "dmtp", "dmtp"))
+        self.assertEqual(look(["dense"]), (["dmtp", "dflash2", "mtp", "off"], "dmtp", "dmtp"))  # indice che non si capisce: decide la guida
 
     def test_choosing_the_default_follows_the_engine(self):
         r = self.rows("Qwen4-35B-A3B", {"kv": "default", "vram-reserve-mib": "default"})
@@ -155,6 +158,133 @@ class DefaultsTest(unittest.TestCase):
         self.assertIn("nvfp4", r["kv"]["why"])
         self.assertEqual((r["drafter"]["value"], r["drafter"]["recommended"]), ("dmtp", None))
         self.assertEqual(r["vision"]["recommended"], "dynamic")
+
+
+class EveryParameter(unittest.TestCase):
+    """Con le opzioni che Basalt dichiara in data/flags.toml: qui quelle della 0.12.0."""
+    def rows(self, model_id, saved=None, flags=FLAGS, index=INDEX, **more):
+        return {r["key"]: r for r in basalt.params({"id": "x", "model_id": model_id, **more}, saved or {}, docs=DOCS, known=KNOWN, flags=flags, index=index)}
+
+    def config(self, model_id, saved):
+        with tempfile.TemporaryDirectory() as d:
+            basalt.command({"name": "x", "path": "D:/x.basalt", "model_id": model_id}, list(self.rows(model_id, saved).values()), d)
+            j = json.loads((Path(d) / "basalt-run.json").read_text(encoding="utf-8"))
+        return {k: v for k, v in j["models"][0].items() if k not in ("model", "alias", "gpu")}, {k: v for k, v in j["server"].items() if k not in ("host", "port")}
+
+    def test_every_option_is_shown_or_left_out_on_purpose(self):
+        known, left = {p["K"] for p in basalt.DATA["params"]}, {k for v in basalt.DATA["left"].values() for k in v}
+        usable = {k for place in ("engine", "server") for k, e in FLAGS[place].items() if not e["flag"].get("by_hand")}
+        self.assertEqual(usable - known - left, set())
+        self.assertEqual(known & left, set())
+        self.assertEqual(known - usable, {"expert-profile-save"})  # scrive un file: si accetta solo un .prof, vedi sotto
+
+    def test_each_model_sees_its_own(self):
+        mistral, qwen, glm = self.rows("Mistral-5-Nano"), self.rows("Qwen4-35B-A3B"), self.rows("GLM-5.3-Flash")
+        for k, where in (("late-edit-checkpoint", (True, False, False)), ("mmap-experts", (True, True, False)), ("dmtp-weights", (False, True, False)), ("max-running", (True, True, False)),
+                         ("terse", (False, True, False)), ("short-read", (False, False, False)), ("temperature", (True, True, True)), ("kv", (True, True, False)), ("video-max-tokens", (False, True, False))):
+            self.assertEqual((k in mistral, k in qwen, k in glm), where, k)
+        self.assertIn("short-read", self.rows("Qwen3.8-Flash-Next"))
+        self.assertNotIn("expert-cache", self.rows("Qwen3.8-27B"))  # denso: non ha esperti
+
+    def test_without_the_list_of_the_installed_version_only_the_usual_ones(self):
+        self.assertNotIn("temperature", self.rows("Qwen4-35B-A3B", flags={}))
+        self.assertIn("ple-io", self.rows("Qwen4-35B-A3B", flags={}))
+
+    def test_a_parameter_the_version_no_longer_has_is_not_shown(self):
+        less = {**FLAGS, "engine": {k: v for k, v in FLAGS["engine"].items() if k != "ple-io"}}
+        self.assertNotIn("ple-io", self.rows("Qwen4-35B-A3B", flags=less))
+
+    def test_a_parameter_the_launcher_does_not_know_yet(self):
+        more = {**FLAGS, "engine": {**FLAGS["engine"], "new-thing": {"flag": {"value": "N", "type": "int", "models": ["mistral5"]}, "help": "how many\nthings", "doc": {"default": "12 (`0` = off)", "text": "Things kept."}},
+                                    "debug-thing": {"flag": {"by_hand": True}}}}
+        r = self.rows("Mistral-5-Nano", flags=more)["new-thing"]
+        self.assertEqual((r["type"], r["default"], r["help"], r["lang"], r["group"]), ("num", "12", "Things kept.", "en", "Altri parametri"))
+        self.assertNotIn("new-thing", self.rows("Qwen4-35B-A3B", flags=more))
+        self.assertNotIn("debug-thing", self.rows("Mistral-5-Nano", flags=more))
+
+    def test_defaults_come_from_the_table(self):
+        r = self.rows("Mistral-5-Nano")
+        self.assertEqual({k: r[k]["default"] for k in ("idle-unload", "adapt-decay", "conversation-cache-mib", "grammar", "kv-pool", "answer-room", "temperature", "turn-token", "pool-affinity", "pool-workers", "late-edit-checkpoint", "session-headers", "conversation-cache-dir", "prefill-cpu-share")
+                          if k in r}, {"idle-unload": "off", "conversation-cache-mib": "0", "grammar": "on", "kv-pool": "on", "answer-room": "auto", "temperature": "deciso dal modello", "turn-token": "deciso dal modello",
+                                       "pool-affinity": "auto", "pool-workers": "deciso da Basalt", "late-edit-checkpoint": "off", "session-headers": "off", "conversation-cache-dir": "deciso da Basalt"})
+        self.assertEqual({r["type"] for r in r.values()} - {"num", "list", "bool", "text"}, set())
+        self.assertTrue(all(x["profile"] == x["default"] and x["value"] == (x["recommended"] or x["default"]) for x in r.values()))
+
+    def test_every_model_says_which_drafter_it_has(self):
+        got = {i: (r["name"], r["options"], r["default"]) for i in ("Mistral-5-Nano", "Gemma-4-12B", "DeepSeek-V4.1-Flash", "Qwen3.8-27B", "Muse-Glimmer-1.5-30B", "GLM-5.3-Flash") for r in [self.rows(i)["drafter"]]}
+        self.assertEqual(got, {"Mistral-5-Nano": ("MTP", ["on", "off"], "on"), "Gemma-4-12B": ("assistant", ["on", "off"], "on"), "DeepSeek-V4.1-Flash": ("DSpark", ["on", "off"], "on"),
+                               "Qwen3.8-27B": ("DFlash 2", ["on", "off"], "on"), "Muse-Glimmer-1.5-30B": ("DFlash 2", ["on", "off"], "on"), "GLM-5.3-Flash": ("next-n", ["on", "off"], "off")})
+        self.assertEqual(self.rows("Qwen4-35B-A3B")["drafter"]["options"], ["dmtp", "dflash2", "mtp", "off"])
+        self.assertEqual(self.rows("Mistral-5-Nano")["spec"]["default"], "4")
+        self.assertEqual(self.rows("DeepSeek-V4.1-Flash")["spec"]["default"], "8")  # la tabella dei modelli vince sulla cella di spec
+
+    def test_the_drafter_switch_and_the_length_agree(self):
+        look = lambda saved, mid="Mistral-5-Nano": (lambda r: (r["drafter"]["value"], r["spec"]["value"], bool(r["spec"].get("blocked"))))(self.rows(mid, saved))
+        self.assertEqual(look({}), ("on", "4", False))
+        self.assertEqual(look({"drafter": "off"}), ("off", "0", True))
+        self.assertEqual(look({"spec": "0"}), ("off", "0", True))  # cosi' lo salvava la versione di prima
+        self.assertEqual(look({"spec": "0", "drafter": "on"}), ("on", "4", False))
+        self.assertEqual(look({"spec": "0", "drafter": "default"}), ("on", "4", False))
+        self.assertEqual(look({"spec": "3"}), ("on", "3", False))
+        self.assertEqual(look({"drafter": "off", "spec": "6"}, "Qwen4-35B-A3B"), ("off", "0", True))
+        self.assertEqual(look({"drafter": "on"}, "GLM-5.3-Flash"), ("on", "5", False))  # il suo default e' 0: da acceso serve una lunghezza
+
+    def test_the_configuration_has_only_real_keys(self):
+        self.assertEqual(self.config("Mistral-5-Nano", {"drafter": "off", "max-context": "8192", "resident-budget-gib": "default", "stall-seconds": "default", "vision": "off"}), ({"spec": 0}, {}))
+        self.assertEqual(self.config("Mistral-5-Nano", {"drafter": "on", "max-context": "8192", "resident-budget-gib": "default", "stall-seconds": "default", "vision": "off"}), ({}, {}))
+        entry, server = self.config("Qwen4-35B-A3B", {"drafter": "mtp", "kv": "default", "max-context": "default", "vision": "default", "grammar": "off", "temperature": "0.7", "conversation-cache-page-lock": "off", "kv-pool": "300k",
+                                                      "more-samplers": "on", "xtc-threshold": "0.1", "request-lines": "on", "idle-unload": "600", "tail-role-token": "12"})
+        self.assertEqual(entry, {"drafter": "mtp", "grammar": False, "temperature": 0.7, "conversation-cache-page-lock": "off", "kv-pool": "300k", "idle-unload": 600, "tail-role-token": 12})
+        self.assertEqual(server, {"more-samplers": "on", "xtc-threshold": 0.1, "request-lines": True})
+        self.assertEqual(self.config("Muse-Glimmer-1.5-30B", {"adapter": "C:/l.gguf,scale=0.8,layers=12-29,mode=add", "kv": "default", "vision": "default", "max-context": "default"})[0], {"adapter": {"file": "C:/l.gguf", "scale": 0.8, "layers": [12, 29], "mode": "add"}})
+        self.assertEqual(self.config("Muse-Glimmer-1.5-30B", {"kv-resident": "host", "kv": "default", "vision": "default", "max-context": "default"})[0], {"kv-resident": "host"})
+
+    def test_a_model_the_configuration_page_forgets(self):
+        """Hy4.1: il formato della cache sta solo nella tabella dei modelli."""
+        known = [*KNOWN, {"id": "Hy4.1-flash", "type": "moe", "maxContext": 1048576, "input": ["text", "image"]}]
+        r = {x["key"]: x for x in basalt.params({"id": "x", "model_id": "Hy4.1-flash"}, {}, docs=DOCS, known=known, flags=FLAGS, index=INDEX)}
+        self.assertEqual((r["kv"]["default"], r["drafter"]["name"], r["reasoning-effort"]["options"]), ("fp16", "DFly2.1", ["none", "high"]))
+        self.assertNotIn("non dichiarato", [x["default"] for x in r.values()])
+
+    def test_contexts_go_up_to_the_model(self):
+        self.assertEqual(self.rows("Qwen3.8-27B")["max-context"]["options"][-1], "262144")
+        r = self.rows("Qwen4-35B-A3B")["max-context"]
+        self.assertEqual((r["options"][-1], r["main"], r["free"]), ("1048576", True, True))
+        self.assertEqual({k for k, x in self.rows("Qwen4-35B-A3B").items() if x.get("main")}, {"max-context", "kv", "drafter", "vision", "reasoning-effort"})
+        self.assertTrue(all(x.get("main") or x["group"] for x in self.rows("Qwen4-35B-A3B").values()))
+
+    def test_wrong_values_are_refused(self):
+        rows = self.rows("Mistral-5-Nano")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(basalt, "refusal", return_value=None):
+            (Path(d) / "lora.gguf").write_bytes(b"x")
+            for key, value in (("spec", "0"), ("spec", "1"), ("idle-unload", "presto"), ("temperature", "-"), ("adapter", d + "/non-c-e.gguf"), ("adapter", d + "/lora.gguf,peso=2"), ("adapter", d + "/lora.gguf,layers=dodici"), ("draft-vocab", d), ("kv-disk", "D:/x\ny"),
+                               ("conversation-cache-dir", d + "/non-c-e"), ("conversation-cache-dir", "relativa"), ("session-headers", "x" * 400)):
+                if key in rows:
+                    with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                        basalt.check_value(rows[key], value)
+            for key, value in (("spec", "3"), ("idle-unload", "off"), ("temperature", "0.7"), ("adapter", d + "/lora.gguf,scale=0.8"), ("conversation-cache-dir", d), ("draft-vocab", "none"), ("session-headers", "X-Session"), ("answer-room", "auto")):
+                with self.subTest(key=key, value=value):
+                    basalt.check_value(rows[key], value)
+            self.assertTrue(rows["kv-resident"]["strict"])
+            self.assertEqual((self.rows("Qwen4-35B-A3B")["kv-resident"].get("strict"), self.rows("Qwen4-35B-A3B")["draft-vocab"]["options"]), (None, []))
+            saves = self.rows("Qwen4-35B-A3B")["expert-profile-save"]
+            basalt.check_value(saves, d + "/mio.prof")
+            for bad in (d + "/lora.gguf", d + "/manca/mio.prof"):  # Basalt lo riscrive: non deve essere un altro file
+                with self.assertRaises(ValueError):
+                    basalt.check_value(saves, bad)
+
+    def test_basalt_has_the_last_word(self):
+        rows = self.rows("Mistral-5-Nano")
+        said = json.dumps({"ok": False, "errors": [{"path": "--top-p", "message": "expected 0 < top_p <= 1, not '5'"}]})
+        with mock.patch.object(basalt.subprocess, "run", return_value=mock.Mock(returncode=1, stdout=said)) as run:
+            with self.assertRaisesRegex(ValueError, "expected 0 < top_p"):
+                basalt.check_value(rows["top-p"], "5")
+            self.assertEqual(run.call_args.args[0][1:3], ["config", "check"])
+        with mock.patch.object(basalt.subprocess, "run", side_effect=OSError):  # Basalt non c'e': decide il motore all'avvio
+            basalt.check_value(rows["top-p"], "5")
+        with mock.patch.object(basalt.subprocess, "run") as run:  # le scelte da elenco sono gia' giuste
+            basalt.check_value(rows["kv"], "int8")
+            run.assert_not_called()
 
 
 class ListTest(unittest.TestCase):
@@ -230,6 +360,11 @@ class ListTest(unittest.TestCase):
         ms = {m["version"]: m for m in self.models(rows) if m["version"]}
         self.assertEqual({m["name"] for m in ms.values()}, {"Gemma 4 12B", "Gemma 4 31B", "Qwen4-35B-A3B-Pi-Agent-v5"})
         self.assertEqual(len({m["group"] for m in ms.values()}), 3)
+
+    def test_the_repositories_of_the_official_packs(self):
+        (self.dir / "basalt-models.json").write_text(json.dumps({"models": [{"id": "B", "pack": "https://huggingface.co/altri/B-Basalt"}, {"id": "C", "pack": None}, {"id": "D", "pack": "https://example.com/x/y"}]}), encoding="utf-8")
+        with mock.patch.object(basalt, "installed_models", return_value=[{"id": "A", "pack": "https://huggingface.co/jesdga/A-Basalt"}]):
+            self.assertEqual(basalt.declared(self.dir), ["altri/B-Basalt", "jesdga/A-Basalt"])
 
     def test_catalog_of_the_repository_is_saved_and_used(self):
         new = {"id": "Nuovo-20B", "name": "Nuovo", "type": "dense", "input": ["text"], "expertsInRam": False, "pack": None}

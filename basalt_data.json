@@ -1,4 +1,5 @@
-{ "tested": "0.10.0",
+{
+ "tested": "0.10.0",
  "models": {
   "Gemma-4-12B": {
    "Kv": "fp16, fp8",
@@ -7,7 +8,7 @@
    "Eff": "none",
    "Gib": 13.4,
    "Fit": "gpu",
-   "Spec": ""
+   "Spec": "auto"
   },
   "Qwen3.6-35B-A3B": {
    "Kv": "fp16, int8, nvfp4, k8v5",
@@ -61,7 +62,7 @@
    "Eff": "none",
    "Gib": 24.3,
    "Fit": "gpu",
-   "Spec": ""
+   "Spec": "auto"
   },
   "Qwen3.8-Flash-Next": {
    "Kv": "fp16, int8, nvfp4, k8v4, k8v5",
@@ -79,7 +80,7 @@
    "Eff": "none",
    "Gib": 17.2,
    "Fit": "ram",
-   "Spec": ""
+   "Spec": "auto"
   },
   "Qwen3.8-27B": {
    "Kv": "fp16, int8, nvfp4, k8v5",
@@ -103,7 +104,7 @@
   "Mistral-5-Nano": {
    "Fit": "ssd",
    "Eff": "low, high, max",
-   "Par": false,
+   "Par": true,
    "Vis": "off, dynamic",
    "Gib": 55.1,
    "Spec": "4",
@@ -127,6 +128,15 @@
    "Gib": 242.1,
    "Fit": "ssd",
    "Spec": "6"
+  },
+  "Hy4.1-flash": {
+   "Kv": "fp16, fp8, int8, nvfp4, f32",
+   "Vis": "off, dynamic",
+   "Par": true,
+   "Eff": "none, high",
+   "Gib": 147.9,
+   "Fit": "ssd",
+   "Spec": "8"
   }
  },
  "recommended": {
@@ -233,124 +243,6 @@
    ]
   }
  },
- "params": [
-  {
-   "T": "num",
-   "K": "max-context",
-   "Help": "Contesto massimo in token. La cache cresce con la conversazione, non con il valore impostato."
-  },
-  {
-   "T": "list",
-   "K": "kv",
-   "OptFrom": "Kv",
-   "Help": "Formato della cache del contesto. fp16 esatto; int8 metà memoria quasi senza perdita; nvfp4 un quarto, perde un po'; fp8 per DeepSeek, ERNIE, Gemma e Mistral; k8v4 e k8v5 sperimentali."
-  },
-  {
-   "T": "num",
-   "K": "spec",
-   "Help": "Bozze: un modello piccolo propone fino a N token e quello grande li verifica in un colpo. L'output non cambia. 0 o 1 = spento."
-  },
-  {
-   "Base": "dmtp",
-   "Opt": "dmtp, dflash2, mtp",
-   "T": "list",
-   "K": "drafter",
-   "Only": [
-    "Qwen4-35B-A3B"
-   ],
-   "Help": "Chi propone le bozze. dmtp: l'MTP fa il primo token e un blocco DFlash 2 gli altri; mtp e dflash2 da soli. Si vedono solo quelli dentro il file."
-  },
-  {
-   "Help": "Richieste che girano insieme. Ogni posto in più riserva memoria all'avvio.",
-   "T": "num",
-   "K": "max-running",
-   "Base": "1",
-   "Need": "Par"
-  },
-  {
-   "Help": "Immagini in ingresso. dynamic carica il codificatore solo quando serve; cpu è lento; un numero usa una scheda dedicata.",
-   "OptFrom": "Vis",
-   "Base": "off",
-   "T": "list",
-   "K": "vision",
-   "Need": "Vis"
-  },
-  {
-   "Help": "Con vision dynamic: un'immagine già vista non viene codificata di nuovo.",
-   "T": "bool",
-   "K": "media-cache",
-   "Base": "spento",
-   "Need": "Vis"
-  },
-  {
-   "Help": "Quanto ragiona quando la richiesta non lo dice.",
-   "OptFrom": "Eff",
-   "Base": "del modello",
-   "T": "list",
-   "K": "reasoning-effort",
-   "Need": "Eff"
-  },
-  {
-   "Base": "direct",
-   "Opt": "direct, ram",
-   "T": "list",
-   "K": "ple-io",
-   "Only": [
-    "Qwen4-35B-A3B",
-    "DeepSeek-V4.1-Flash",
-    "Hy4-flash"
-   ],
-   "Help": "Tabella n-gram: direct la legge dall'SSD a righe da 4 KiB e non usa RAM; ram la blocca tutta in RAM. Un disco meccanico vuole ram."
-  },
-  {
-   "Only": [
-    "Qwen3.8-Flash-Next",
-    "Qwen4-35B-A3B",
-    "Qwen3.8-27B"
-   ],
-   "T": "num",
-   "K": "kv-resident",
-   "Help": "Celle di contesto tenute sulla scheda, il resto in RAM (minimo 20480). Serve solo a contesti che sulla scheda non entrano, e rallenta.",
-   "Base": "0 = tutto sulla scheda"
-  },
-  {
-   "Help": "Se durante una richiesta il motore resta fermo così a lungo, Basalt lo riavvia. 0 = mai.",
-   "T": "num",
-   "K": "stall-seconds",
-   "Base": "60",
-   "Fit": [
-    "ssd"
-   ]
-  },
-  {
-   "T": "num",
-   "K": "vram-reserve-mib",
-   "Help": "Memoria della scheda lasciata libera per grafi e scratch (Qwen4 700 MiB su Windows, Gemma, Inkling e Muse 1024).",
-   "Base": "del modello"
-  },
-  {
-   "T": "num",
-   "K": "ram-reserve-mib",
-   "Help": "RAM lasciata a Windows e agli altri programmi.",
-   "Base": "2048"
-  },
-  {
-   "Help": "Massimo di esperti tenuti in RAM, i più usati prima.",
-   "T": "num",
-   "K": "resident-budget-gib",
-   "Base": "auto",
-   "Fit": [
-    "ram",
-    "ssd"
-   ]
-  },
-  {
-   "T": "num",
-   "K": "prompt-cache",
-   "Help": "Punti di ripresa per conversazione: evitano di rileggere il prompt. 0 = lo rilegge sempre.",
-   "Base": "6"
-  }
- ],
  "why_vision": "Il codificatore resta in RAM (0,86 GB) e usa la scheda solo mentre legge. Nelle prove con Qwen4 il testo resta uguale e la conversazione perde circa l'8% di velocità.",
  "leggero": {
   "max-context": "131072",
@@ -358,5 +250,124 @@
   "resident-budget-gib": "2",
   "ram-reserve-mib": "1024",
   "prompt-cache": "2"
- }
+ },
+ "params": [
+  {"T": "num", "K": "max-context", "Help": "Contesto massimo in token. La cache cresce con la conversazione, non con il valore impostato.", "Main": true, "Free": true},
+  {"T": "list", "K": "kv", "OptFrom": "Kv", "Help": "Formato della cache del contesto. fp16 esatto; int8 metà memoria quasi senza perdita; nvfp4 un quarto, perde un po'; fp8 per DeepSeek, ERNIE, Gemma e Mistral; k8v4 e k8v5 sperimentali.", "Main": true},
+  {"Opt": "dmtp, dflash2, mtp", "T": "list", "K": "drafter", "Help": "Un modello piccolo che propone le parole seguenti; quello grande le verifica e l'output non cambia. Con Qwen4 si sceglie quale: dmtp fa proporre all'MTP il primo token e a un blocco DFlash 2 gli altri, mtp e dflash2 lavorano da soli. Si vedono solo quelli dentro il file.", "Main": true, "Many": ["Qwen4-35B-A3B"]},
+  {"Help": "Immagini in ingresso. dynamic carica il codificatore solo quando serve; cpu è lento; un numero usa una scheda dedicata.", "OptFrom": "Vis", "T": "list", "K": "vision", "Need": "Vis", "Main": true},
+  {"Help": "Quanto ragiona quando la richiesta non lo dice.", "OptFrom": "Eff", "T": "list", "K": "reasoning-effort", "Need": "Eff", "Main": true},
+  {"Only": ["Qwen3.8-Flash-Next", "Qwen4-35B-A3B", "Qwen3.8-27B", "Qwen3.6-35B-A3B", "Mistral-5-Nano", "Muse-Glimmer-1.5-30B"], "T": "num", "K": "kv-resident", "Help": "Celle di contesto tenute sulla scheda, il resto in RAM. Serve solo a contesti che sulla scheda non entrano, e rallenta. Un numero parte da 20480; host e auto lasciano fare al motore.", "G": "Contesto", "OptBy": {"Mistral-5-Nano": "0, host", "Muse-Glimmer-1.5-30B": "0, auto, host"}, "Free": ["Qwen3.8-Flash-Next", "Qwen4-35B-A3B", "Qwen3.8-27B", "Qwen3.6-35B-A3B"], "Opt": "0"},
+  {"K": "kv-pool", "G": "Contesto", "Help": "on: la cache cresce e si restringe con le conversazioni. Un numero, come 300000 o 300k, ne tiene almeno tanta fin dall'avvio. full: ogni posto ha subito tutto il contesto.", "Kind": "text", "Opt": "on, full", "Free": true},
+  {"K": "kv-disk", "G": "Contesto", "Help": "Cartella dove tenere la parte di cache che non sta sulla scheda. Vuole kv-resident di almeno 20480 e una sola conversazione alla volta.", "Kind": "dir", "Base": "off"},
+  {"K": "rope-scaling", "G": "Contesto", "Help": "Allunga il contesto oltre quello con cui il modello è stato addestrato. Cambia i calcoli anche per i testi corti.", "Kind": "list", "Opt": "none, linear, yarn", "Only": ["Qwen3.8-Flash-Next", "Qwen3.8-27B", "Qwen3.6-35B-A3B"]},
+  {"K": "rope-scale", "G": "Contesto", "Help": "Di quanto allungare il contesto con linear o yarn: 2 lo raddoppia.", "Only": ["Qwen3.8-Flash-Next", "Qwen3.8-27B", "Qwen3.6-35B-A3B"]},
+  {"K": "rope-freq-base", "G": "Contesto", "Help": "Valore grezzo di RoPE: 0 usa quello del modello. Da lasciare così se non lo conosci.", "Only": ["Qwen3.8-Flash-Next", "Qwen3.8-27B", "Qwen3.6-35B-A3B"]},
+  {"K": "rope-freq-scale", "G": "Contesto", "Help": "Valore grezzo di RoPE: 0 usa quello del modello. Da lasciare così se non lo conosci.", "Only": ["Qwen3.8-Flash-Next", "Qwen3.8-27B", "Qwen3.6-35B-A3B"]},
+  {"K": "yarn-orig-ctx", "G": "Contesto", "Help": "Regolazione di YaRN, come in llama.cpp. Da lasciare così se non la conosci.", "Only": ["Qwen3.8-Flash-Next", "Qwen3.8-27B", "Qwen3.6-35B-A3B"]},
+  {"K": "yarn-ext-factor", "G": "Contesto", "Help": "Regolazione di YaRN, come in llama.cpp. Da lasciare così se non la conosci.", "Only": ["Qwen3.8-Flash-Next", "Qwen3.8-27B", "Qwen3.6-35B-A3B"]},
+  {"K": "yarn-attn-factor", "G": "Contesto", "Help": "Regolazione di YaRN, come in llama.cpp. Da lasciare così se non la conosci.", "Only": ["Qwen3.8-Flash-Next", "Qwen3.8-27B", "Qwen3.6-35B-A3B"]},
+  {"K": "yarn-beta-fast", "G": "Contesto", "Help": "Regolazione di YaRN, come in llama.cpp. Da lasciare così se non la conosci.", "Only": ["Qwen3.8-Flash-Next", "Qwen3.8-27B", "Qwen3.6-35B-A3B"]},
+  {"K": "yarn-beta-slow", "G": "Contesto", "Help": "Regolazione di YaRN, come in llama.cpp. Da lasciare così se non la conosci.", "Only": ["Qwen3.8-Flash-Next", "Qwen3.8-27B", "Qwen3.6-35B-A3B"]},
+  {"T": "num", "K": "vram-reserve-mib", "Help": "Memoria della scheda lasciata libera per grafi e scratch (Qwen4 700 MiB su Windows, Gemma, Inkling e Muse 1024).", "G": "Memoria ed esperti"},
+  {"T": "num", "K": "ram-reserve-mib", "Help": "RAM lasciata a Windows e agli altri programmi.", "G": "Memoria ed esperti"},
+  {"Help": "Massimo di esperti tenuti in RAM, i più usati prima.", "T": "num", "K": "resident-budget-gib", "G": "Memoria ed esperti", "Need": "Moe"},
+  {"Opt": "direct, ram", "T": "list", "K": "ple-io", "Only": ["Qwen4-35B-A3B", "DeepSeek-V4.1-Flash", "Hy4-flash", "Hy4.1-flash"], "Help": "Tabella n-gram: direct la legge dall'SSD a righe da 4 KiB e non usa RAM; ram la blocca tutta in RAM. Un disco meccanico vuole ram.", "G": "Memoria ed esperti"},
+  {"K": "expert-cache", "G": "Memoria ed esperti", "Help": "Quanti esperti tenere sulla scheda. auto = quanti ne entrano. Se il numero scelto non entra, Basalt non parte e dice quanti ce ne stanno.", "Need": "Moe", "Opt": "auto", "Free": true, "Kind": "num"},
+  {"K": "ple-row-cache", "G": "Memoria ed esperti", "Help": "Righe della tabella n-gram tenute in RAM dopo averle lette dall'SSD, con ple-io direct. 0 = nessuna.", "Only": ["Qwen4-35B-A3B", "DeepSeek-V4.1-Flash"]},
+  {"K": "ple-inflight", "G": "Memoria ed esperti", "Help": "Quante letture della tabella n-gram chiedere insieme all'SSD, con ple-io direct.", "Only": ["Qwen4-35B-A3B"]},
+  {"K": "expert-profile", "G": "Memoria ed esperti", "Help": "File che dice quali esperti mettere subito sulla scheda. Senza, Basalt usa il suo.", "Kind": "file", "Need": "Moe", "Base": "deciso da Basalt"},
+  {"K": "expert-profile-save", "G": "Memoria ed esperti", "Help": "File dove Basalt annota gli esperti che usi di più, per metterli subito sulla scheda al prossimo avvio. Uno diverso per ogni modello.", "Kind": "new"},
+  {"K": "expert-profile-save-every", "G": "Memoria ed esperti", "Help": "Minuti tra un salvataggio e l'altro di expert-profile-save. 0 = solo quando si spegne."},
+  {"K": "adapt-every", "G": "Memoria ed esperti", "Help": "Ogni quante finestre di scrittura Basalt rivede quali esperti stanno sulla scheda. 0 = mai."},
+  {"K": "adapt-swaps", "G": "Memoria ed esperti", "Help": "Quanti esperti può spostare sulla scheda a ogni revisione. 0 = nessuno."},
+  {"K": "adapt-decay", "G": "Memoria ed esperti", "Help": "Quanto pesa l'uso passato degli esperti a ogni revisione, da 0 a 1."},
+  {"K": "mmap-experts", "G": "Memoria ed esperti", "Help": "Legge gli esperti dal file invece di copiarli in RAM. Dopo un avvio le prime risposte sono più lente."},
+  {"K": "resident-cpu-experts", "G": "Memoria ed esperti", "Help": "Con mmap-experts: tiene gli esperti che stanno in RAM nella RAM normale."},
+  {"K": "vram-elastic", "G": "Memoria ed esperti", "Help": "Divide in blocchi la memoria degli esperti, così un altro programma può chiederne una parte in prestito tra una richiesta e l'altra.", "Only": ["Qwen3.8-Flash-Next"]},
+  {"K": "vram-segment-mib", "G": "Memoria ed esperti", "Help": "Grandezza dei blocchi di vram-elastic, almeno 64 MiB.", "Only": ["Qwen3.8-Flash-Next"]},
+  {"K": "pool-workers", "G": "Memoria ed esperti", "Help": "Quanti thread della CPU usa il motore. Di norma li conta Basalt dai core di questo PC.", "Base": "deciso da Basalt"},
+  {"K": "pool-affinity", "G": "Memoria ed esperti", "Help": "Su quali core girano quei thread: p-cores solo quelli veloci, all tutti, auto sceglie Basalt."},
+  {"T": "num", "K": "spec", "Help": "Quanti token propone al massimo il drafter prima che il modello li verifichi in un colpo. L'output non cambia.", "G": "Drafter"},
+  {"K": "suffix-draft", "G": "Drafter", "Help": "Propone anche pezzi già scritti prima, quando si ripetono almeno N token. 0 = solo il drafter."},
+  {"K": "draft-vocab", "G": "Drafter", "Help": "File con l'elenco dei token che il drafter può proporre. none = tutti.", "Kind": "file", "Only": ["Inkling-2-Mini", "Mistral-5-Nano", "Qwen4-35B-A3B"], "OptBy": {"Inkling-2-Mini": "none", "Mistral-5-Nano": "none"}, "Free": true},
+  {"K": "draft-experts", "G": "Drafter", "Help": "DeepSeek: esperti che il drafter usa in ogni passaggio, 0 = tutti. ERNIE: quanti ne tiene sulla scheda, 0 = nessuno."},
+  {"K": "dmtp-weights", "G": "Drafter", "Help": "Formato dei pesi del drafter dmtp: bf16 è più preciso e occupa di più.", "Only": ["Qwen4-35B-A3B"]},
+  {"K": "mtp-window", "G": "Drafter", "Help": "Quanti token indietro guarda il drafter MTP. 0 = tutti."},
+  {"K": "mtp-max-t", "G": "Drafter", "Help": "Quanti token propone al massimo l'MTP da solo. 0 = quanti dice spec.", "Only": ["Qwen3.8-Flash-Next"]},
+  {"K": "relaxed-drafting", "G": "Drafter", "Help": "Cambia le risposte. Accetta una bozza se il modello la ritiene probabile almeno quanto il numero scelto, da 0 a 1.", "Only": ["Qwen3.8-Flash-Next"], "Kind": "num"},
+  {"K": "route-tail-skip", "G": "Drafter", "Help": "Cambia le risposte. Salta gli esperti meno importanti che non stanno sulla scheda: il numero dice da quale posto in poi.", "Kind": "num"},
+  {"K": "route-prior", "G": "Drafter", "Help": "Cambia le risposte. Preferisce gli esperti già sulla scheda: da 0 a 16, più è alto più li preferisce.", "Kind": "num"},
+  {"K": "prefill", "G": "Lettura del prompt", "Help": "Quanti token del prompt leggere per volta. auto lascia scegliere Basalt.", "Kind": "list", "Opt": "auto, auto:8192, auto:16384, auto:32768, auto:65536, 8192, 16384, 32768, 65536"},
+  {"K": "prefill-cpu-share", "G": "Lettura del prompt", "Help": "Quota degli esperti del prompt calcolata dalla CPU, da 0 a 1."},
+  {"K": "short-read", "G": "Lettura del prompt", "Help": "Un'aggiunta al prompt lunga fino a N token si legge con le finestre di scrittura. 0 = mai.", "Only": ["Qwen3.8-Flash-Next"]},
+  {"K": "no-prompt-skip", "G": "Lettura del prompt", "Help": "Fa passare ogni token del prompt per tutti gli strati. Più lento, stesso risultato."},
+  {"T": "num", "K": "prompt-cache", "Help": "Punti di ripresa per conversazione: evitano di rileggere il prompt. 0 = lo rilegge sempre.", "G": "Conversazioni già lette"},
+  {"K": "prompt-cache-root", "G": "Conversazioni già lette", "Help": "Salva un punto di ripresa alla fine delle istruzioni di sistema, se sono lunghe almeno N token. 0 = mai."},
+  {"K": "prompt-cache-every", "G": "Conversazioni già lette", "Help": "Salva un punto di ripresa ogni N token, così una modifica a metà conversazione non fa rileggere tutto. 0 = mai. Muse vuole un multiplo di 2048, Qwen4 tutti gli esperti sulla scheda."},
+  {"K": "late-edit-checkpoint", "G": "Conversazioni già lette", "Help": "Salva un punto di ripresa anche poco prima della fine di un testo lungo. Vuole una richiesta per volta e nessuna conversazione messa da parte."},
+  {"K": "checkpoint-pool-mib", "G": "Conversazioni già lette", "Help": "RAM riservata ai punti di ripresa di tutte le conversazioni."},
+  {"K": "turn-token", "G": "Conversazioni già lette", "Help": "Numero del token che apre un turno: i punti di ripresa si mettono lì. Di solito lo dice il modello."},
+  {"K": "tail-role-token", "G": "Conversazioni già lette", "Help": "Un turno finale breve che comincia con questo token non sposta il punto di ripresa. -1 = spento."},
+  {"K": "conversation-cache-mib", "G": "Conversazioni già lette", "Help": "RAM per le conversazioni messe da parte: riprenderne una non fa rileggere il prompt. 0 = spento."},
+  {"K": "conversation-cache-slots", "G": "Conversazioni già lette", "Help": "Quante conversazioni mettere da parte al massimo."},
+  {"K": "conversation-cache-min-tokens", "G": "Conversazioni già lette", "Help": "Mette da parte solo le conversazioni lunghe almeno N token."},
+  {"K": "conversation-cache-min-free-mib", "G": "Conversazioni già lette", "Help": "RAM che deve restare libera quando ne mette da parte una."},
+  {"K": "conversation-cache-page-lock", "G": "Conversazioni già lette", "Help": "on blocca la RAM delle conversazioni messe da parte; off lascia che Windows la sposti su disco."},
+  {"K": "conversation-cache-prefault-mib", "G": "Conversazioni già lette", "Help": "RAM preparata in anticipo per le conversazioni da mettere da parte. 0 = spento.", "Only": ["Qwen4-35B-A3B", "Mistral-5-Nano"]},
+  {"K": "conversation-cache-eviction", "G": "Conversazioni già lette", "Help": "Quale togliere quando lo spazio finisce: lru la più vecchia, value quella che fa risparmiare meno lettura."},
+  {"K": "conversation-idle-seconds", "G": "Conversazioni già lette", "Help": "Dopo quanti secondi senza messaggi una conversazione lascia la scheda. 0 = mai."},
+  {"K": "conversation-cache-disk-mib", "G": "Conversazioni già lette", "Help": "Spazio su disco per le conversazioni messe da parte. 0 = spento."},
+  {"K": "conversation-cache-dir", "G": "Conversazioni già lette", "Help": "Cartella delle conversazioni messe da parte su disco. Senza, Basalt usa la sua.", "Kind": "dir", "Base": "deciso da Basalt"},
+  {"K": "conversation-cache-disk-min-tokens", "G": "Conversazioni già lette", "Help": "Salva su disco solo le conversazioni lunghe almeno N token."},
+  {"K": "conversation-cache-disk-queue-mib", "G": "Conversazioni già lette", "Help": "RAM massima per le conversazioni in attesa di essere scritte su disco."},
+  {"K": "conversation-cache-park-mode", "G": "Conversazioni già lette", "Help": "Come arrivano sul disco: stream un pezzo alla volta, image dopo averle copiate in RAM, auto sceglie Basalt."},
+  {"Help": "Con vision dynamic: un'immagine già vista non viene codificata di nuovo.", "T": "bool", "K": "media-cache", "Need": "Vis", "G": "Immagini e video"},
+  {"K": "vision-cache-mib", "G": "Immagini e video", "Help": "RAM per le immagini e i video già letti. Con poco spazio un video lungo si rilegge.", "Need": "Vis"},
+  {"K": "video-max-tokens", "G": "Immagini e video", "Help": "Quanti token può occupare un video al massimo, da 64 a 262144.", "Need": "Video"},
+  {"K": "temperature", "G": "Stile delle risposte", "Help": "Quanto variano le risposte. 0 = sempre la parola più probabile."},
+  {"K": "top-p", "G": "Stile delle risposte", "Help": "Sceglie tra le parole più probabili che insieme arrivano a questa quota."},
+  {"K": "top-k", "G": "Stile delle risposte", "Help": "Sceglie tra questo numero di parole più probabili."},
+  {"K": "min-p", "G": "Stile delle risposte", "Help": "Scarta le parole molto meno probabili della prima."},
+  {"K": "repetition-penalty", "G": "Stile delle risposte", "Help": "Sopra 1 scoraggia le ripetizioni."},
+  {"K": "presence-penalty", "G": "Stile delle risposte", "Help": "Scoraggia le parole già usate, sempre allo stesso modo."},
+  {"K": "frequency-penalty", "G": "Stile delle risposte", "Help": "Scoraggia le parole già usate, di più se si ripetono spesso."},
+  {"K": "penalty-last-n", "G": "Stile delle risposte", "Help": "Quanti token indietro guardano le penalità, al massimo 4096."},
+  {"K": "seed", "G": "Stile delle risposte", "Help": "Un numero fisso rende ripetibile la scelta delle parole."},
+  {"K": "script-filter", "G": "Stile delle risposte", "Help": "Evita che spuntino parole in un altro alfabeto: auto frena quelli assenti dalla domanda, ban-cjk il cinese, il giapponese e il coreano, ban-latin quello latino."},
+  {"K": "grammar", "G": "Stile delle risposte", "Help": "Tiene le chiamate agli strumenti e il JSON dentro il formato richiesto. Spento, Basalt accetta meno formati JSON."},
+  {"K": "gbnf-grammar", "G": "Stile delle risposte", "Help": "Permette a una richiesta di imporre una sua grammatica GBNF o uno schema JSON."},
+  {"K": "more-samplers", "G": "Stile delle risposte", "Help": "Permette alle richieste di usare tfs, typical, top-a, xtc, dynatemp e smoothing."},
+  {"K": "tfs", "G": "Stile delle risposte", "Help": "Taglia la coda delle parole improbabili, da 0 a 1. 0 o 1 = spento. Vuole more-samplers acceso."},
+  {"K": "typical", "G": "Stile delle risposte", "Help": "Tiene le parole di probabilità tipica, da 0 a 1. 0 o 1 = spento. Vuole more-samplers acceso."},
+  {"K": "top-a", "G": "Stile delle risposte", "Help": "Scarta le parole troppo meno probabili della prima, da 0 a 1. 0 = spento. Vuole more-samplers acceso."},
+  {"K": "xtc-threshold", "G": "Stile delle risposte", "Help": "XTC: da quale probabilità in su una parola si può scartare, da 0 a 0.5. Vuole more-samplers acceso."},
+  {"K": "xtc-probability", "G": "Stile delle risposte", "Help": "XTC: quanto spesso scarta le parole più probabili, da 0 a 1. 0 = spento. Vuole more-samplers acceso."},
+  {"K": "dynatemp-min", "G": "Stile delle risposte", "Help": "Temperatura dinamica: il valore più basso. Vuole more-samplers acceso."},
+  {"K": "dynatemp-max", "G": "Stile delle risposte", "Help": "Temperatura dinamica: il valore più alto. Vuole more-samplers acceso."},
+  {"K": "dynatemp-exponent", "G": "Stile delle risposte", "Help": "Temperatura dinamica: quanto dipende dall'incertezza del modello. Vuole more-samplers acceso."},
+  {"K": "smoothing-factor", "G": "Stile delle risposte", "Help": "Smussa le probabilità, come in KoboldCpp. 0 = spento. Vuole more-samplers acceso."},
+  {"K": "smoothing-curve", "G": "Stile delle risposte", "Help": "La curva di smoothing-factor. Vuole more-samplers acceso."},
+  {"K": "reasoning-budget-tokens", "G": "Ragionamento", "Help": "Token massimi di ragionamento per ogni risposta. 0 = nessun limite."},
+  {"K": "reasoning-wrap-up", "G": "Ragionamento", "Help": "Quando il limite di ragionamento finisce: model aggiunge una frase di chiusura, bare lo chiude e basta."},
+  {"K": "thinking-temperature", "G": "Ragionamento", "Help": "Temperatura usata solo mentre ragiona."},
+  {"K": "thinking-loop-tokens", "G": "Ragionamento", "Help": "Chiude il ragionamento se lo stesso token si ripete N volte di fila. 0 = mai."},
+  {"K": "thinking-max-codeblocks", "G": "Ragionamento", "Help": "Chiude il ragionamento dopo N blocchi di codice completi. 0 = mai."},
+  {"K": "answer-room", "G": "Ragionamento", "Help": "Token tenuti liberi per chiudere il ragionamento e rispondere: auto o un numero. 0 = nessuno.", "Opt": "auto", "Free": true, "Kind": "num"},
+  {"K": "terse", "G": "Ragionamento", "Help": "Aggiunge al prompt l'invito di Qwen a rispondere in poche parole.", "Only": ["Qwen4-35B-A3B"]},
+  {"K": "force-call-on-reopen", "G": "Ragionamento", "Help": "Se il modello ricomincia a ragionare senza aver risposto, lo obbliga a usare uno strumento."},
+  {"Help": "Richieste che girano insieme. Ogni posto in più riserva memoria all'avvio.", "T": "num", "K": "max-running", "Need": "Par", "G": "Richieste"},
+  {"Help": "Se durante una richiesta il motore resta fermo così a lungo, Basalt lo riavvia. 0 = mai.", "T": "num", "K": "stall-seconds", "G": "Richieste"},
+  {"K": "fit-max-tokens", "G": "Richieste", "Help": "Se una richiesta vuole più token di quanti ne restano nel contesto, li riduce invece di rifiutarla."},
+  {"K": "idle-unload", "G": "Richieste", "Help": "Dopo quanti secondi senza richieste il modello lascia la memoria.", "Kind": "num"},
+  {"K": "min-free-vram-mib", "G": "Richieste", "Help": "Dopo idle-unload, ricarica il modello solo se sulla scheda è libera questa memoria."},
+  {"K": "max-queue", "G": "Richieste", "Help": "Quante richieste possono aspettare il loro turno. Le altre ricevono un errore."},
+  {"K": "queue-timeout", "G": "Richieste", "Help": "Quanti secondi può aspettare una richiesta prima di ricevere un errore.", "Kind": "num"},
+  {"K": "max-payload-mib", "G": "Richieste", "Help": "Grandezza massima di una richiesta."},
+  {"K": "session-headers", "G": "Richieste", "Help": "Intestazioni HTTP che dicono a quale conversazione appartiene una richiesta, separate da virgole.", "Kind": "text", "Base": "off"},
+  {"K": "request-lines", "G": "Richieste", "Help": "Scrive una riga per ogni richiesta tra i messaggi del motore."},
+  {"K": "reproducible", "G": "Richieste", "Help": "Usa costi fissi al posto dei tempi misurati: la stessa domanda, una alla volta e con temperatura 0, dà sempre lo stesso testo."},
+  {"K": "adapter", "G": "Adattatori", "Help": "File LoRA o vettore di controllo da applicare al modello. Dopo il percorso si può aggiungere ,scale=0.8 o ,layers=12-29 o ,mode=add.", "Kind": "adapter"}
+ ],
+ "left": {"schede": ["gpu", "gpu-mode", "gpu-share", "peer-exclusive", "peer-reserve-mib", "peer-adapt-swaps", "no-prompt-split"], "rete e più modelli": ["model", "alias", "port", "web-port", "open", "lazy", "model-cache-mib", "max-loaded-models", "pool-spread", "idle-sleep", "health-loading", "totals-reset", "cost-in", "cost-out", "cost-cache-write", "cost-cache-hit"], "diagnosi": ["help", "version", "list-flags", "stop-eos", "eos-ids", "greedy", "max-new", "no-capture", "no-pool", "image-pad-id", "vision-external", "resident-experts"]}
 }

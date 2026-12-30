@@ -70,7 +70,7 @@ function fitLine(list) {
   return n ? n === 1 ? `1 di ${list.length} entra` : `${n} di ${list.length} entrano` : has('lento') ? "Lento: legge dall'SSD" : has('?') ? 'Da misurare' : 'Nessuna entra';
 }
 function versionBox(m, name = shortName(m)) {
-  const text = `${icon(m.fit.v)}<span class="t"><b>${esc(name)} ${m.is_new ? NEW : ''}${unofficial(m)}</b><span class="small muted">${VERDICT[m.fit.v][0]} · ${num(m.gib)} GiB</span></span>`;
+  const text = `${icon(m.fit.v)}<span class="t"><b>${esc(name)} ${m.is_new ? NEW : ''}${unofficial(m)}</b><span class="small muted">${VERDICT[m.fit.v][0]} · ${num(m.gib)} GiB${m.needs_update ? ` · <span>serve l'aggiornamento</span>` : ''}</span></span>`;
   return m.path ? `<div class="ver">${text}<span class="tag">${m.unofficial && !m.recipe ? 'tuo file' : 'sul PC'}</span></div>`
     : `<label class="ver"><input type="checkbox" data-choose="${esc(m.id)}" data-k="choose:${esc(m.id)}" ${isChosen(m) ? 'checked' : ''}>${text}</label>`;
 }
