@@ -73,7 +73,7 @@ Mentre il modello lavora, la barra in alto mostra quanti token al secondo legge 
 
 ![Barra in alto mentre il modello scrive, con le velocità di lettura e di scrittura sotto «Modello caricato»](docs/img/it/speed.png)
 
-I parametri del motore stanno accanto alla memoria che userà il modello: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione. Contesto, visione, drafter e ragionamento sono pulsanti con tutti e due i motori. Con Basalt c'è anche il formato della cache, con Strata ci sono Loop e quanto spazio lasciare agli altri programmi. In «Altre impostazioni» trovi tutti gli altri parametri che il motore accetta per quel modello, fino a un centinaio, divisi per argomento. Con i modelli di Strata la memoria viene ricalcolata a ogni modifica con le sue funzioni, e la pagina mostra gli argomenti che il motore riceverà. Se il drafter manca, si scarica o si prepara da qui; per Muse Glimmer, NemoChonk e DeepSeek si scarica anche il lettore di immagini. Il livello di ragionamento scelto viene scritto anche nella configurazione di Codex o di OpenCode. Il profilo salvato da Strata non viene mai modificato.
+I parametri del motore stanno accanto alla memoria che userà il modello: in viola i default, in bianco i valori cambiati. Un clic sul nome apre la spiegazione. Contesto, visione, drafter e ragionamento sono pulsanti con tutti e due i motori. Con Basalt c'è anche il formato della cache, con Strata ci sono Loop e quanto spazio lasciare agli altri programmi. In «Altre impostazioni», la barra viola sotto le due colonne, trovi tutti gli altri parametri che il motore accetta per quel modello, fino a un centinaio, divisi per argomento. Con i modelli di Strata la memoria viene ricalcolata a ogni modifica con le sue funzioni, e la pagina mostra gli argomenti che il motore riceverà. Se il drafter manca, si scarica o si prepara da qui; per Muse Glimmer, NemoChonk e DeepSeek si scarica anche il lettore di immagini. Il livello di ragionamento scelto viene scritto anche nella configurazione di Codex o di OpenCode. Il profilo salvato da Strata non viene mai modificato.
 
 ![Cruscotto con i tre passi a sinistra, e la memoria usata dal modello accanto ai parametri del motore](docs/img/it/dashboard.png)
 
@@ -95,7 +95,7 @@ I modelli che non sono nel catalogo di Strata hanno l'etichetta «Non ufficiale�
 
 ### Vedere cosa entra in memoria
 
-La Mappa mette in un elenco solo i modelli di Basalt e di Strata, ognuno con il suo motore e con la memoria della scheda video, la RAM e l'SSD che richiede. Si apre sui modelli che hai sul PC e sulle versioni spuntate. «Tutti» aggiunge gli altri, divisi tra quelli che entrano, quelli lenti e quelli che non girano. Per i modelli mai avviati sono stime.
+La Mappa mette in un elenco solo i modelli di Basalt e di Strata, ognuno con il suo motore e con la memoria della scheda video, la RAM e l'SSD che richiede. Si apre sui modelli che hai sul PC e sulle versioni spuntate. «Tutti» aggiunge gli altri, divisi tra quelli che entrano, quelli lenti e quelli che non girano. Per i modelli mai avviati sono stime. Se cambi i parametri di un modello di Strata, la Mappa ricalcola la memoria del modello scelto, come fa il Cruscotto.
 
 ![Mappa dei modelli, con una barra per ognuno divisa tra scheda video, RAM e SSD](docs/img/it/map.png)
 
@@ -119,7 +119,9 @@ Durante la prova il Banco prova mostra il modello in corso, cosa sta misurando, 
 
 ### Confrontare modelli e motori
 
-Il Banco prova mette risposte giuste e velocità in un solo grafico, per tutti e due i motori. La zona verde parte da 10 risposte giuste su 12 e 100 token al secondo. Il modello che scegli risalta sugli altri, qui e nel secondo grafico.
+Il Banco prova si apre con i modelli di Basalt e di Strata insieme: quelli sul PC e quelli provati in passato, anche se li hai eliminati. Ogni scheda ha il colore del suo motore e riporta risposte giuste e velocità. ![Banco prova con una scheda per modello, rosa per Basalt e ambra per Strata, e sotto i modelli provati in passato](docs/img/it/models.png)
+
+Sotto le schede, un solo grafico mostra risposte giuste e velocità, per tutti e due i motori. La zona verde parte da 10 risposte giuste su 12 e 100 token al secondo. Il modello che scegli risalta sugli altri, qui e nel secondo grafico.
 
 ![Grafico delle risposte giuste rispetto ai token al secondo, con la zona giusta in verde](docs/img/it/answers.png)
 

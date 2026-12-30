@@ -163,7 +163,7 @@ document.addEventListener('change', async ev => {
   paintLive();
 });
 $('tune').addEventListener('close', () => { render(); document.querySelector('[data-k="a:tune"]')?.focus(); });
-const whichBox = m => m && sel.view !== 'banco' ? '' : engineSeg(); // la Mappa mostra i due motori insieme; senza modelli la colonna guidata non c'è
+const whichBox = m => m ? '' : engineSeg(); // Mappa e Banco prova mostrano i due motori insieme; senza modelli la colonna guidata non c'è
 function tune(m) { // gli stessi parametri del Cruscotto, senza lasciare il Banco prova
   if (!$('tune').open) { $('tune').innerHTML = ''; return; }
   $('tune').innerHTML = `<div class="head"><div><h2 id="tune-title">${esc(m.name)}</h2><p class="muted">Valgono dal prossimo avvio e dalla prossima prova.</p></div><button class="btn" id="tune-no" data-k="tune-no">Chiudi</button></div>${paramPanel(m)}`;

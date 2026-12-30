@@ -22,6 +22,12 @@ function shelves() { // ogni modello sta in un posto solo: sul PC, scelto, o nel
   const taken = new Set([...mine, ...chosen].map(m => m.engine + m.group));
   return { mine, chosen, rest: groupsOf(all.filter(m => !taken.has(m.engine + m.group))) };
 }
+// i modelli del Banco prova: quelli sul PC, poi quelli provati che non ci sono più. Chi non è più in nessun elenco si ricostruisce dallo storico
+function benched() {
+  const all = everyModel(), tried = [...new Set(S.history.map(r => `${r.engine}|${r.model}`))], seen = new Set();
+  const gone = tried.filter(k => !all.some(m => idOf(m) === k)).map(k => { const [engine, version] = k.split('|'), id = `storico/${version}`; return { engine, version, id, group: id, name: version, author: '', path: null, past: true, fit: { v: '?' } }; });
+  return [...all.filter(m => m.path), ...[...all, ...gone].filter(m => !m.path && tried.includes(idOf(m)))].filter(m => m.path ? seen.add(idOf(m)) : !seen.has(idOf(m)) && seen.add(idOf(m)));
+}
 function profiles() {
   const { follow, mute } = S.settings, found = new Map(), gone = new Set(mute.map(low)), asked = new Set(follow.map(low));
   const add = name => { const k = low(name); if (!found.has(k)) found.set(k, { name, runs: [], hidden: [], left: [] }); return found.get(k); };
@@ -162,19 +168,20 @@ document.addEventListener('submit', async ev => {
 function mapList() {
   const { mine, chosen, rest } = shelves(), n = mine.length + chosen.length, few = onlyPicked && n > 0, w = x => pct(100 * x / AXIS), cap = w(S.hw.vram_gib || 0), on = lit([...mine, ...chosen]);
   const row = x => {
+    const f = fitOf(x); // con i parametri scelti adesso, come nel Cruscotto
     let used = 0, cut = false;
-    const bars = (x.fit.vram == null ? [['table', x.gib || 0]] : parts(x.fit)).map(([k, v]) => {
+    const bars = (f.vram == null ? [['table', x.gib || 0]] : parts(f)).map(([k, v]) => {
       const fits = Math.min(v, Math.max(0, AXIS - used)); used += v; cut ||= used > AXIS;
       return `<i class="${k}" style="width:${w(fits)}"></i>`;
     }).join('');
-    return `<li><button class="maprow" ${target(x)} aria-pressed="${x.id === (on || sel.id)}" title="${esc(tip(x))}">
-      <span class="name">${icon(x.fit.v)}<span>${esc(x.name)}<span class="small muted sub">${VERDICT[x.fit.v][0]} · ${about(x)}</span></span></span>${pill(x.engine)}<span class="ends">${marks(x)}${x.path ? '<span class="tag">sul PC</span>' : isChosen(x) ? star : ''}</span>
+    return `<li><button class="maprow" ${target(x)} aria-pressed="${x.id === (on || sel.id)}" title="${esc(tip({ fit: f }))}">
+      <span class="name">${icon(f.v)}<span>${esc(x.name)}<span class="small muted sub">${VERDICT[f.v][0]} · ${about(x)}</span></span></span>${pill(x.engine)}<span class="ends">${marks(x)}${x.path ? '<span class="tag">sul PC</span>' : isChosen(x) ? star : ''}</span>
       <span class="track">${bars}${cut ? '<svg class="cut" viewBox="0 0 22 28" aria-hidden="true"><path d="M4 28L12 0h7L11 28z" fill="var(--panel)"/></svg>' : ''}<span class="cap" style="left:${cap}"></span></span><b>${num(x.gib)}</b></button></li>`;
   };
   const part = (t, l) => l.length ? `<div><h3>${t}</h3><ul>${l.map(row).join('')}</ul></div>` : '';
   return `<section class="panel" aria-label="Mappa della memoria"><div class="line"><h2>Cosa gira su questo PC</h2><div class="seg" role="group" aria-label="Quali modelli mostrare">
       <button data-picked="1" data-k="picked:1" aria-pressed="${few}" ${n ? '' : 'disabled'}>Sul PC e scelti · ${n}</button><button data-picked="" data-k="picked:0" aria-pressed="${!few}">Tutti · ${n + rest.length}</button></div></div>${legend()}
-    <p class="small muted">Valori in GiB. Con Basalt circa 3 GiB della scheda restano al contesto; nei conti di Strata entrano anche contesto e tabella n-gram. Le barre oltre ${AXIS} GiB sono tagliate.</p>
+    <p class="small muted">Valori in GiB. Con Basalt circa 3 GiB della scheda restano al contesto; nei conti di Strata entrano anche contesto e tabella n-gram. Le barre oltre ${AXIS} GiB sono tagliate. Per il modello scelto, con Strata, la memoria segue i parametri di adesso; per gli altri, quelli del profilo.</p>
     ${part('Sul PC', mine)}${part('Scelti', chosen)}${few ? '' : sectioned(rest).map(([t, l]) => part(t, l.map(g => g.list.find(x => x.id === sel.id) || g.best))).join('')}
     ${S.hw.vram_gib ? `<div class="maprow foot" aria-hidden="true"><span></span><span></span><span></span><span class="track"><span style="left:${cap}">La tua scheda: ${num(S.hw.vram_gib)}</span></span><span></span></div>` : ''}</section>`;
 }

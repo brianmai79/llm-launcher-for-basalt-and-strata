@@ -964,7 +964,8 @@ class App:
         return max(1, round(sum(took) / len(took) / 60)) if took else (3 if slow else 1) if short else 30 if slow else 3
 
     def results(self, a):
-        rows = self._tried(a.get("engine"), self._model(a))
+        gone = str(a.get("id")).removeprefix("storico/")  # provato in passato e non piu' in elenco: resta solo lo storico
+        rows = self._tried(a.get("engine"), {"id": gone} if gone != a.get("id") else self._model(a))
         out = [{"vision": v, "tests": {t: got for t in dict.fromkeys(t for r in rows for t in r["speeds"]) if (got := history.compare(rows, v, t))}} for v in (False, True)]
         return {"visions": [x for x in out if x["tests"]]}
 

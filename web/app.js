@@ -38,7 +38,7 @@ function groupsOf(models) {
   }).sort((a, b) => b.installed - a.installed || VERDICT[b.best.fit.v][2] - VERDICT[a.best.fit.v][2] || a.best.name.localeCompare(b.best.name));
 }
 const groups = () => groupsOf(S.engines[sel.engine].models);
-const current = () => S.engines[sel.engine].models.find(m => m.id === sel.id);
+const current = () => S.engines[sel.engine].models.find(m => m.id === sel.id) || (sel.view === 'banco' ? benched().find(m => m.engine === sel.engine && m.id === sel.id) : undefined);
 
 function readHash() {
   const [engine, id, view] = location.hash.slice(1).split('/').map(decodeURIComponent);
@@ -50,9 +50,13 @@ function go(change) {
   if (location.hash === to) follow(); // l'indirizzo può essere rimasto su un modello che "Solo installati" nascondeva
   else location.hash = to;
 }
-const hiding = () => sel.view === 'banco' && onlyMine && S.engines[sel.engine].models.some(m => m.path); // senza nessun modello sul PC si mostrano tutti
+const hiding = () => sel.view === 'banco' && onlyMine && benched().length > 0; // senza nessun modello sul PC o provato si mostrano tutti
 function settle() { // groups() mette prima quelli sul PC
-  if (!current() || (hiding() && !current().path)) sel.id = groups()[0]?.best.id || '';
+  const mine = hiding() && benched(), here = m => m.engine === sel.engine;
+  if (current() && (!mine || mine.some(m => here(m) && m.id === sel.id))) return;
+  const m = mine && (mine.find(here) || mine[0]); // il Banco prova mostra i due motori: se quello scelto non ha niente si passa all'altro
+  if (m) Object.assign(sel, { engine: m.engine, id: m.id });
+  else sel.id = groups()[0]?.best.id || '';
 }
 async function follow() {
   readHash();
@@ -64,7 +68,7 @@ async function follow() {
 }
 async function loadParams() {
   const asked = sel.id;
-  const got = !asked ? [] : await api(`params?engine=${sel.engine}&id=${encodeURIComponent(asked)}`).then(r => r.params, e => {
+  const got = !asked || current()?.past ? [] : await api(`params?engine=${sel.engine}&id=${encodeURIComponent(asked)}`).then(r => r.params, e => {
     if (asked === sel.id) warning = `Parametri non letti: ${e.message}`;
     return [];
   });
@@ -79,13 +83,15 @@ let ahead = {}; // id del modello; fit: la memoria ricalcolata; args: gli argome
 const fitOf = m => (ahead.id === m.id && ahead.fit) || m.fit;
 async function foresee() {
   const { engine, id } = sel, mine = ahead = { id, fit: ahead.id === id ? ahead.fit : null };
-  if (engine !== 'strata' || sel.view !== 'cruscotto' || !current()?.path || !params.length) return;
+  if (engine !== 'strata' || sel.view === 'banco' || !current()?.path || !params.length) return;
   mine.wait = true;
   const ask = more => api('preview', { engine, id, ...more }).catch(e => ({ error: e.message }));
   const fit = (await ask()).fit;
   if (mine !== ahead) return; // nel frattempo è cambiata la scelta
   mine.fit = fit;
+  if (sel.view === 'mappa') mine.wait = false; // alla Mappa basta la memoria: gli argomenti sono lenti da chiedere
   render();
+  if (!mine.wait) return;
   const { args, error } = await ask({ args: true });
   if (mine !== ahead) return;
   Object.assign(mine, { args, error, wait: false });
@@ -103,7 +109,7 @@ const tip = m => m.fit.vram == null ? 'ripartizione non calcolata' : parts(m.fit
 const repoLink = (m, text) => `<a href="${m.repo ? `https://huggingface.co/${esc(encodeURI(m.repo))}` : `https://huggingface.co/models?search=${esc(encodeURIComponent(m.version || m.name))}`}" target="_blank" rel="noreferrer">${esc(m.repo ? text || m.repo : 'Cerca il repository su Hugging Face')}</a>`;
 
 function versions(m) {
-  const list = S.engines[sel.engine].models.filter(x => x.group === m.group && (!hiding() || x.path));
+  const list = S.engines[sel.engine].models.filter(x => x.group === m.group && (!hiding() || benched().includes(x)));
   if (list.length < 2) return `<p class="muted">${esc(m.version || 'nessun file pubblicato')}${m.gib ? ` · ${num(m.gib)} GiB` : ''} · ${esc(m.author)}</p>`;
   const opts = list.map(x => `<option value="${esc(x.id)}" ${x.id === m.id ? 'selected' : ''}>${esc(x.version)} · ${num(x.gib)} GiB · ${VERDICT[x.fit.v][0]}${x.path ? ' · sul PC' : ''}</option>`);
   return `<label class="version"><span class="muted">Versione</span><select id="version" data-k="version">${opts.join('')}</select></label>`;
@@ -346,23 +352,26 @@ const VIEW = {
     <div class="mid">${detail(m)}<div class="pair">${scoreCard(m)}<section class="panel" id="config" aria-label="File di configurazione"></section></div></div>`,
 
   mappa: (gs, m) => `${mapList()}
-      <section class="panel" aria-label="Modello scelto"><div class="head"><div><h2>${esc(m.name)}</h2></div><p class="where muted">${where(m)}</p></div>${versions(m)}${actions(m)}${whyLine(m)}
-      ${params.length ? `<dl class="tiles">${params.filter(p => !p.quiet).map(p => `<div class="tile ${p.value === p.default ? 'is-default' : ''}"><dt>${esc(paramName(p))}</dt><dd>${esc(say(p, p.value))}<small>${p.value === p.default ? 'default' : `default ${esc(say(p, p.default))}`}</small></dd></div>`).join('')}</dl>
+      <section class="panel" aria-label="Modello scelto"><div class="head"><div><h2>${esc(m.name)}</h2></div><p class="where muted">${where(m)}</p></div>${versions(m)}${actions(m)}${whyLine({ ...m, fit: fitOf(m) })}
+      ${params.length ? `<dl class="tiles">${params.filter(p => !p.quiet).sort((a, b) => !!isMain(b) - !!isMain(a)).map(p => `<div class="tile ${p.value === p.default ? 'is-default' : ''}"><dt>${esc(paramName(p))}</dt><dd>${esc(say(p, p.value))}<small>${p.value === p.default ? 'default' : `default ${esc(say(p, p.default))}`}</small></dd></div>`).join('')}</dl>
         <p class="small muted">Si cambiano nel Cruscotto.</p>` : ''}</section>`,
 
   banco(gs, m) {
-    const s = m.path && standings(S.history).find(x => x.engine === m.engine && x.model === m.version), r = s && (runOf(s, true) || runOf(s, false));
-    const card = g => {
-      const x = g.list.find(v => v.id === sel.id) || g.best, f = x.fit, ps = f.vram == null ? [['table', 1]] : parts(f), tot = ps.reduce((a, p) => a + p[1], 0);
-      return `<article class="card ${f.v}"><button data-go="${esc(x.id)}" data-k="m:${esc(x.group)}" aria-pressed="${x.id === sel.id}" title="${esc(tip(x))}"><span class="top">${icon(f.v)}<b>${VERDICT[f.v][0]}</b>${tags(g)}</span>
-        <span class="n">${esc(x.name)}</span><span class="mini">${ps.map(([k, n]) => `<i class="${k}" style="width:${pct(100 * n / tot)}"></i>`).join('')}</span><span class="small muted">${num(x.gib)} GiB · ${esc(x.author)}</span></button>${repoLink(x)}</article>`;
+    const all = standings(S.history), of = x => all.find(s => s.id === idOf(x)), best = s => runOf(s, true) || runOf(s, false), s = of(m), r = s && best(s);
+    const card = x => { // il colore della scheda è quello del motore, lo stesso dei grafici
+      const f = x.fit, ps = f.vram == null ? [['table', 1]] : parts(f), tot = ps.reduce((a, p) => a + p[1], 0), t = of(x), run = t && best(t);
+      return `<article class="card ${f.v}" style="--h:${RING[x.engine]}"><button ${target(x)} aria-pressed="${x.id === sel.id && x.engine === sel.engine}" title="${esc(x.past ? x.version : tip(x))}"><span class="top">${pill(x.engine)}${tags({ list: [x], best: x, fresh: x.is_new })}</span>
+        <span class="n">${esc(x.name)}</span>${t ? `<span class="got">${t.right != null && run ? `${t.right} su 12, ${num(Math.round(average(run)))} al secondo` : answers(t)}</span>` : '<span class="got muted">mai provato</span>'}
+        ${x.past ? '<span class="small muted">Non è più negli elenchi</span>' : `<span class="mini">${ps.map(([k, n]) => `<i class="${k}" style="width:${pct(100 * n / tot)}"></i>`).join('')}</span><span class="fits small">${icon(f.v)}<b>${VERDICT[f.v][0]}</b></span><span class="small muted">${num(x.gib)} GiB · ${about(x)}</span>`}</button>${repoLink(x)}</article>`;
     };
-    const mine = gs.filter(g => g.installed), seen = hiding() ? mine : gs;
-    return `<section class="panel hero" aria-label="Modello scelto"><div><h2>${esc(m.name)}</h2>${versions(m)}<p>${repoLink(m)}</p>${actions(m)}${whyLine(m)}</div>
+    const mine = benched(), here = mine.filter(x => x.path), old = mine.filter(x => !x.path), taken = new Set(mine.map(x => x.engine + x.group)), rest = groupsOf(everyModel().filter(x => !taken.has(x.engine + x.group) || (x === m && !mine.includes(x))));
+    const part = (title, l) => l.length ? `<h4>${title} · ${l.length}</h4><div class="cards" role="group" aria-label="${title}">${l.map(card).join('')}</div>` : '';
+    return `<section class="wide choose" aria-label="Modelli"><div class="line filter"><h3>Modelli</h3><div class="seg" role="group" aria-label="Quali modelli mostrare">
+        <button data-mine="1" data-k="mine:1" aria-pressed="${hiding()}" ${mine.length ? '' : 'disabled'}>Sul PC e provati · ${mine.length}</button><button data-mine="" data-k="mine:0" aria-pressed="${!hiding()}">Tutti · ${mine.length + rest.length}</button></div></div>
+      ${part('Sul PC', here)}${part('Provati in passato', old)}${hiding() ? '' : sectioned(rest).map(([t, l]) => part(t, l.map(g => g.list.find(x => x.id === sel.id) || g.best))).join('')}</section>
+      <section class="panel hero" aria-label="Modello scelto"><div>${pill(m.engine)}<h2>${esc(m.name)}</h2>${m.past ? '<p class="muted">Non è più sul PC né negli elenchi: restano i risultati delle prove.</p>' : versions(m)}<p>${repoLink(m)}</p>${actions(m)}${m.past ? '' : whyLine(m)}</div>
       <div><div class="big">${s ? s.right ?? '?' : num(m.gib)}</div><p class="muted">${s ? `risposte giuste su 12${r ? `, ${num(Math.round(average(r)))} token al secondo` : ''}` : 'GiB di pesi'}</p></div></section>
-      <div class="line filter"><h3>Modelli</h3><div class="seg" role="group" aria-label="Quali modelli mostrare">
-        <button data-mine="1" data-k="mine:1" aria-pressed="${hiding()}" ${mine.length ? '' : 'disabled'}>Solo installati · ${mine.length}</button><button data-mine="" data-k="mine:0" aria-pressed="${!hiding()}">Tutti · ${gs.length}</button></div></div>
-      <div class="cards" role="group" aria-label="Modelli">${sectioned(seen).flatMap(([, l]) => l).map(card).join('')}</div>${mapPanel(m)}${timePanel(m)}${resultPanel(m)}${usedLine(m)}<section class="panel wide" aria-label="Disco">${diskTable(m, ofModel(m))}</section>`;
+      ${mapPanel(m)}${timePanel(m)}${resultPanel(m)}${usedLine(m)}<section class="panel wide" aria-label="Disco">${diskTable(m, ofModel(m))}</section>`;
   },
 };
 

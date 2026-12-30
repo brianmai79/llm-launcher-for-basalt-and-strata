@@ -73,7 +73,7 @@ While the model works, the bar at the top shows how many tokens per second it re
 
 ![Bar at the top of the page while the model writes, with the reading and writing speed under "Model loaded"](docs/img/en/speed.png)
 
-The engine parameters are next to the memory the model will use. Defaults are purple, changed values are white, and each name opens an explanation. Context, vision, drafter and reasoning are buttons on both engines. Basalt also has the cache format there, and Strata has Loop and how much room to leave for other programs. "Other settings" holds every other parameter the engine accepts for that model, up to about a hundred, grouped by subject. For Strata models, Strata's own functions recalculate the memory after every change, and the page shows the arguments the engine will receive. A missing drafter can be downloaded or prepared from here. For Muse Glimmer, NemoChonk and DeepSeek you can download the image reader too. The reasoning level you choose is also written into the configuration of Codex or OpenCode. The profile saved by Strata is never modified.
+The engine parameters are next to the memory the model will use. Defaults are purple, changed values are white, and each name opens an explanation. Context, vision, drafter and reasoning are buttons on both engines. Basalt also has the cache format there, and Strata has Loop and how much room to leave for other programs. "Other settings", the purple bar under the two columns, holds every other parameter the engine accepts for that model, up to about a hundred, grouped by subject. For Strata models, Strata's own functions recalculate the memory after every change, and the page shows the arguments the engine will receive. A missing drafter can be downloaded or prepared from here. For Muse Glimmer, NemoChonk and DeepSeek you can download the image reader too. The reasoning level you choose is also written into the configuration of Codex or OpenCode. The profile saved by Strata is never modified.
 
 ![Dashboard with the three steps on the left, and the memory used by the model next to the engine parameters](docs/img/en/dashboard.png)
 
@@ -95,7 +95,7 @@ Models that are not in Strata's catalogue are tagged "Unofficial". If the author
 
 ### See what fits in memory
 
-The Map puts the Basalt and Strata models in one list, with the engine that runs each one and the graphics card memory, RAM and SSD it needs. It opens on the models you have on the PC and the versions you ticked. "All" adds the others, divided into those that fit, the slow ones and those that won't run. For models you have not run yet these are estimates.
+The Map puts the Basalt and Strata models in one list, with the engine that runs each one and the graphics card memory, RAM and SSD it needs. It opens on the models you have on the PC and the versions you ticked. "All" adds the others, divided into those that fit, the slow ones and those that won't run. For models you have not run yet these are estimates. If you change a Strata model's parameters, the Map recalculates the memory of the selected model, as the Dashboard does.
 
 ![Map of the models, with a bar for each one split between graphics card, RAM and SSD](docs/img/en/map.png)
 
@@ -119,7 +119,9 @@ While a test runs, the Test bench shows which model it is on, what it is measuri
 
 ### Compare models and engines
 
-The Test bench puts correct answers and speed on one chart for both engines. The green zone starts at 10 correct answers out of 12 and 100 tokens per second. The model you select stands out from the others, here and in the second chart.
+The Test bench opens with the Basalt and Strata models together: the ones on your PC and the ones you tested in the past, even if you deleted them. Each card has its engine's colour and shows the correct answers and speed. ![Test bench with one card per model, pink for Basalt and amber for Strata, and the models tested in the past below](docs/img/en/models.png)
+
+Below the cards, a chart plots correct answers against speed for both engines. The green zone starts at 10 correct answers out of 12 and 100 tokens per second. The model you select stands out from the others, here and in the second chart.
 
 ![Chart of correct answers against tokens per second, with the target zone in green](docs/img/en/answers.png)
 

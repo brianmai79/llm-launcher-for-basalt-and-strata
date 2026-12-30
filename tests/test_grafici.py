@@ -213,6 +213,32 @@ class Pannelli(unittest.TestCase):
         self.assertIn("2 modelli scaricati per Strata", html)
         self.assertIn('data-engine="strata"', html)
 
+    def test_il_banco_mette_insieme_i_due_motori_e_i_modelli_provati_in_passato(self):
+        old = [row(1, "b9", "mtp", 90, 10, engine="basalt", params={}), row(2, "sparito-9b-q4", "mtp", 80, 9, params={})]
+        bench = "S.ssd = {}; S.hw = {disks: {}}; S.support = {}; for (const e of Object.values(S.engines)) { e.disk = 'D:'; e.reports = []; } for (const m of everyModel()) Object.assign(m, {reports: {stop: [], more: []}, note: '', author: 'u', gib: 9, group: m.id, fit: {v: 'ok', why: '', source: 'stima'}}); "
+        html = self.draw(self.MANY + bench + "add('basalt', 'b7', null); sel = {engine: 'basalt', id: 'b1', view: 'banco'}; VIEW.banco(null, current())", old)
+        self.assertEqual([html.count(f'data-go="{x}"') for x in ("b1", "m", "s2", "b9", "storico/sparito-9b-q4", "b7")], [1, 1, 1, 1, 1, 0])
+        self.assertIn("Sul PC e provati · 5", html)
+        self.assertLess(html.index("Sul PC · 3"), html.index("Provati in passato · 2"))
+        self.assertLess(html.index('class="cards"'), html.index("panel hero"))  # prima si sceglie, poi si legge
+        other = self.draw(self.MANY + "add('basalt', 'b2', null); " + bench + "for (const m of S.engines.basalt.models) m.group = 'g'; onlyMine = false; sel = {engine: 'basalt', id: 'b2', view: 'banco'}; VIEW.banco(null, current())", old)
+        self.assertRegex(other, r'data-go="b2"[^>]*aria-pressed="true"')  # mai provata, ma dello stesso gruppo di una sul PC
+        gone = self.draw(self.MANY + bench + "sel = {engine: 'strata', id: 'storico/sparito-9b-q4', view: 'banco'}; settle(); VIEW.banco(null, current())", old)
+        self.assertIn("restano i risultati delle prove", gone)
+        self.assertNotIn('data-act="', gone.split('aria-label="Disco"')[0])
+        self.assertEqual(self.draw(self.MANY + "sel = {engine: 'strata', id: 'storico/sparito-9b-q4', view: 'mappa'}; settle(); sel.id", old), "m")
+
+    def test_un_modello_riscaricato_o_doppio_non_compare_due_volte(self):
+        self.assertEqual(self.draw("S.engines.strata.models.push({...M, id: 'doppio', path: null}); benched().map(m => m.id).join()", [row(1, "m-9b-q4")]), "m")
+
+    def test_la_mappa_segue_i_parametri_del_cruscotto(self):
+        html = self.draw(self.MANY + """S.hw = {vram_gib: 16, disks: {}}; S.support = {}; S.engines.strata.reports = []; M.group = 'm'; M.reports = {stop: [], more: []}; M.author = 'u'; M.note = ''; M.gib = 9; M.fit = {v: 'ok', why: '', source: 'stima', vram: 10, ram: 1, ssd: 0};
+          const p = (key, value, more) => ({key, value, default: 'a', options: ['a', 'b'], ...more}); params = [p('secondario', 'b'), p('fermo', 'a', {quiet: true}), p('principale', 'a', {main: true})]; ahead = {id: 'm', fit: {v: 'limite', why: '', source: 'stima', vram: 15, ram: 7, ssd: 0}};
+          sel = {engine: 'strata', id: 'm', view: 'mappa'}; VIEW.mappa(null, M)""", [])
+        self.assertLess(html.index(">principale<"), html.index(">secondario<"))
+        self.assertNotIn(">fermo<", html)
+        self.assertIn("Scheda video 15, RAM 7 GiB", html)
+
     def test_il_download_dice_da_dove_arriva_il_drafter(self):
         for engine, d, want in (("strata", {"how": "down", "name": "DFlash 2", "bytes": 2 ** 29}, "scaricato insieme al modello</b>.*\\+ 0,5 GiB"), ("strata", {"how": "down", "name": "MTP", "bytes": 0}, "già sul PC"),
                                 ("strata", {"how": "make", "name": "MTP", "bytes": 2 ** 30}, "lo scarica e lo prepara"), ("basalt", {"how": "in", "name": "MTP", "bytes": 0}, "MTP, già dentro il file</b>.*Incluso"),

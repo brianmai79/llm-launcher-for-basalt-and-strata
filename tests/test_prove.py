@@ -285,6 +285,8 @@ class Prove(Base):
         self.go(app)
         got = app.results({"engine": "strata", "id": "a"})["visions"]
         self.assertEqual([(v["vision"], list(v["tests"])) for v in got], [(False, ["Conversazione"])])
+        gone = app.found["strata"]["models"][0].get("version") or "a"  # tolto dagli elenchi: i risultati restano
+        self.assertEqual(app.results({"engine": "strata", "id": f"storico/{gone}"})["visions"], got)
         best = got[0]["tests"]["Conversazione"]["best"]
         self.assertEqual((best["drafter"], best["context"]), ("mtp", 32768))
         app.use({"engine": "strata", "id": "a", "drafter": "mtp", "context": 32768, "vision": False})

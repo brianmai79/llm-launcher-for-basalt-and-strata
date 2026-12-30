@@ -155,7 +155,7 @@ I parametri del motore sono nel Cruscotto, accanto alla memoria che serve al mod
 
 Le modifiche valgono dal prossimo avvio. Se il modello è acceso, la pagina scrive «Parametri cambiati» e «Avvia» lo ricarica.
 
-In «Altre impostazioni», sotto le due colonne, ci sono tutti gli altri parametri che il motore accetta per quel modello. Sono divisi per argomento, e un gruppo chiuso dice comunque quante voci ha e quante ne hai cambiate. I nomi sono quelli del motore, così li ritrovi nella sua documentazione. Se una voce non ha effetto con le altre scelte è disattivata, e la pagina dice perché: succede per esempio a quelle del drafter quando il drafter è spento.
+In «Altre impostazioni», la barra viola sotto le due colonne, ci sono tutti gli altri parametri che il motore accetta per quel modello. Sono divisi per argomento, e un gruppo chiuso dice comunque quante voci ha e quante ne hai cambiate. I nomi sono quelli del motore, così li ritrovi nella sua documentazione. Se una voce non ha effetto con le altre scelte è disattivata, e la pagina dice perché: succede per esempio a quelle del drafter quando il drafter è spento.
 
 Alcuni parametri mancano di proposito: quelli per più schede video, l'indirizzo di rete e la diagnostica dei motori.
 
@@ -263,7 +263,9 @@ Nel Cruscotto la barra delle risposte giuste ha tre colori:
 
 Con 12 domande, una in più o in meno può essere un caso.
 
-Nel Banco prova, «Risposte giuste e velocità» mette tutti i modelli provati in un grafico. La zona giusta parte da 10 risposte su 12 e 100 token al secondo. Il colore del bordo indica il motore, il riempimento il modello e la forma il drafter. «Prove nel tempo» mostra le stesse prove in ordine di data; con le caselle a sinistra scegli quali motori e modelli vedere. In tutti e due i grafici il modello scelto è più grande e ha l'etichetta bianca. Se non è ancora nel grafico, una riga lo dice e propone di provarlo.
+Il Banco prova comincia con i modelli dei due motori. Il colore della scheda, rosa per Basalt e ambra per Strata, è lo stesso dei bordi nei grafici. «Sul PC e provati» tiene anche i modelli che hai eliminato, sotto «Provati in passato»; «Tutti» aggiunge quelli mai provati. Con un clic su una scheda vedi sotto i suoi risultati. Di un modello che non è più in nessun elenco restano solo i risultati delle prove.
+
+«Risposte giuste e velocità» mette tutti i modelli provati in un grafico. La zona giusta parte da 10 risposte su 12 e 100 token al secondo. Il colore del bordo indica il motore, il riempimento il modello e la forma il drafter. «Prove nel tempo» mostra le stesse prove in ordine di data; con le caselle a sinistra scegli quali motori e modelli vedere. In tutti e due i grafici il modello scelto è più grande e ha l'etichetta bianca. Se non è ancora nel grafico, una riga lo dice e propone di provarlo.
 
 La tabella delle combinazioni dice quale conviene. «Usa questa combinazione» la salva per il prossimo avvio. Se i giri di due drafter si sovrappongono, il launcher non consiglia niente.
 

@@ -153,7 +153,7 @@ $('job-skip').addEventListener('click', async ev => {
 // ---------- risultati ----------
 async function loadTrials() {
   const { engine, id } = sel, m = current();
-  const got = m?.path ? await api(`results?engine=${engine}&id=${encodeURIComponent(id)}`).then(r => r.visions, () => []) : [];
+  const got = m?.path || m && sel.view === 'banco' ? await api(`results?engine=${engine}&id=${encodeURIComponent(id)}`).then(r => r.visions, () => []) : [];
   if (engine === sel.engine && id === sel.id) trials = got;
 }
 const combo = c => `${esc(c.name)} con ${size(c.context)}`;
@@ -189,7 +189,7 @@ function resultPanel(m) {
   }).join('');
   const seg = (list, on, attr, label) => list.length > 1 ? `<div class="seg" role="group" aria-label="${label}">${list.map(([k, t]) => `<button data-${attr}="${esc(k)}" data-k="${attr}:${esc(k)}" aria-pressed="${String(k) === String(on)}">${esc(t)}</button>`).join('')}</div>` : '';
   return `<section class="panel results" aria-label="Drafter e contesti a confronto">${ofModel(m)}<div class="line"><div class="say"><h3>${title}</h3><p class="muted">${why}</p></div>
-      ${r.best ? `<button class="btn main" id="use-best" data-k="use-best">Usa questa combinazione</button>` : ''}</div>
+      ${r.best && m.path ? `<button class="btn main" id="use-best" data-k="use-best">Usa questa combinazione</button>` : ''}</div>
     <div class="line">${seg(names.map(n => [n, n]), test, 'test', 'Tipo di testo')}${seg(trials.map(x => [x.vision, x.vision ? 'Visione accesa' : 'Visione spenta']), v.vision, 'eyes', 'Visione')}
       <span class="small muted">Token al secondo: numero = media, tratto scuro = tra il giro più lento e il più veloce</span></div>
     <div class="scroll" tabindex="0" role="region" aria-label="Tabella delle combinazioni"><table><thead><tr><th scope="col">Drafter</th>${r.contexts.map(c => `<th scope="col">Contesto ${size(c)}</th>`).join('')}</tr></thead>

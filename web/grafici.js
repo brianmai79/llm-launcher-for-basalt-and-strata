@@ -101,7 +101,7 @@ function mapPanel(m) {
   const late = fastest ? [] : runs.filter(x => !x.r && x.s.right != null && runOf(x.s, true)).map(x => esc(x.s.label)), missing = `Senza drafter, da misurare: ${late.join(', ')}.`;
   const own = spots.find(x => x.s.id === idOf(m)); // il modello scelto: in evidenza, gli altri si attenuano
   const hit = own ? `<p class="hit"><i class="swatch" style="background:${own.s.color}"></i><b>${esc(own.s.label)}</b> <span>${ENGINES[own.s.engine]}: ${own.s.right} risposte giuste su 12, ${num(Math.round(average(own.r)))} token al secondo</span></p>`
-    : `<p class="hit">${icon('?')}<span><b>${esc(m.name)}</b> <span>${m.path ? 'non è ancora nel grafico: va provato.' : 'non è ancora nel grafico: va scaricato e provato.'}</span></span>${mine.includes(m) ? `<button class="btn" data-trial="${esc(m.id)}" data-k="hit:trial">Prova…</button>` : ''}</p>`;
+    : `<p class="hit">${icon('?')}<span><b>${esc(m.name)}</b> <span>${m.past ? 'non è nel grafico: le sue prove non hanno risposte o velocità sui testi comuni.' : m.path ? 'non è ancora nel grafico: va provato.' : 'non è ancora nel grafico: va scaricato e provato.'}</span></span>${mine.includes(m) ? `<button class="btn" data-trial="${esc(m.id)}" data-k="hit:trial">Prova…</button>` : ''}</p>`;
   const role = s => !own ? '' : s === own.s ? 'mine' : 'other';
   const head = `<div class="line"><h3>Risposte giuste e velocità</h3>${ofModel(m)}${all.some(s => runOf(s, true)) ? choice([[1, 'Drafter più veloce'], ['', 'Senza drafter']], fastest ? 1 : '', 'fast', 'Drafter') : ''}
     <p class="useful">${good.length ? `Da usare: <b>${good.map(x => esc(x.s.label)).join(', ')}</b>` : spots.length ? 'Nessun modello è ancora nella zona giusta' : ''}</p></div>${hit}`;
@@ -165,7 +165,7 @@ function scoreCard(m) {
 }
 // al posto della tabella dei parametri nel Banco prova: si cambiano nel Cruscotto
 function usedLine(m) {
-  const r = S.history.filter(x => x.drafter && m.path && x.engine === m.engine && x.model === m.version).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+  const r = S.history.filter(x => x.drafter && x.engine === m.engine && x.model === m.version).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
   const values = r && [`contesto ${size(r.context)}`, lower(seen(r)), withDrafter(r), ...Object.entries(r.params).filter(([, v]) => !v.startsWith('deciso')).map(([k, v]) => `${k} ${v}`)];
   return `<section class="panel wide used" aria-label="Valori dell'ultima prova"><div class="line"><h3>Valori dell'ultima prova</h3><p class="muted">${r ? `${values.map(esc).join(', ')}.` : 'Mai provato su questo PC.'}</p></div></section>`;
 }

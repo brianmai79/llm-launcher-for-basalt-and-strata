@@ -155,7 +155,7 @@ The engine parameters are in the Dashboard, next to the memory the model needs. 
 
 Changes apply from the next start. If the model is running, the page says "Parameters changed" and "Start" reloads it.
 
-"Other settings", under the two columns, holds every other parameter the engine accepts for that model. They are grouped by subject, and a closed group still shows how many settings it has and how many you changed. The names are the engine's own, so you can look them up in its documentation. When a setting has no effect with your other choices, it is disabled and the page says why: with the drafter off, for example, the drafter's settings are.
+"Other settings", the purple bar under the two columns, holds every other parameter the engine accepts for that model. They are grouped by subject, and a closed group still shows how many settings it has and how many you changed. The names are the engine's own, so you can look them up in its documentation. When a setting has no effect with your other choices, it is disabled and the page says why: with the drafter off, for example, the drafter's settings are.
 
 Some parameters are left out on purpose: the ones for several graphics cards, the network address, and the engines' diagnostics.
 
@@ -263,7 +263,9 @@ In the Dashboard, the bar of correct answers has three colours:
 
 With 12 questions, a difference of one may be down to chance.
 
-In the Test bench, "Correct answers and speed" puts every tested model on one chart. The target zone starts at 10 answers out of 12 and 100 tokens per second. The border colour shows the engine, the fill shows the model and the shape shows the drafter. "Tests over time" has the same tests in date order, with checkboxes on the left to choose engines and models. In both charts the selected model is larger and has a white label. If it isn't on the chart yet, a line above it says so and offers to test it.
+The Test bench starts with the models of both engines. The colour of a card, pink for Basalt and amber for Strata, matches the borders in the charts. "On the PC and tested" also keeps the models you deleted, under "Tested in the past"; "All" adds the ones you never tested. Click a card to see its results below. If a model is no longer in any list, only its test results are left.
+
+"Correct answers and speed" puts every tested model on one chart. The target zone starts at 10 answers out of 12 and 100 tokens per second. The border colour shows the engine, the fill shows the model and the shape shows the drafter. "Tests over time" has the same tests in date order, with checkboxes on the left to choose engines and models. In both charts the selected model is larger and has a white label. If it isn't on the chart yet, a line above it says so and offers to test it.
 
 The table of combinations says which one works best. "Use this combination" saves it for the next start. If the rounds of two drafters overlap, the launcher makes no recommendation.
 
