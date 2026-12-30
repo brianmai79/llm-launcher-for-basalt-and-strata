@@ -31,10 +31,10 @@ When a new version is out you update from the page, and your settings and test h
 
 ### From the repository
 
-You need Git and Python 3.15. Download version 1.20:
+You need Git and Python 3.15. Download version 1.21:
 
 ```powershell
-git clone --branch v1.20 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.21 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 Go into the folder it created:
@@ -119,7 +119,9 @@ While a test runs, the Test bench shows which model it is on, what it is measuri
 
 ### Compare models and engines
 
-The Test bench opens with the Basalt and Strata models together: the ones on your PC and the ones you tested in the past, even if you deleted them. Each card has its engine's colour and shows the correct answers and speed. ![Test bench with one card per model, pink for Basalt and amber for Strata, and the models tested in the past below](docs/img/en/models.png)
+The Test bench opens with the Basalt and Strata models together: the ones on your PC and the ones you tested in the past, even if you deleted them. Each card has its engine's colour and shows the correct answers and speed.
+
+![Test bench with one card per model, pink for Basalt and amber for Strata, and the models tested in the past below](docs/img/en/models.png)
 
 Below the cards, a chart plots correct answers against speed for both engines. The green zone starts at 10 correct answers out of 12 and 100 tokens per second. The model you select stands out from the others, here and in the second chart.
 

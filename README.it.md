@@ -31,10 +31,10 @@ Quando esce una versione nuova si aggiorna dalla pagina, e impostazioni e storic
 
 ### Dal repository
 
-Servono Git e Python 3.15. Scarica la versione 1.20:
+Servono Git e Python 3.15. Scarica la versione 1.21:
 
 ```powershell
-git clone --branch v1.20 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.21 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 Entra nella cartella creata:
@@ -119,7 +119,9 @@ Durante la prova il Banco prova mostra il modello in corso, cosa sta misurando, 
 
 ### Confrontare modelli e motori
 
-Il Banco prova si apre con i modelli di Basalt e di Strata insieme: quelli sul PC e quelli provati in passato, anche se li hai eliminati. Ogni scheda ha il colore del suo motore e riporta risposte giuste e velocità. ![Banco prova con una scheda per modello, rosa per Basalt e ambra per Strata, e sotto i modelli provati in passato](docs/img/it/models.png)
+Il Banco prova si apre con i modelli di Basalt e di Strata insieme: quelli sul PC e quelli provati in passato, anche se li hai eliminati. Ogni scheda ha il colore del suo motore e riporta risposte giuste e velocità.
+
+![Banco prova con una scheda per modello, rosa per Basalt e ambra per Strata, e sotto i modelli provati in passato](docs/img/it/models.png)
 
 Sotto le schede, un solo grafico mostra risposte giuste e velocità, per tutti e due i motori. La zona verde parte da 10 risposte giuste su 12 e 100 token al secondo. Il modello che scegli risalta sugli altri, qui e nel secondo grafico.
 
