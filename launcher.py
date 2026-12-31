@@ -36,6 +36,7 @@ import release
 import runner
 import strata
 import support
+import terminal
 import vault
 
 HERE = Path(__file__).resolve().parent
@@ -276,7 +277,7 @@ class App:
     """Lo stato mostrato dalla pagina. Legge soltanto: non avvia motori e non scarica modelli."""
 
     def __init__(self, data=HERE / "data", engines=None, read_hw=hw.read, scan=hf.scan, old_params=Path.home() / "Desktop/engine-launcher-params.json",
-                 codex=Path.home() / ".codex/config.toml", sync=None, opencode=None):
+                 codex=Path.home() / ".codex/config.toml", sync=None, opencode=None, pi=None):
         self.data, self.engines, self.read_hw, self.scan, self.codex = Path(data), engines or {"basalt": basalt, "strata": strata}, read_hw, scan, codex
         self.sync = sync or codex_sync.sync
         self.fresh, self.fresh_recipe, self.ask, self.read_load = hf.fresh, hf.fresh_recipe, strata.ask, hw.under_load
@@ -289,6 +290,9 @@ class App:
         self.codex_at, self.opencode_at = written.get("at"), written.get("opencode")
         self.opencode, self.opencode_sync = Path(opencode or opencode_sync.home()), opencode_sync.sync
         self.opencode_open, self.opencode_errors = harness.opencode_open, {}
+        # Pi e Claude Code: per ognuno {at, engine, args, window}, cioe' l'ultima scrittura e la finestra aperta da qui
+        self.pi, self.sync_pi, self.sync_claude, self.window_since = Path(pi or terminal.pi_file()), terminal.sync_pi, terminal.sync_claude, harness.since
+        self.cli, self.cli_errors = {t: w if isinstance(w := written.get(t), dict) else {} for t in terminal.TITLES}, {t: {} for t in terminal.TITLES}
         self.open_file = lambda path: subprocess.Popen(["notepad.exe", str(path)])
         self.measured = read_json(self.data / "measured.json", {})
         self.ran = read_json(self.data / "caricati.json", {})
@@ -604,17 +608,39 @@ class App:
         return {**opencode_sync.read(self.opencode), "errors": dict(self.opencode_errors), **dict(zip(("app", "terminal"), ("pronta" if t else "chiusa" for t in self.opencode_open()))),
                 "path": str(file), "at": self.opencode_at, "changed": file.stat().st_mtime if file.is_file() else None, "local": self.settings["local"], "old": opencode_sync.old()}
 
+    def _cli_file(self, t):
+        return self.pi if t == "pi" else self.data / "claude-code.json"
+
+    def _cli(self, t):
+        """Come _codex, per Pi e Claude Code: conta solo la finestra aperta da qui, le altre possono usare modelli diversi."""
+        w, file = self.cli[t], self._cli_file(t)
+        since = self.window_since(w.get("window"))
+        state = "chiusa" if since is None else "pronta" if since >= (w.get("at") or 0) else "vecchia"
+        return {**terminal.read(t, file, w.get("engine")), "errors": dict(self.cli_errors[t]), "app": state, "terminal": state, "path": str(file), "at": w.get("at"),
+                "changed": file.stat().st_mtime if file.is_file() else None, "command": f"{t} {subprocess.list2cmdline(w['args'])}" if w.get("args") else None}
+
     @staticmethod
-    def _is_opencode(h):
-        return isinstance(h, str) and h.startswith("opencode")
+    def _tool(h):
+        """Il programma a cui appartiene un harness."""
+        return next((t for t in ("opencode", *terminal.TITLES) if isinstance(h, str) and h.startswith(t)), "codex")
+
+    def _save_opened(self):
+        try:
+            write_json(self.data / "codex.json", {"at": self.codex_at, "opencode": self.opencode_at, **self.cli})
+        except OSError:
+            pass  # si perde solo il «da riaprire» dopo aver riavviato il launcher
 
     def config(self, a):
-        if self._is_opencode(a.get("harness")):
+        t = self._tool(a.get("harness"))
+        if t in self.cli:
+            return {"path": str(self._cli_file(t)), "lines": terminal.view(t, self._cli_file(t))}
+        if t == "opencode":
             return {"path": str(opencode_sync.target(self.opencode)), "lines": opencode_sync.view(self.opencode)}
         return {"path": str(self.codex), "lines": codex_sync.view(self.codex)}
 
     def edit(self, a):
-        file = opencode_sync.target(self.opencode) if self._is_opencode(a.get("harness")) else self.codex
+        t = self._tool(a.get("harness"))
+        file = self._cli_file(t) if t in self.cli else opencode_sync.target(self.opencode) if t == "opencode" else self.codex
         if not file.is_file():
             raise ValueError(f"{file} non esiste ancora: lo crea il primo avvio di un modello")
         self.open_file(file)
@@ -666,7 +692,7 @@ class App:
                     "release": self._release(), "settings": self.settings, "changes": self.events, "revision": self.revision, "history": history.load(self.data / "history.json"), "ssd": read_json(self.data / "ssd.json", {})}
 
     def live(self, _):
-        return {"revision": self.revision, "waiting": self.rescan, "hw": self.read_hw(), "job": self.job.state(), "on": {n: self._on(n) for n in self.engines}, "codex": self._codex(), "opencode": self._opencode(), "harness": {h: self.harness.installed(h) for h in self.harness.NAMES}}
+        return {"revision": self.revision, "waiting": self.rescan, "hw": self.read_hw(), "job": self.job.state(), "on": {n: self._on(n) for n in self.engines}, "codex": self._codex(), "opencode": self._opencode(), **{t: self._cli(t) for t in self.cli}, "harness": {h: self.harness.installed(h) for h in self.harness.NAMES}}
 
     def speed(self, a):
         n = a.get("engine")
@@ -783,7 +809,8 @@ class App:
         job.update(100, text)
         if not h or not ok or job.cancelled:  # con il modello sbagliato nel file non si apre niente: il motivo e' gia' nel testo
             return
-        name, state = self.harness.NAMES[h], lambda: (self._opencode if self._is_opencode(h) else self._codex)()["app" if h in ("codex", "opencode") else "terminal"]
+        name, t = self.harness.NAMES[h], self._tool(h)
+        state = lambda: (self._cli(t) if t in self.cli else self._opencode() if t == "opencode" else self._codex())["app" if h in ("codex", "opencode") else "terminal"]
         if state() == "pronta":
             return
         job.at("harness")
@@ -793,7 +820,11 @@ class App:
             job.update(None, f"Chiudo {name}")
             self.harness.close()
         job.update(None, f"Apro {name}")
-        self.harness.open(h)
+        if t in self.cli:
+            self.cli[t]["window"] = self.harness.open(h, self.cli[t]["args"])
+            self._save_opened()
+        else:
+            self.harness.open(h)
         end = time.monotonic() + OPEN_SECONDS
         while state() == "chiusa":
             if job.cancelled:
@@ -875,8 +906,8 @@ class App:
 
     def _align(self, n, name, job, h=None):
         """(riuscito, cosa dire). Il motore resta acceso anche se l'harness non si allinea."""
-        mine = self._is_opencode(h)
-        tool, errors = ("OpenCode", self.opencode_errors) if mine else ("Codex", self.codex_errors)
+        t = self._tool(h)
+        tool, errors = (terminal.TITLES[t], self.cli_errors[t]) if t in self.cli else ("OpenCode", self.opencode_errors) if t == "opencode" else ("Codex", self.codex_errors)
         try:
             live = self._live_model(n)
             if not live:
@@ -887,7 +918,12 @@ class App:
             # Strata non elenca i livelli del modello: vale quello con cui e' partito
             known = live["efforts"] or (effort and list(dict.fromkeys(["none", "high", {"off": "none", "on": "high"}.get(effort, effort)])) or [])
             live = {**live, "name": name, "effort": effort, "efforts": known}
-            lines = self.opencode_sync(n, live, self.opencode, self.using[n], self.settings["lang"], self.settings["local"]) if mine else self.sync(n, live, self.codex.parent, self.using[n], self.settings["lang"])
+            if t in self.cli:
+                lines, args = (self.sync_pi if t == "pi" else self.sync_claude)(n, live, self._cli_file(t), self.using[n], self.settings["lang"])
+                self.cli[t] = {**self.cli[t], "engine": n, "args": args, **({} if args == self.cli[t].get("args") else {"at": time.time()})}  # argomenti diversi: la finestra di prima non li ha
+                self._save_opened()
+            else:
+                lines = self.opencode_sync(n, live, self.opencode, self.using[n], self.settings["lang"], self.settings["local"]) if t == "opencode" else self.sync(n, live, self.codex.parent, self.using[n], self.settings["lang"])
         except (OSError, ValueError) as e:
             errors[n] = str(e)
             return False, f"{tool} non è allineato: {e}"
@@ -895,14 +931,13 @@ class App:
         if "Attenzione:" in "".join(lines[-1:]):
             errors[n] = lines[-1]
         if not "".join(lines[-1:]).startswith(f"{tool} era già allineato"):  # la riga può proseguire con un avvertimento
-            if mine:
+            if t in self.cli:
+                self.cli[t]["at"] = time.time()
+            elif t == "opencode":
                 self.opencode_at = time.time()
             else:
                 self.codex_at = time.time()
-            try:
-                write_json(self.data / "codex.json", {"at": self.codex_at, "opencode": self.opencode_at})
-            except OSError:
-                pass  # si perde solo il «da riaprire» dopo aver riavviato il launcher
+            self._save_opened()
         for line in lines:
             job.log(line)
         return True, " ".join(lines[-1:])

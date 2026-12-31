@@ -112,12 +112,14 @@ class BasaltFolderTest(unittest.TestCase):
 class PrerequisitesTest(unittest.TestCase):
     CARD = ("NVIDIA GeForce RTX 5080", "591.44", "12.0")
 
-    def rows(self, card=CARD, basalt=True, strata=True, cublas=True, uv=True, codex=True, venv=True, lang="it"):
-        return {r[1]: r for r in prerequisites.rows(lang, card, basalt, strata, cublas, uv, codex, venv)}
+    def rows(self, card=CARD, basalt=True, strata=True, cublas=True, uv=True, found=("Codex", "Pi"), venv=True, lang="it"):
+        return {r[1]: r for r in prerequisites.rows(lang, card, basalt, strata, cublas, uv, found, venv)}
 
     def test_all_there(self):
         got = self.rows()
         self.assertEqual({r[0] for r in got.values()}, {"ok"})
+        self.assertEqual(got["Harness"][2], "Trovati: Codex, Pi.")
+        self.assertEqual(self.rows(found=())["Harness"][0], "forse")
         self.assertIn("RTX 5080", got["Scheda NVIDIA"][2])
 
     def test_no_card(self):

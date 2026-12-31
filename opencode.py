@@ -2,7 +2,6 @@
 import json
 import os
 import re
-import shutil
 import subprocess
 import time
 from fnmatch import fnmatchcase
@@ -11,6 +10,7 @@ from pathlib import Path
 import codex
 from codex import OPAQUE, PRIVATE, PROVIDERS, URL
 from hw import NO_WINDOW
+from runner import which
 
 NAMES = ("opencode.json", "opencode.jsonc")  # con tutti e due OpenCode da' ragione al secondo
 RULE = {"action": "provider.use", "resource": "opencode", "effect": "deny"}  # senza, un modello che manca diventa in silenzio uno gratuito nel cloud
@@ -20,6 +20,7 @@ DESKTOP = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/ai.opencode.deskt
 HIDDEN = re.compile(r"^(mcp|command|environment)$", re.I)
 # di cio' che ha scritto l'utente si mostrano solo le voci che si sa cosa contengono; nomi di voci strani compresi
 SHOWN = {"$schema", "model", "small_model", "name", "npm", "package", "baseURL", "api", "action", "resource", "effect", "shell", "theme", "share", "logLevel", "reasoningField", "reasoningEffort", "input", "output", "effort", "context", "limit", "reserved", "timeout"}
+PI_SHOWN = {"id", "baseUrl", "contextWindow", "off", "minimal", "low", "medium", "high", "xhigh", "max"}  # le voci in piu' del file di Pi
 PLAIN_KEY = re.compile(r"[\w.$@/:*-]{1,60}")
 SPACE = re.compile(r"(?:[ \t\r\n]+|//[^\r\n]*|/\*.*?\*/)*", re.S)
 COMMENT = re.compile(r"//[^\r\n]*|/\*.*?\*/", re.S)
@@ -35,7 +36,7 @@ def home():
 
 def _found():
     # shortcut: Desktop si cerca solo dove lo mette il suo installer, da rivedere se un giorno lascia scegliere la cartella
-    return [p for p in (DESKTOP / "opencode-cli.exe", *map(Path, filter(None, [shutil.which("opencode")]))) if p.is_file()]
+    return [p for p in (DESKTOP / "opencode-cli.exe", *map(Path, filter(None, [which("opencode")]))) if p.is_file()]
 
 
 def program(terminal=False):
@@ -321,14 +322,14 @@ def _blocked(policies):
     return bool(last) and last[0].get("effect") == "deny"
 
 
-def _open(file):
+def open_doc(file, empty='{\n  "$schema": "https://opencode.ai/config.json"\n}\n'):
     raw = file.read_bytes() if file.exists() else b""
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise ValueError(f"{file.name} non è in UTF-8: non lo tocco") from None
     if not text.strip():
-        text = '{\n  "$schema": "https://opencode.ai/config.json"\n}\n'
+        text = empty
     try:
         _tree(text)
     except ValueError as e:
@@ -356,7 +357,7 @@ def only_local(folder, on):
     file = target(folder)
     if not file.is_file() or on and read(folder)["provider"] not in PROVIDERS:
         return
-    raw, doc = _open(file)
+    raw, doc = open_doc(file)
     was = doc.text
     if on and not _blocked(_policies(doc)):
         doc.append("policies", RULE)
@@ -377,7 +378,7 @@ def sync(engine, live, folder, key="", lang="it", local=True, check=listed):
     if key and not re.fullmatch(codex.KEY, key, re.A):
         raise ValueError("la chiave del motore ha caratteri che OpenCode non accetta")
     file = target(folder)
-    raw, doc = _open(file)
+    raw, doc = open_doc(file)
     level, titles = codex._level({"effort": None, **live, "efforts": live["efforts"] or []}), _titles(folder)
     title, port = PROVIDERS[engine]
     doc.set("model", value=f"{engine}/{slug}")
@@ -419,17 +420,18 @@ def sync(engine, live, folder, key="", lang="it", local=True, check=listed):
 
 # ---------- il file nella pagina ----------
 
-def view(folder):
-    """Il file da mostrare: [{n, text, own}]. own = la scrive il launcher. Commenti e testi che possono contenere una chiave sono ***."""
+def view(where, pi=False):
+    """Il file da mostrare: [{n, text, own}]. own = la scrive il launcher. Commenti e testi che possono contenere una chiave sono ***.
+    where = la cartella di OpenCode o, con pi, il file di Pi: anche li' il launcher scrive in providers."""
     try:
-        text = target(folder).read_text(encoding="utf-8-sig", errors="replace")
+        text = (Path(where) if pi else target(where)).read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return []
     try:
         root = _tree(text)
     except ValueError:  # file rovinato: non si sa cosa contiene
         return [{"n": i + 1, "text": "***" if x.strip() else "", "own": False} for i, x in enumerate(text.splitlines())]
-    swaps, own = [], []
+    swaps, own, shown_keys = [], [], SHOWN | PI_SHOWN if pi else SHOWN
 
     def walk(node, path):
         if isinstance(node.kids, dict):
@@ -441,7 +443,7 @@ def view(folder):
             for n in node.kids:
                 walk(n, path)
         elif node.value is not None and not isinstance(node.value, bool):
-            safe = path and path[-1] in SHOWN and not any(PRIVATE.search(p) or HIDDEN.search(p) for p in path)
+            safe = pi and ours_at(path) and not isinstance(node.value, str) or path and path[-1] in shown_keys and not any(PRIVATE.search(p) or HIDDEN.search(p) for p in path)
             shown = _bare(node.value) if safe else "***"
             if isinstance(shown, str) and not ours_at(path):
                 shown = OPAQUE.sub("***", shown)
@@ -452,7 +454,7 @@ def view(folder):
         return path == ["model"] and mine or path[:1] == ["providers"] and path[1:2] and path[1] in PROVIDERS
 
     ours = lambda v: (_pair(v) or ("",))[0] in PROVIDERS
-    mine = ours(root.value.get("model"))
+    mine = pi or ours(root.value.get("model"))
     walk(root, [])
     if mine:
         kid = lambda node, k: node.kids.get(k) if isinstance(node.kids, dict) else None

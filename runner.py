@@ -3,10 +3,12 @@ import csv
 import ctypes
 import http.client
 import json
+import os
 import re
 import subprocess
 import threading
 import time
+import winreg
 from ctypes import wintypes
 
 from hw import NO_WINDOW
@@ -120,6 +122,29 @@ def in_use(path):
         return ctypes.get_last_error() == 32  # ERROR_SHARING_VIOLATION
     _k32.CloseHandle(h)
     return False
+
+
+def registry_path():
+    """Le cartelle del PATH scritte in Windows adesso: chi installa un programma aggiorna quelle, non il launcher gia' aperto."""
+    out = []
+    for root, key in ((winreg.HKEY_CURRENT_USER, "Environment"), (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                out += os.path.expandvars(winreg.QueryValueEx(k, "Path")[0]).split(os.pathsep)
+        except OSError:
+            continue
+    return out
+
+
+def which(name):
+    """Il percorso di un comando, o None. Non guarda la cartella corrente e i file .py: qui codex.py non e' Codex."""
+    for folder in dict.fromkeys(f.strip('"') for f in [*os.environ.get("PATH", "").split(os.pathsep), *registry_path()]):
+        if not os.path.isabs(folder):
+            continue
+        for ext in (".exe", ".cmd", ".bat"):
+            if os.path.isfile(p := os.path.join(folder, name + ext)):
+                return p
+    return None
 
 
 def born(pid):

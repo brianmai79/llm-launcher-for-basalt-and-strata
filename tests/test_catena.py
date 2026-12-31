@@ -13,16 +13,18 @@ MINE = {"mine": True, "slug": "m-9b-q4", "context": 131072, "id": "m"}
 DONE = {**OFF, "model": "m-9b-q4", "provider": "strata", "context": 131072, "at": 1766500000, "changed": 1766500000}
 OC = {**OFF, "path": "C:\\x\\opencode.jsonc", "url": None, "key": False, "local": True, "old": False}
 OC_DONE = {**OC, "model": "m-9b-q4", "provider": "strata", "context": 131072, "url": "http://127.0.0.1:47831/v1", "key": True, "at": 1766500000, "changed": 1766500000}
-ALL = {"codex": True, "terminal": True, "opencode": True, "opencode_terminal": True}
+CLI = {**OFF, "path": "C:\\x\\models.json", "url": None, "key": False, "command": None}
+CLI_DONE = {**CLI, "model": "m-9b-q4", "provider": "strata", "context": 131072, "url": "http://127.0.0.1:47831/v1", "key": True, "at": 1766500000, "changed": 1766500000, "command": "pi --provider strata --model m-9b-q4"}
+ALL = {"codex": True, "terminal": True, "opencode": True, "opencode_terminal": True, "pi": True, "claude": True}
 IDLE = {"running": False, "name": "", "pct": None, "text": "", "log": [], "error": None, "engine": None, "step": None}
 
 
 @unittest.skipUnless(NODE, "Node non c'e'")
 class Catena(unittest.TestCase):
-    def page(self, call, on=None, codex=OFF, job=IDLE, harness=None, opencode=OC, **model):
+    def page(self, call, on=None, codex=OFF, job=IDLE, harness=None, opencode=OC, cli=CLI, **model):
         m = {"engine": "strata", "id": "m", "version": "M-9B-Q4", "name": "M 9B Q4", "path": "x", "fit": {"v": "ok"}, **model}
         state = {"engines": {"basalt": {"models": []}, "strata": {"models": [m]}}, "history": []}
-        live = {"on": {"basalt": None, "strata": None, **(on or {})}, "codex": codex, "opencode": opencode, "job": {**IDLE, **job}, "harness": harness or {"codex": True, "terminal": False}, "revision": 1, "hw": {}}
+        live = {"on": {"basalt": None, "strata": None, **(on or {})}, "codex": codex, "opencode": opencode, "pi": cli, "claude": cli, "job": {**IDLE, **job}, "harness": harness or {"codex": True, "terminal": False}, "revision": 1, "hw": {}}
         js = f"live = {json.dumps(live)}; sel = {{engine: 'strata', id: 'm', view: 'cruscotto'}}; const M = S.engines.strata.models[0]; {call}"
         r = subprocess.run([NODE, "-e", PAGE, str(WEB), json.dumps(state), js], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -204,8 +206,9 @@ class Catena(unittest.TestCase):
 
     def test_gli_harness_sono_raggruppati_e_quelli_mancanti_non_si_scelgono(self):
         html = self.page("harnessBox()")
-        self.assertEqual(re.findall(r'data-tool="(\w+)"[^>]*?(disabled)?>', html), [("codex", ""), ("opencode", "disabled")])
-        self.assertIn("OpenCode non è installato", html)
+        self.assertEqual(re.findall(r'data-tool="(\w+)"[^>]*?(disabled)?>', html), [("codex", ""), ("opencode", "disabled"), ("pi", "disabled"), ("claude", "disabled")])
+        self.assertIn("Non trovati su questo PC: OpenCode, Pi, Claude Code", html)
+        self.assertNotIn("Non trovati", self.page("harnessBox()", harness=ALL))
         off = re.findall(r'data-harness="(\w+)"[^>]*?(disabled)?>', html)
         self.assertEqual(off, [("codex", ""), ("terminal", "disabled")])
         self.assertIn("Non installato", html)
@@ -248,6 +251,36 @@ class Catena(unittest.TestCase):
         self.assertNotIn("Codex", html)
         self.assertNotIn("checked", self.oc(call, opencode={**OC, "local": False}))
         self.assertNotIn("Solo modelli locali", self.page(call, harness=ALL))
+
+    def test_pi_e_claude_code_hanno_una_riga_sola(self):
+        for h, name in (("pi", "Pi"), ("claude", "Claude Code")):
+            run = lambda call, **k: self.page(f"harness = '{h}'; " + call, **{"harness": ALL, **k})
+            html = run("harnessBox(M)")
+            self.assertEqual(re.findall(r'data-harness="(\w+)"', html), [h])
+            self.assertIn("Nel terminale", html)
+            self.assertIn(">Chiuso<", html)
+            self.assertEqual(run("todo(M)"), ["carica M 9B Q4", "allinea models.json", f"apre {name}"])
+            on = {"strata": MINE}
+            self.assertEqual(run("todo(M)", on=on, cli={**CLI_DONE, "app": "pronta", "terminal": "pronta"}), [])
+            old = {**CLI_DONE, "app": "vecchia", "terminal": "vecchia"}
+            self.assertEqual(run("todo(M)", on=on, cli=old), [f"apre {name}"])
+            self.assertEqual(run("stages(M)[3]", on=on, cli=old), ["warn", name, "Da riaprire: usa ancora il modello di prima"])
+            panel = run("const els = {}; document.getElementById = id => ['tune-open'].includes(id) ? null : els[id] ??= {contains: () => false, innerHTML: ''}; routeBar(); els.config.innerHTML", on=on, cli=CLI_DONE)
+            for want in ("m-9b-q4", "***", f"Allinea {name}", "pi --provider strata", f"models.json di {name}"):
+                self.assertIn(want, panel)
+            blind = {**CLI_DONE, "errors": {"strata": f"{name} non vede il modello: il file è scritto"}}
+            self.assertEqual(run("stages(M)[2][1]", on=on, cli=blind), f"{name} non vede il modello")
+
+    def test_si_parte_dal_primo_harness_installato(self):
+        only = {**dict.fromkeys(ALL, False), "claude": True}
+        call = "document.getElementById = id => null; S.settings = {}; keepHarness(); harness"
+        self.assertEqual(self.page(call, harness=only), "claude")
+        self.assertEqual(self.page(call, harness=dict.fromkeys(ALL, False)), "codex")
+
+    def test_i_tasti_dei_motori_hanno_il_loro_colore(self):
+        html = self.page("engineSeg()")
+        self.assertRegex(html, r'data-engine="basalt" style="--h:#d55181"')
+        self.assertRegex(html, r'data-engine="strata" style="--h:#c98500"')
 
     def test_l_harness_scelto_si_ricorda_se_c_e_ancora(self):
         call = "document.getElementById = id => null; S.settings = {harness: 'opencode'}; keepHarness(); harness"

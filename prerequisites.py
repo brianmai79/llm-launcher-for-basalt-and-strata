@@ -52,7 +52,8 @@ def has_cublas():
     return any((f / CUBLAS).is_file() for f in folders)
 
 
-def rows(lang, card, basalt, strata, cublas, uv, codex, venv):
+def rows(lang, card, basalt, strata, cublas, uv, found, venv):
+    """found = i nomi degli harness trovati."""
     def say(it, en):
         return it if lang == "it" else en
     get, out = say("Scarica", "Download"), []
@@ -91,16 +92,16 @@ def rows(lang, card, basalt, strata, cublas, uv, codex, venv):
         add("ok", "Strata", say("Trovato.", "Found."))
     else:
         add("no" if none else "forse", "Strata", one if none else say("Non trovato. Basalt basta.", "Not found. Basalt is enough."), get, STRATA)
-    if codex:
-        add("ok", "Codex", say("Trovato.", "Found."))
+    if found:
+        add("ok", "Harness", say("Trovati: ", "Found: ") + ", ".join(found) + ".")
     else:
-        add("forse", "Codex", say("Manca. Il launcher accende i motori anche senza.", "Missing. The launcher can start engines without it."), get, CODEX)
+        add("forse", "Harness", say("Nessuno tra Codex, OpenCode, Pi e Claude Code. Il launcher accende i motori anche senza.", "None of Codex, OpenCode, Pi or Claude Code. The launcher can start engines without them."), get, CODEX)
     return out
 
 
 def main(lang, file):
     find(launcher.HERE / "data", hw.read()["disks"])
-    got = rows(lang, card(), not basalt.lacks(basalt.ROOT), not strata.home()["problem"], has_cublas(), bool(shutil.which("uv")), any(map(harness.installed, harness.NAMES)), engine_dir().joinpath(".venv").is_dir())
+    got = rows(lang, card(), not basalt.lacks(basalt.ROOT), not strata.home()["problem"], has_cublas(), bool(shutil.which("uv")), harness.found(), engine_dir().joinpath(".venv").is_dir())
     Path(file).write_text("".join("\t".join(r) + "\n" for r in got), encoding="utf-8-sig")
 
 

@@ -518,7 +518,7 @@ class Launch(unittest.TestCase):
 
     def test_start_runs_the_whole_chain_and_opens_the_harness(self):
         app = self.chain()
-        self.assertEqual(app.live({})["harness"], {"codex": True, "terminal": False, "opencode": False, "opencode_terminal": False})
+        self.assertEqual(app.live({})["harness"], {"codex": True, "terminal": False, "opencode": False, "opencode_terminal": False, "pi": False, "claude": False})
         self.assertEqual(app.start_engine(self.GO), {"started": True})
         steps = set()
         while (s := app.job.state())["running"]:
@@ -732,7 +732,7 @@ class Harness(unittest.TestCase):
         for name in ("opencode-desktop.exe", "opencode-cli.exe"):
             (folder / name).write_bytes(b"")
         note = folder / "opencode-cli.version"
-        with mock.patch.object(opencode, "DESKTOP", folder), mock.patch.object(opencode.shutil, "which", lambda name: None), mock.patch.object(harness.subprocess, "Popen") as run:
+        with mock.patch.object(opencode, "DESKTOP", folder), mock.patch.object(opencode, "which", lambda name: None), mock.patch.object(harness.subprocess, "Popen") as run:
             note.write_text("1.4.2")
             self.assertEqual((harness.installed("opencode"), harness.installed("opencode_terminal"), opencode.old()), (False, False, True))
             note.write_text("2.6.7")
@@ -766,12 +766,12 @@ class Harness(unittest.TestCase):
         self.assertEqual((run.call_count, kill.call_count), (0, 0))
 
     def test_what_is_opened(self):
-        with mock.patch.object(harness.subprocess, "Popen") as run, mock.patch.object(harness.shutil, "which", lambda name: "C:/con spazi/codex.cmd"):
+        with mock.patch.object(harness.subprocess, "Popen") as run, mock.patch.object(runner, "which", lambda name: "C:/con spazi/codex.cmd"):
             self.assertTrue(harness.installed("terminal"))
             harness.open("codex")
             harness.open("terminal")
         self.assertEqual([c.args[0] for c in run.call_args_list], [["explorer.exe", "shell:AppsFolder\\OpenAI.Codex_2p2nqsd0c76g0!App"], 'cmd.exe /s /k ""C:/con spazi/codex.cmd""'])
-        with mock.patch.object(harness.shutil, "which", lambda name: None):
+        with mock.patch.object(runner, "which", lambda name: None):
             self.assertFalse(harness.installed("terminal"))
 
 

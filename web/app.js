@@ -302,7 +302,7 @@ const KEY_FROM = {
 };
 const keyForm = m => `<form class="param" id="key-form"><label for="api-key" class="muted">Chiave API</label>
   <input id="api-key" data-k="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="${m.key ? 'impostata' : 'nessuna'}" aria-describedby="key-help">
-  <div class="help"><p id="key-help">${KEY_FROM[m.key] || 'Non serve: Strata la chiede solo se ne imposti una, qui o in Strata Desktop.'} Vale dal prossimo avvio, e il launcher la passa anche a Codex e a OpenCode.</p>
+  <div class="help"><p id="key-help">${KEY_FROM[m.key] || 'Non serve: Strata la chiede solo se ne imposti una, qui o in Strata Desktop.'} Vale dal prossimo avvio, e il launcher la passa anche all'harness che apre.</p>
   <div class="actions"><button class="btn" data-k="key-save">Salva chiave</button>${m.key === 'launcher' ? '<button class="btn" type="button" id="key-off" data-k="key-off">Togli</button>' : ''}</div></div></form>`;
 async function saveKey(value) {
   try {

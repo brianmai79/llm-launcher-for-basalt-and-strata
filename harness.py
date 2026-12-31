@@ -1,15 +1,15 @@
 """I programmi che usano il modello acceso: se ci sono, come si aprono, come si chiudono."""
 import os
-import shutil
 import subprocess
 import time
 from pathlib import Path
 
 import opencode
 import runner
+import terminal
 from hw import NO_WINDOW
 
-NAMES = {"codex": "Codex Desktop", "terminal": "Codex nel terminale", "opencode": "OpenCode Desktop", "opencode_terminal": "OpenCode nel terminale"}
+NAMES = {"codex": "Codex Desktop", "terminal": "Codex nel terminale", "opencode": "OpenCode Desktop", "opencode_terminal": "OpenCode nel terminale", **terminal.TITLES}
 APP = "OpenAI.Codex_2p2nqsd0c76g0"  # il nome del pacchetto nello Store: non cambia con le versioni
 CLOSE_SECONDS = 10
 
@@ -19,16 +19,37 @@ def installed(name):
         return (Path(os.environ.get("LOCALAPPDATA", "")) / "Packages" / APP).is_dir()
     if name == "opencode":
         return (opencode.DESKTOP / "opencode-desktop.exe").is_file() and bool(opencode.program())
-    return bool(opencode.program(True) if name == "opencode_terminal" else shutil.which("codex"))
+    return bool(_command(name))
 
 
-def open(name):
+def found():
+    """I programmi trovati su questo PC, ognuno una volta."""
+    return list(dict.fromkeys(title.removesuffix(" Desktop").removesuffix(" nel terminale") for name, title in NAMES.items() if installed(name)))
+
+
+def _command(name):
+    """Il programma da aprire nel terminale, o None."""
+    return terminal.program(name) if name in terminal.TITLES else opencode.program(True) if name == "opencode_terminal" else runner.which("codex")
+
+
+def open(name, args=()):
+    """Apre l'harness. Quelli nel terminale restituiscono la loro finestra: {pid, born}."""
     if name == "codex":
         subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{APP}!App"])
     elif name == "opencode":
         subprocess.Popen([str(opencode.DESKTOP / "opencode-desktop.exe")], cwd=Path.home())
     else:
-        subprocess.Popen(f'cmd.exe /s /k ""{opencode.program(True) if name == "opencode_terminal" else shutil.which("codex")}""', cwd=Path.home(), creationflags=subprocess.CREATE_NEW_CONSOLE)
+        line = " ".join([f'"{_command(name)}"', *([subprocess.list2cmdline(args)] if args else [])])
+        p = subprocess.Popen(f'cmd.exe /s /k "{line}"', cwd=Path.home(), creationflags=subprocess.CREATE_NEW_CONSOLE)
+        return {"pid": p.pid, "born": runner.born(p.pid)}
+
+
+def since(window):
+    """Da quando e' aperto il programma in una finestra aperta da qui; None se e' stato chiuso."""
+    if not window or runner.born(window["pid"]) != window["born"]:
+        return None
+    alive = any(up == window["pid"] and exe.lower() not in ("conhost.exe", "openconsole.exe") for _, up, exe in runner._processes())
+    return window["born"] / 1e7 - 11644473600 if alive else None  # Windows conta i decimi di microsecondo dal 1601
 
 
 def opencode_open():
