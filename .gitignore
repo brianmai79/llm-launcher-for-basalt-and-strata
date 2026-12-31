@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 installer/build/
 installer/dist/
+graphify-out/
