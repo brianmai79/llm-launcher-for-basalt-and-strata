@@ -144,6 +144,12 @@ const EN = {
   // pulsanti e domande
   "Spegni": "Stop",
   "Spegni {}": "Stop {}",
+  "Se chiudi questa finestra, il modello si spegne e gli harness tornano alle tue impostazioni.": "If you close this window, the model stops and the harnesses go back to your settings.",
+  "Codex Desktop è aperto: poi riaprilo.": "Codex Desktop is open: reopen it afterwards.",
+  "Codex Desktop è aperto e legge la configurazione solo quando parte: chiudilo e riaprilo per tornare alle tue impostazioni.": "Codex Desktop is open and only reads its configuration when it starts: close it and open it again to go back to your settings.",
+  "Configurazione di prima non ripristinata: {}": "Previous configuration not restored: {}",
+  "configurazione degli harness: {}": "harness configuration: {}",
+  "Tokenizer non corretto: {}": "Tokenizer not corrected: {}",
   "Avvia": "Start",
   "Avviato": "Started",
   "Riprendi il download ({}%)…": "Resume the download ({}%)…",

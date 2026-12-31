@@ -107,6 +107,20 @@ def sync_pi(engine, live, file, key="", lang="it", check=listed):
     return _said("pi", new != raw, context), ["--provider", engine, "--model", slug, *(["--thinking", think] if think else [])]
 
 
+def restore_pi(file, gone):
+    """Toglie da Pi i fornitori scritti dal launcher per i motori in gone, o rimette quelli che c'erano con lo stesso nome. True se ha scritto."""
+    file = Path(file)
+    if not file.is_file():
+        return False
+    _, doc = opencode.open_doc(file, "{}\n")
+    was = doc.text
+    opencode._undo(doc, opencode._before(file.with_name(file.name + ".backup-engine-launcher")), gone)
+    if doc.text == was:
+        return False
+    codex._write(file, doc.text)
+    return True
+
+
 # ---------- Claude Code ----------
 
 def sync_claude(engine, live, file, key="", lang="it"):

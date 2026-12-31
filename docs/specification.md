@@ -59,7 +59,9 @@ No Python package is installed. The two engines, the harnesses and the models ar
 
 ## Architecture
 
-A local web server and a page. The server is a Python process that reads the PC, starts the engines and writes files. The page polls it and draws the state. Closing the window ends the launcher after 3 minutes without requests; the engines keep running because they are separate processes that write to a log file, not to a pipe.
+A local web server and a page. The server is a Python process that reads the PC, starts the engines and writes files. The page polls it and draws the state. The engines are separate processes that write to a log file, not to a pipe, so they survive a launcher that is replaced or killed.
+
+Closing. Every page has an identifier, sent with each request, and says goodbye when it is closed. If no page comes back within 10 seconds and no other window is open, the launcher stops the engines it started, restores the harnesses and ends. A download or a test finishes first; a start in progress is cancelled. Without a goodbye, 3 minutes of silence end the launcher only if none of its engines is on or its window no longer exists: browsers freeze minimised pages, and a harness may still be using the model. A launcher update leaves the engines on, uninstalling stops them.
 
 | File | Responsibility |
 |---|---|
@@ -200,12 +202,13 @@ Common rules for writing:
 - The identifier may contain only letters, digits, `_ . : / + -` and spaces, up to 120 characters. The key only letters, digits and `. _ ~ + / = -`.
 - The new content is prepared and checked in memory, then written to a temporary file that replaces the old one. If a check fails, the files stay as they were.
 - The first time, the user's file is copied next to it with the ending `.backup-engine-launcher`. A version already written by the launcher never replaces that copy.
+- Stopping an engine, closing the launcher, and opening it again after an abrupt end restore the files that point to an engine that is off. Only the values written by the launcher are undone, using the copy; the rest of the file stays as it is now. If the copy already pointed to a local engine, the launcher's values are removed. Files the launcher never wrote are not touched.
 - A context smaller than the harness instructions gives a warning with the number to use.
 - The file shown in the page has `***` in place of keys and of every text the launcher does not recognise.
 
-Codex. The lines before the first table of `config.toml` and the launcher's provider are changed; everything else stays the same, character by character. The catalogue `models` is always a list, input types are only `text`, `image` and `audio`, and the installed Codex is asked to read the catalogue in a separate folder before it is written. The reasoning level the user had before comes back when the model has none.
+Codex. The lines before the first table of `config.toml` and the launcher's provider are changed; everything else stays the same, character by character. The catalogue `models` is always a list, input types are only `text`, `image` and `audio`, and the installed Codex is asked to read the catalogue in a separate folder before it is written. The reasoning level the user had before comes back when the model has none. A restore brings back the lines at the top; the provider, the catalogue and the key in `.env` stay, because Codex does not use them without those lines.
 
-OpenCode. The file is edited as text through a parser that keeps comments. "Local models only" adds a policy that denies OpenCode's cloud provider, because a missing local model would be replaced by a cloud one without a message. After writing, OpenCode is asked for its list of models.
+OpenCode. The file is edited as text through a parser that keeps comments. "Local models only" adds a policy that denies OpenCode's cloud provider, because a missing local model would be replaced by a cloud one without a message. After writing, OpenCode is asked for its list of models. A restore covers the model, the one that writes the titles, the provider, its key file and the policy.
 
 Pi. `providers.basalt` or `providers.strata` is rewritten in `models.json`; `settings.json` is not touched, so the user's default model stays. Pi is asked for its list of models with `--list-models`, offline. If the engine has no key, the text `local` is written, because Pi hides a model without one.
 

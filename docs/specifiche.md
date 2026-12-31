@@ -59,7 +59,9 @@ Non si installa nessun pacchetto Python. I due motori, gli harness e i modelli s
 
 ## Architettura
 
-Un server web locale e una pagina. Il server è un processo Python che legge il PC, avvia i motori e scrive i file. La pagina lo interroga e disegna lo stato. Chiusa la finestra, il launcher si spegne dopo 3 minuti senza richieste; i motori restano accesi, perché sono processi separati che scrivono su un file di log e non in un tubo.
+Un server web locale e una pagina. Il server è un processo Python che legge il PC, avvia i motori e scrive i file. La pagina lo interroga e disegna lo stato. I motori sono processi separati che scrivono su un file di log e non in un tubo, quindi sopravvivono a un launcher sostituito o chiuso di colpo.
+
+Chiusura. Ogni pagina ha un identificativo, che manda con ogni richiesta, e saluta quando si chiude. Se entro 10 secondi non torna nessuna pagina e non c'è un'altra finestra aperta, il launcher spegne i motori che ha avviato, ripristina gli harness e termina. Un download o una prova prima finiscono; un avvio in corso si annulla. Senza saluto, 3 minuti di silenzio chiudono il launcher solo se nessun suo motore è acceso o se la sua finestra non c'è più: i browser congelano le pagine ridotte a icona, e un harness può star usando il modello. L'aggiornamento del launcher lascia accesi i motori, la disinstallazione li spegne.
 
 | File | Compito |
 |---|---|
@@ -200,12 +202,13 @@ Regole comuni per scrivere:
 - L'identificativo può avere solo lettere, cifre, `_ . : / + -` e spazi, fino a 120 caratteri. La chiave solo lettere, cifre e `. _ ~ + / = -`.
 - Il contenuto nuovo si prepara e si controlla in memoria, poi si scrive in un file temporaneo che sostituisce quello vecchio. Se un controllo non passa, i file restano com'erano.
 - La prima volta il file dell'utente si copia lì accanto, con il nome che finisce in `.backup-engine-launcher`. Una versione già scritta dal launcher non sostituisce mai quella copia.
+- Spegnere un motore, chiudere il launcher e riaprirlo dopo una chiusura di colpo ripristinano i file che indicano un motore spento. Si annullano solo i valori scritti dal launcher, con l'aiuto della copia; il resto del file rimane com'è adesso. Se la copia indicava già un motore locale, i valori del launcher si tolgono. I file che il launcher non ha mai scritto non si toccano.
 - Se il contesto è più piccolo delle istruzioni dell'harness compare un avviso con il numero da usare.
 - Il file mostrato nella pagina ha `***` al posto delle chiavi e di ogni testo che il launcher non riconosce.
 
-Codex. Si cambiano le righe prima della prima tabella di `config.toml` e il fornitore del launcher; il resto rimane uguale carattere per carattere. Nel catalogo `models` è sempre un elenco, i tipi di ingresso sono solo `text`, `image` e `audio`, e prima di scriverlo si fa leggere al Codex installato, in una cartella a parte. Il livello di ragionamento che l'utente aveva prima torna quando il modello non ne ha uno.
+Codex. Si cambiano le righe prima della prima tabella di `config.toml` e il fornitore del launcher; il resto rimane uguale carattere per carattere. Nel catalogo `models` è sempre un elenco, i tipi di ingresso sono solo `text`, `image` e `audio`, e prima di scriverlo si fa leggere al Codex installato, in una cartella a parte. Il livello di ragionamento che l'utente aveva prima torna quando il modello non ne ha uno. Il ripristino riguarda le righe in cima; fornitore, catalogo e chiave in `.env` restano, perché senza quelle righe Codex non li usa.
 
-OpenCode. Il file si modifica come testo, con un lettore che conserva i commenti. «Solo modelli locali» aggiunge una regola che vieta il fornitore cloud di OpenCode, perché un modello locale mancante verrebbe sostituito senza avviso da uno nel cloud. Dopo la scrittura si chiede a OpenCode l'elenco dei modelli.
+OpenCode. Il file si modifica come testo, con un lettore che conserva i commenti. «Solo modelli locali» aggiunge una regola che vieta il fornitore cloud di OpenCode, perché un modello locale mancante verrebbe sostituito senza avviso da uno nel cloud. Dopo la scrittura si chiede a OpenCode l'elenco dei modelli. Il ripristino riguarda il modello, quello che scrive i titoli, il fornitore, il file con la sua chiave e la regola.
 
 Pi. In `models.json` si riscrive `providers.basalt` o `providers.strata`; `settings.json` non si tocca, quindi il modello predefinito dell'utente resta. A Pi si chiede l'elenco dei modelli con `--list-models`, senza rete. Se il motore non ha una chiave si scrive il testo `local`, perché senza Pi nasconde il modello.
 

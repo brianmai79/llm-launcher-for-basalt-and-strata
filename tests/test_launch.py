@@ -369,6 +369,70 @@ class Launch(unittest.TestCase):
         self.assertIsNone(runner.owner(self.engine.PORT))
         self.assertIsNone(again.live({})["on"]["basalt"])
 
+    def test_closing_the_window_stops_my_engine_and_restores_codex(self):
+        app = self.app()
+        app.sync = lambda *a: launcher.codex_sync.sync(*a)
+        app.codex_open = lambda: (time.time(), None)
+        app.codex.parent.mkdir()
+        app.codex.write_text('model = "mio"\n', encoding="utf-8")
+        other = self.foreign(app.engines["strata"].PORT)
+        with mock.patch.object(launcher.codex_sync, "program", lambda: None):
+            for end in (app.shut, lambda: app.stop_engine({"engine": "basalt"})):
+                app.start_engine({"engine": "basalt", "id": "a", "confirm": str(other.pid)})
+                if app.job.state()["running"]:
+                    self.wait(app)
+                if other.poll() is not None:
+                    other = self.foreign(app.engines["strata"].PORT)
+                self.assertIn('model_provider = "basalt"', app.codex.read_text(encoding="utf-8"))
+                said = end()
+                self.assertIsNone(runner.owner(self.engine.PORT))
+                self.assertEqual({k: v for k, v in launcher.tomllib.loads(app.codex.read_text(encoding="utf-8")).items() if k != "model_providers"}, {"model": "mio"})
+                self.assertIsNone(other.poll())  # non l'ha avviato il launcher
+        self.assertIn("riaprilo", said["text"])
+
+    def test_an_unreadable_file_is_told_and_the_engine_stops_anyway(self):
+        app = self.app()
+        app.start_engine({"engine": "basalt", "id": "a"})
+        self.wait(app)
+        app.codex.parent.mkdir(exist_ok=True)
+        app.codex.write_text("rotto = = 1", encoding="utf-8")
+        self.assertIn("config.toml", app.stop_engine({"engine": "basalt"})["text"])
+        self.assertIsNone(runner.owner(self.engine.PORT))
+
+    def test_a_file_written_but_not_seen_by_the_harness_is_restored_too(self):
+        app = self.app()
+        app.pi = self.dir / "pi/models.json"
+        app.using["basalt"] = ""
+        app.opencode_sync = lambda *a: launcher.opencode_sync.sync(*a, check=lambda *w: False)
+        app.sync_pi = lambda *a: launcher.terminal.sync_pi(*a, check=lambda *w: False)
+        live = {"slug": "m", "context": 99999, "modalities": ["text"], "efforts": []}
+        with mock.patch.object(app, "_live_model", return_value=live):
+            for h in ("opencode", "pi"):
+                self.assertFalse(app._align("basalt", "M", mock.Mock(), h)[0])
+        file = launcher.opencode_sync.target(app.opencode)
+        yours = launcher.opencode_sync.parse(file.read_text(encoding="utf-8"))
+        yours["providers"]["strata"] = {"name": "scritto a mano"}
+        file.write_text(json.dumps(yours), encoding="utf-8")
+        app.restore({"basalt", "strata"})
+        left = launcher.opencode_sync.parse(file.read_text(encoding="utf-8"))
+        self.assertEqual((left.get("model"), left["providers"]), (None, {"strata": {"name": "scritto a mano"}}))
+        self.assertNotIn("basalt", app.pi.read_text(encoding="utf-8"))
+
+    def test_files_never_written_from_here_are_not_restored(self):
+        app = self.app()
+        app.codex.parent.mkdir()
+        app.codex.write_text('model_provider = "strata"\n', encoding="utf-8")
+        app.restore({"strata", "basalt"})
+        self.assertEqual(app.codex.read_text(encoding="utf-8"), 'model_provider = "strata"\n')
+
+    def test_after_a_crash_the_next_opening_restores_only_what_points_to_a_stopped_engine(self):
+        app = self.app()
+        app.codex_at, seen = 1.0, []
+        self.foreign(app.engines["strata"].PORT)
+        with mock.patch.object(app, "restore", seen.append):
+            app.recover()
+        self.assertEqual(seen, [{"basalt"}])
+
     def test_a_recycled_process_number_is_not_mine(self):
         app = self.app()
         p = self.foreign(self.engine.PORT)

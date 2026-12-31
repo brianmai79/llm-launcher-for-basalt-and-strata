@@ -173,6 +173,80 @@ class IdleTest(unittest.TestCase):
         self.assertFalse(launcher.should_exit(now=400, last_seen=50, busy=True))
 
 
+class ClosedWindow(unittest.TestCase):
+    """La finestra chiusa si riconosce dal suo saluto; una ridotta a icona o congelata dal browser no."""
+    def setUp(self):
+        self.srv = launcher.make_server(0, token="t", api={"live": lambda a: {}})
+        self.srv.ready.set()
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+        self.app = mock.Mock(**{"job.state.return_value": {"running": False, "step": None}, "lit.return_value": True})
+
+    def ask(self, path, page, method="GET", token="t"):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=5)
+        c.request(method, path, headers={"X-Launcher-Token": token, "X-Launcher-Page": page})
+        status = c.getresponse().status
+        c.close()
+        return status
+
+    def closed(self, later, window=lambda: True):
+        return launcher.closed(time.monotonic() + later, self.srv, self.app, window)
+
+    def test_a_goodbye_closes_after_a_moment_and_a_reload_does_not(self):
+        self.ask("/api/live", "a")
+        self.assertEqual(self.ask("/api/bye", "a", "POST"), 200)
+        self.assertFalse(self.closed(5))
+        self.assertTrue(self.closed(12))
+        self.ask("/api/live", "nuova")
+        self.assertFalse(self.closed(12))
+
+    def test_a_second_window_keeps_it_open(self):
+        self.ask("/api/live", "a")
+        self.ask("/api/live", "b")
+        self.ask("/api/bye", "a", "POST")
+        self.assertFalse(self.closed(60))
+        self.ask("/api/bye", "b", "POST")
+        self.assertTrue(self.closed(12))
+
+    def test_a_frozen_second_window_still_counts(self):
+        self.ask("/api/live", "a")
+        self.srv.pages["a"] -= 9999
+        self.ask("/api/live", "b")
+        self.ask("/api/bye", "b", "POST")
+        self.assertFalse(self.closed(60))
+        self.assertFalse(self.closed(5, lambda: False))
+        self.assertTrue(self.closed(60, lambda: False))
+
+    def test_opening_it_again_at_the_last_moment_gives_time_to_the_page(self):
+        self.ask("/api/bye", "a", "POST")
+        self.srv.last_seen -= 9
+        self.assertTrue(self.closed(2))
+        self.ask("/ping", "")
+        self.assertFalse(self.closed(5))
+
+    def test_a_goodbye_needs_the_token(self):
+        self.ask("/api/live", "a")
+        self.assertEqual(self.ask("/api/bye", "a", "POST", "altro"), 403)
+        self.assertFalse(self.closed(12))
+
+    def test_a_silent_window_never_stops_a_running_model(self):
+        self.ask("/api/live", "a")
+        self.assertFalse(self.closed(9999))  # ridotta a icona e congelata
+        self.assertTrue(self.closed(9999, lambda: False))  # il browser si e' chiuso senza salutare
+        self.app.lit.return_value = False
+        self.assertTrue(self.closed(9999))
+
+    def test_a_job_ends_first_but_a_start_is_cancelled(self):
+        self.ask("/api/bye", "a", "POST")
+        self.app.job.state.return_value = {"running": True, "step": None}
+        self.assertFalse(self.closed(12))
+        self.app.job.cancel.assert_not_called()
+        self.app.job.state.return_value = {"running": True, "step": "model"}
+        self.assertFalse(self.closed(12))
+        self.app.job.cancel.assert_called_once()
+
+
 class JobTest(unittest.TestCase):
     def wait(self, job):
         for _ in range(200):

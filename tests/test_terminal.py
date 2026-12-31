@@ -67,6 +67,16 @@ class Pi(Folder):
         self.assertEqual(self.file.with_name("models.json.backup-engine-launcher").read_text(encoding="utf-8"), before)  # quella di prima del launcher
         self.assertEqual([p.name for p in self.file.parent.iterdir() if "settings" in p.name], [])
 
+    def test_ripristino(self):
+        self.assertFalse(terminal.restore_pi(self.file, {"strata"}))
+        self.file.parent.mkdir()
+        before = '{\n  // i miei\n  "providers": {\n    "ollama": {"baseUrl": "http://x"}\n  }\n}\n'
+        self.file.write_text(before, encoding="utf-8", newline="\n")
+        self.sync()
+        self.assertTrue(terminal.restore_pi(self.file, {"strata"}))
+        self.assertEqual(self.file.read_text(encoding="utf-8"), before)
+        self.assertFalse(terminal.restore_pi(self.file, {"strata"}))
+
     def test_un_fornitore_con_lo_stesso_nome_scritto_dall_utente_finisce_nella_copia(self):
         self.file.parent.mkdir()
         before = '{"providers": {"strata": {"baseUrl": "http://altro", "apiKey": "mia"}}}'

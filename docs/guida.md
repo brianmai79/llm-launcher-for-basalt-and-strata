@@ -90,11 +90,11 @@ Se preferisci avviarlo dal repository con Python, segui il [README](../README.it
 
 ### Passare dal repository all'installer
 
-La copia installata parte con impostazioni sue. Per portarci le tue, chiudi il launcher e aspetta circa 3 minuti che si spenga. Poi copia la cartella `data` del repository in `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app`, al posto di quella che c'è.
+La copia installata parte con impostazioni sue. Per portarci le tue, chiudi il launcher e aspetta circa mezzo minuto che si spenga. Poi copia la cartella `data` del repository in `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app`, al posto di quella che c'è.
 
 ### Disinstallare
 
-Apri Impostazioni di Windows, poi App e App installate, e disinstalla «LLM Launcher for Basalt and Strata». Ti chiede se cancellare anche impostazioni, storico delle prove e chiave API di Strata; se rispondi No restano per una nuova installazione. Modelli, motori e impostazioni di Codex, OpenCode e Pi restano sul PC in ogni caso.
+Apri Impostazioni di Windows, poi App e App installate, e disinstalla «LLM Launcher for Basalt and Strata». Ti chiede se cancellare anche impostazioni, storico delle prove e chiave API di Strata; se rispondi No restano per una nuova installazione. Modelli e motori restano sul PC in ogni caso. Il modello avviato dal launcher si spegne, e Codex, OpenCode e Pi tornano alle impostazioni che avevi prima.
 
 ## Avviare un modello
 
@@ -108,7 +108,18 @@ Quando si può partire, «Avvia» lampeggia in verde. Sotto al tasto c'è l'elen
 
 Durante il caricamento la linea a sinistra diventa verde un passo alla volta. Alla fine il tasto resta verde e dice «Avviato».
 
-Per liberare la memoria usa «Spegni». Chiudere la finestra del launcher non spegne il motore.
+Per liberare la memoria usa «Spegni». Chiudere la finestra del launcher fa lo stesso dopo circa 10 secondi, quindi ricaricare la pagina non spegne niente. Le richieste in corso si interrompono. Se c'è un download o una prova, prima finisce; un modello che si sta ancora caricando si annulla. Ridurre la finestra a icona non cambia nulla, e un motore avviato da un altro programma resta acceso.
+
+### Tornare al tuo account
+
+Quando premi «Spegni» o chiudi la finestra, il launcher annulla ciò che ha scritto in Codex, OpenCode e Pi. Torna il modello che usavi prima, per esempio quello del tuo abbonamento, e ogni altra modifica che hai fatto in quei file resta. Il prossimo «Avvia» scrive di nuovo il modello locale.
+
+- Codex legge le impostazioni quando parte. Se è aperto, chiudilo e riaprilo.
+- OpenCode rilegge il file da solo: apri una sessione nuova. Se ne va anche la regola di «Solo modelli locali».
+- Pi perde solo il fornitore aggiunto dal launcher.
+- Per Claude Code non serve niente, perché il launcher non scrive mai nelle tue impostazioni.
+
+Se il PC si spegne o il launcher si chiude di colpo, le impostazioni tornano alla prossima apertura. Se la prima volta che hai usato il launcher Codex indicava già un modello locale, non c'è niente di precedente da rimettere: il launcher toglie le sue righe e Codex usa il modello predefinito del tuo account.
 
 ### Vedere la velocità dal vivo
 
@@ -329,6 +340,6 @@ Durante un download o una prova il tasto è spento. Se la cartella del launcher 
 | «Avvia» è spento | Il motivo è scritto sotto: modello da scaricare, troppo grande per il PC o motore da aggiornare. |
 | Il modello non si carica | Apri «Dettagli» nel riquadro del lavoro. Il registro completo è in `data\basalt.log` o `data\strata.log`. |
 | L'installer dice che il launcher sta ancora lavorando | Aspetta la fine del download o della prova, oppure annulla dalla finestra del launcher, poi riapri l'installer. |
-| «Aggiorna» per Basalt non riesce perché manca `uv` | Installa `uv` dall'ultima pagina dell'installer o con `winget install --id astral-sh.uv --exact`. Poi chiudi la finestra del launcher e riaprila dopo circa 3 minuti, quando si è spento. |
+| «Aggiorna» per Basalt non riesce perché manca `uv` | Installa `uv` dall'ultima pagina dell'installer o con `winget install --id astral-sh.uv --exact`. Poi chiudi la finestra del launcher e riaprila dopo circa mezzo minuto, quando si è spento. |
 | Il launcher non trova Basalt o Strata | Indica la cartella in alto nella pagina. Vedi [Come il launcher trova i motori](#come-il-launcher-trova-i-motori). |
 | Nessun modello Basalt in elenco | Controlla «Cartella di Basalt» in fondo alla pagina. |

@@ -54,7 +54,7 @@ L'aggiornamento dalla pagina funziona anche qui e usa Git. Se hai modificato dei
 
 ### Quando è aperto
 
-La finestra si apre in Edge. Se Edge manca, si apre il browser predefinito. Il launcher usa la porta 47900 o, se è occupata, la prima libera fino a 47910. Chiusa la finestra, si spegne da solo dopo circa 3 minuti. I motori accesi restano accesi.
+La finestra si apre in Edge. Se Edge manca, si apre il browser predefinito. Il launcher usa la porta 47900 o, se è occupata, la prima libera fino a 47910. Pochi secondi dopo che chiudi la finestra, il launcher spegne il modello che ha avviato, rimette le impostazioni di Codex, OpenCode e Pi com'erano e si chiude. I motori che hai avviato altrove restano accesi.
 
 Basalt e Strata possono stare in qualsiasi cartella: il launcher li cerca da solo. Se non li trova, scrivi o scegli la cartella nella pagina.
 
@@ -152,7 +152,7 @@ Per aggiornarsi, il launcher scarica l'installer solo dalle release di questo re
 
 Impostazioni, storico delle prove e log stanno nella cartella `data`, esclusa da Git. Con l'installer la cartella è `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app\data`, e la disinstallazione la conserva se non scegli di cancellarla. La chiave API di Strata, se la imposti dal launcher, è cifrata da Windows e si legge solo con il tuo utente su questo PC. Per passarla a Codex, il launcher la scrive anche in `.codex\.env`, per OpenCode in `strata.key` accanto a `opencode.jsonc`, per Pi in `models.json` e per Claude Code in `claude-code.json` nella cartella `data`. In tutti questi file è in chiaro.
 
-Accanto a `config.toml`, a `.env` e ai file di OpenCode e di Pi il launcher tiene una copia con le impostazioni che avevi prima di usarlo: il nome finisce in `.backup-engine-launcher`. I profili di Strata si leggono soltanto: il motore parte da una copia.
+Accanto a `config.toml`, a `.env` e ai file di OpenCode e di Pi il launcher tiene una copia con le impostazioni che avevi prima di usarlo: il nome finisce in `.backup-engine-launcher`. Quando spegni il modello o chiudi la finestra, quelle impostazioni tornano e ciò che hai cambiato nel frattempo resta. I profili di Strata si leggono soltanto: il motore parte da una copia.
 
 ## Codice e test
 

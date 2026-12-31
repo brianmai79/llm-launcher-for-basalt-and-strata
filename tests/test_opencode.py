@@ -51,6 +51,58 @@ class Parse(unittest.TestCase):
                 opencode.parse(bad)
 
 
+class Restore(Base):
+    def test_torna_com_era_carattere_per_carattere(self):
+        for before in (MINE, '{\n  "model": "a/b",\n  "agents": {"title": {"model": "strata/vecchio"}},\n  "policies": [{"action": "x"}]\n}\n', "{}\n"):
+            with self.subTest(before[:20]):
+                (self.home / "opencode.jsonc.backup-engine-launcher").unlink(missing_ok=True)
+                self.put(before)
+                self.sync("basalt")
+                self.sync("strata")
+                self.assertTrue(opencode.restore(self.home, {"basalt", "strata"}))
+                self.assertEqual(self.got(), opencode.parse(before))
+                self.assertFalse((self.home / "strata.key").exists())
+                self.assertFalse(opencode.restore(self.home, {"basalt", "strata"}))
+        self.assertIn("// la mia", MINE)
+
+    def test_resta_cio_che_hai_cambiato(self):
+        self.put(MINE)
+        self.sync()
+        self.put(self.file.read_text(encoding="utf-8").replace('"strata/m-9b"', '"altro/mio"', 1).replace("powershell", "bash"))
+        opencode.restore(self.home, {"strata"})
+        d = self.got()
+        self.assertEqual((d["model"], d["shell"], list(d["providers"])), ("altro/mio", "bash", ["altro"]))
+        self.assertNotIn("policies", d)  # altrimenti i modelli cloud resterebbero vietati
+
+    def test_un_motore_spento_non_tocca_l_altro(self):
+        self.put(MINE)
+        self.sync("basalt")
+        self.sync("strata")
+        opencode.restore(self.home, {"basalt"})
+        d = self.got()
+        self.assertEqual((d["model"], set(d["providers"]), d["policies"]), ("strata/m-9b", {"altro", "strata"}, [RULE]))
+
+    def test_un_fornitore_tuo_con_lo_stesso_nome_torna(self):
+        self.put('{"providers": {"strata": {"name": "Mio"}}}')
+        self.sync()
+        opencode.restore(self.home, {"strata"})
+        self.assertEqual(self.got(), {"providers": {"strata": {"name": "Mio"}}})
+
+    def test_scelto_un_altro_modello_a_motore_acceso_la_copia_resta_pulita(self):
+        self.put(MINE)
+        self.sync()
+        self.put(self.file.read_text(encoding="utf-8").replace('"strata/m-9b"', '"altro/mio"', 1))
+        self.sync("basalt")
+        opencode.restore(self.home, {"basalt", "strata"})
+        self.assertEqual(self.got(), {**opencode.parse(MINE), "model": "altro/mio"})
+
+    def test_senza_file(self):
+        self.assertFalse(opencode.restore(self.home, {"strata"}))
+        self.sync()
+        opencode.restore(self.home, {"strata"})
+        self.assertEqual(set(self.got()), {"$schema"})
+
+
 class Sync(Base):
     def test_crea_il_file(self):
         said = self.sync(effort="high")

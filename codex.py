@@ -119,6 +119,22 @@ def _catalog(file, engine, live, limit, lang="it"):
     return json.dumps({"models": models}, ensure_ascii=False, indent=2)
 
 
+def _top(text):
+    """(le righe prima della prima tabella, il resto, dove comincia la tabella)."""
+    table = re.search(r"^\[", text, re.M)
+    return (text[:table.start()], text[table.start():], table) if table else (text, "", None)
+
+
+def _put(top, key, value, nl):
+    """La riga key con un altro valore, scritto in TOML; None la toglie."""
+    if value is None:
+        return re.sub(rf"^{key}[ \t]*=[^\r\n]*(?:\r?\n|$)", "", top, count=1, flags=re.M)
+    line = f"{key} = {value}"
+    # il commento a fine riga resta; un valore scritto in modo insolito non si riconosce e il controllo di chi chiama ferma tutto
+    top, n = re.subn(rf"""^{key}[ \t]*=[ \t]*(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^"'#\s]+)([ \t]*(?:#[^\r\n]*)?)(?=\r?$)""", lambda m: line + m[1], top, count=1, flags=re.M)
+    return top if n else (top.rstrip() + nl if top.strip() else "") + line + nl
+
+
 def _config(text, engine, slug, catalog, context, limit, lang="it", level=None, drop=False):
     """Cambia le righe prima della prima tabella; il resto del file resta uguale carattere per carattere. drop = toglie il livello di ragionamento scritto da qui."""
     path = str(catalog)
@@ -129,16 +145,11 @@ def _config(text, engine, slug, catalog, context, limit, lang="it", level=None, 
     except tomllib.TOMLDecodeError as e:
         raise ValueError(f"config.toml non è leggibile ({e}): non lo tocco") from None
     nl = "\r\n" if "\r\n" in text else "\n"
-    table = re.search(r"^\[", text, re.M)
-    top, rest = (text[:table.start()], text[table.start():]) if table else (text, "")
+    top, rest, table = _top(text)
     for key, value in values.items():
-        line = f"{key} = {value}"
-        # il commento a fine riga resta; un valore scritto in modo insolito non si riconosce e il controllo in fondo ferma tutto
-        top, n = re.subn(rf"""^{key}[ \t]*=[ \t]*(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^"'#\s]+)([ \t]*(?:#[^\r\n]*)?)(?=\r?$)""", lambda m: line + m[1], top, count=1, flags=re.M)
-        if not n:
-            top = (top.rstrip() + nl if top.strip() else "") + line + nl
+        top = _put(top, key, value, nl)
     if drop:
-        top = re.sub(r"^model_reasoning_effort[ \t]*=[^\r\n]*(?:\r?\n|$)", "", top, count=1, flags=re.M)
+        top = _put(top, "model_reasoning_effort", None, nl)
         before.pop("model_reasoning_effort", None)
     if rest and not top.endswith("\n" + nl) and not table_follows(text, table):
         top += nl
@@ -299,6 +310,9 @@ def sync(engine, live, home, key="", lang="it"):
         backup = home / "config.toml.backup-engine-launcher"
         # la copia serve a tornare alle impostazioni di prima: una versione gia' scritta da qui non la sostituisce
         if raw and not (backup.exists() and tomllib.loads(raw.decode("utf-8-sig")).get("model_provider") in PROVIDERS):
+            if backup.exists():  # un account scelto a mano dopo un avvio: nella copia non va il catalogo del launcher
+                was = _undo(raw.decode("utf-8-sig"), home, PROVIDERS)
+                raw = was.encode("utf-8") if was else raw
             backup.write_bytes(raw)
         if memo:
             _write(note, json.dumps(memo))
@@ -313,3 +327,56 @@ def sync(engine, live, home, key="", lang="it"):
     if context < SMALL:
         done.append(f"{done.pop()} Attenzione: il contesto è di {context} token e le istruzioni di Codex ne occupano da 6.000 a 14.000. Alza il contesto al valore consigliato, almeno 32768, e riavvia il motore.")
     return done
+
+
+def _undo(text, home, gone):
+    """Il testo con le impostazioni di prima al posto di quelle scritte dal launcher per i motori in gone; None se non ce ne sono."""
+    note, backup = home / ".effort-engine-launcher.json", home / "config.toml.backup-engine-launcher"
+    try:
+        now = tomllib.loads(text)
+        keys = [k for k in MINE if k != "model_reasoning_effort"]
+        if now.get("model_provider") not in gone:  # scelto un altro account: resta quello, ma il catalogo locale non e' il suo
+            if str(now.get("model_catalog_json")) not in [str(home / f"{n}-codex-models.json") for n in gone]:
+                return None
+            keys = keys[2:]
+        before = tomllib.loads(backup.read_text(encoding="utf-8-sig")) if backup.is_file() else {}
+    except ValueError as e:  # anche un file non in UTF-8
+        raise ValueError(f"config.toml non è leggibile ({e}): non lo tocco") from None
+    if before.get("model_provider") in PROVIDERS:  # la copia e' di quando c'era gia' un modello locale
+        before = {}
+    values = {k: before.get(k) for k in keys}
+    level, drop, _ = _remember(note, now.get("model_reasoning_effort"), None)
+    if level or drop:
+        values["model_reasoning_effort"] = level
+    (top, rest, _), nl = _top(text), "\r\n" if "\r\n" in text else "\n"
+    for key, value in values.items():
+        top = _put(top, key, None if value is None else json.dumps(value, ensure_ascii=False), nl)
+    if rest and top.strip() and not top.endswith("\n" + nl):
+        top += nl
+    want = {k: v for k, v in {**now, **values}.items() if v is not None}
+    try:
+        ok = tomllib.loads(top + rest) == want
+    except tomllib.TOMLDecodeError:
+        ok = False
+    if not ok:
+        raise ValueError("config.toml ha una forma che non so modificare senza rischi: non lo tocco")
+    return top + rest
+
+
+def restore(home, gone):
+    """Rimette le impostazioni di prima del launcher per i motori in gone; il resto resta com'e' adesso. True se ha scritto.
+    Il fornitore e la chiave in .env restano: senza le righe in cima Codex non li usa."""
+    home = Path(home)
+    config = home / "config.toml"
+    if not config.is_file():
+        return False
+    try:
+        text = config.read_text(encoding="utf-8-sig", newline="")
+    except UnicodeDecodeError:
+        raise ValueError("config.toml non è in UTF-8: non lo tocco") from None
+    new = _undo(text, home, gone)
+    if new is None:
+        return False
+    _write(config, new)
+    (home / ".effort-engine-launcher.json").unlink(missing_ok=True)
+    return True

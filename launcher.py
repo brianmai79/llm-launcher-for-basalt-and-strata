@@ -1,4 +1,5 @@
 """LLM Launcher for Basalt and Strata: server locale e finestra."""
+import ctypes
 import hashlib
 import http.client
 import json
@@ -48,6 +49,8 @@ PAGE = {p.name: p.read_bytes() for p in WEB.iterdir()}  # letti una volta: una p
 VERSION = hashlib.sha256(b"".join([*(p.read_bytes() for p in sorted(HERE.glob("*.py"))), *(PAGE[n] for n in sorted(PAGE))])).hexdigest()
 PLACE = hashlib.sha256(str(HERE).lower().encode()).hexdigest()  # la cartella da cui gira, per riconoscerlo quando i file sono gia' cambiati
 IDLE_SECONDS = 180  # i browser rallentano le pagine nascoste fino a un controllo al minuto
+GRACE = 10  # una pagina ricaricata saluta e torna subito
+NAME = "LLM Launcher for Basalt and Strata"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -77,7 +80,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
             return self._send(403, {"error": "host non ammesso"})
         url = urlsplit(self.path)
-        if url.path == "/ping":
+        if url.path == "/ping":  # chi lo riapre sta per caricare la pagina
+            self.server.last_seen = max(self.server.last_seen, time.monotonic() - IDLE_SECONDS + GRACE)
             return self._send(200, {"app": "engine-launcher", "version": VERSION, "place": PLACE, "busy": self.server.busy()})
         if url.path.startswith("/api/"):
             return self._api(url)
@@ -92,7 +96,10 @@ class Handler(BaseHTTPRequestHandler):
     def _api(self, url):
         if not secrets.compare_digest(self.headers.get("X-Launcher-Token", "").encode(), self.server.token.encode()):
             return self._send(403, {"error": "codice mancante"})
-        self.server.last_seen = time.monotonic()
+        now, page = time.monotonic(), self.headers.get("X-Launcher-Page", "")
+        if url.path == "/api/bye":
+            return self._bye(now, page)
+        self.server.pages[page], self.server.last_seen, self.server.left = now, now, False
         self.server.ready.wait(60)  # la finestra si apre mentre l'elenco si sta ancora leggendo
         fn = self.server.api.get(url.path[5:])
         if not fn:
@@ -108,6 +115,14 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # l'errore arriva alla pagina
             self._send(500, {"error": str(e) or type(e).__name__})
 
+    def _bye(self, now, page):
+        """Una finestra si chiude: conta l'altra, se ce n'e' un'altra aperta."""
+        srv = self.server
+        srv.pages.pop(page, None)
+        srv.left = not srv.pages  # una che non si sente da tempo puo' essere congelata: decide closed()
+        srv.last_seen = max([now - IDLE_SECONDS + GRACE, *list(srv.pages.values())])
+        self._send(200, {})
+
     do_GET = do_POST = _handle
 
 
@@ -119,6 +134,7 @@ def make_server(port, token, api):
     srv = Server(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
     srv.token, srv.api, srv.last_seen, srv.ready, srv.lang = token, api, time.monotonic(), threading.Event(), last_lang
+    srv.pages, srv.left = {}, False
     srv.busy = lambda: False
     if api:
         srv.ready.set()
@@ -179,6 +195,16 @@ def should_exit(now, last_seen, busy):
     return not busy and now - last_seen > IDLE_SECONDS
 
 
+def closed(now, srv, app, window):
+    """Vero quando il launcher deve chiudersi. window() = la finestra c'e' ancora: il browser puo' congelarne una ridotta a icona, e il modello acceso serve agli harness."""
+    if not should_exit(now, srv.last_seen, False) or not srv.left and app.lit() and window():
+        return False
+    job = app.job.state()
+    if job["running"] and job["step"]:  # un avvio senza piu' finestra non serve; download e prove invece finiscono
+        app.job.cancel()
+    return not job["running"]
+
+
 def after_sleep(now, previous, last_seen):
     """Il ciclo gira ogni 5 secondi: un salto lungo vuol dire PC sospeso, non finestra chiusa."""
     return now if now - previous > 60 else last_seen
@@ -203,14 +229,32 @@ def start(ports=PORTS):
     raise SystemExit("Porte da 47900 a 47910 tutte occupate.")
 
 
+def edge():
+    return next((e for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")) if (e := Path(base or "") / "Microsoft/Edge/Application/msedge.exe").is_file()), None)
+
+
 def open_window(port):
     url = f"http://127.0.0.1:{port}/"
-    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
-        edge = Path(base or "") / "Microsoft/Edge/Application/msedge.exe"
-        if edge.is_file():
-            subprocess.Popen([str(edge), f"--app={url}", "--window-size=1460,1060"])
-            return
-    webbrowser.open(url)
+    if exe := edge():
+        subprocess.Popen([str(exe), f"--app={url}", "--window-size=1460,1060"])
+    else:
+        webbrowser.open(url)
+
+
+def window_there():
+    """Vero se la finestra del launcher e' ancora sullo schermo o tra le icone. Senza Edge e' una scheda, che da qui si vede solo se sta davanti: allora si risponde di si' e conta il saluto."""
+    if not edge():
+        return True
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def look(h, _):
+        text = ctypes.create_unicode_buffer(200)
+        if ctypes.windll.user32.IsWindowVisible(ctypes.c_void_p(h)) and ctypes.windll.user32.GetWindowTextW(ctypes.c_void_p(h), text, 200) and NAME in text.value:
+            found.append(h)
+        return True
+    ctypes.windll.user32.EnumWindows(look, None)
+    return bool(found)
 
 
 FOLLOW = re.compile(r"\w[\w.-]{0,95}(/\w[\w.-]{0,95})?", re.ASCII)  # un profilo o un repository di Hugging Face
@@ -288,6 +332,8 @@ class App:
         self.harness = harness
         written = read_json(self.data / "codex.json", {})
         self.codex_at, self.opencode_at = written.get("at"), written.get("opencode")
+        # i fornitori scritti da qui in OpenCode e Pi; fino alla 1.21 non si segnavano
+        self.wrote = {t: set(w) if isinstance(w := (written.get("wrote") or {}).get(t), list) else set(self.engines) for t in ("opencode", "pi")}
         self.opencode, self.opencode_sync = Path(opencode or opencode_sync.home()), opencode_sync.sync
         self.opencode_open, self.opencode_errors = harness.opencode_open, {}
         # Pi e Claude Code: per ognuno {at, engine, args, window}, cioe' l'ultima scrittura e la finestra aperta da qui
@@ -630,7 +676,7 @@ class App:
 
     def _save_opened(self):
         try:
-            write_json(self.data / "codex.json", {"at": self.codex_at, "opencode": self.opencode_at, **self.cli})
+            write_json(self.data / "codex.json", {"at": self.codex_at, "opencode": self.opencode_at, "wrote": {t: sorted(w) for t, w in self.wrote.items()}, **self.cli})
         except OSError:
             pass  # si perde solo il «da riaprire» dopo aver riavviato il launcher
 
@@ -912,7 +958,10 @@ class App:
         """(riuscito, cosa dire). Il motore resta acceso anche se l'harness non si allinea."""
         t = self._tool(h)
         tool, errors = (terminal.TITLES[t], self.cli_errors[t]) if t in self.cli else ("OpenCode", self.opencode_errors) if t == "opencode" else ("Codex", self.codex_errors)
-        before = self._cli_stamp(t) if t in self.cli else None
+        stamp = lambda: self._cli_stamp(t) if t in self.cli else file.stat().st_mtime_ns if t == "opencode" and (file := opencode_sync.target(self.opencode)).is_file() else None
+        before = stamp()
+        if t in self.wrote:
+            self.wrote[t] = {n, *(self.wrote[t] if (self.opencode_at if t == "opencode" else self.cli["pi"].get("engine")) else ())}
         try:
             live = self._live_model(n)
             if not live:
@@ -930,8 +979,11 @@ class App:
             else:
                 lines = self.opencode_sync(n, live, self.opencode, self.using[n], self.settings["lang"], self.settings["local"]) if t == "opencode" else self.sync(n, live, self.codex.parent, self.using[n], self.settings["lang"])
         except (OSError, ValueError) as e:
-            if t in self.cli and self._cli_stamp(t) != before:  # il file e' scritto anche se il controllo dopo non riesce: le finestre di prima non lo hanno
-                self.cli[t]["at"] = time.time()
+            if stamp() != before:  # il file e' scritto anche se il controllo dopo non riesce: le finestre di prima non lo hanno, e va ripristinato
+                if t in self.cli:
+                    self.cli[t].update(at=time.time(), engine=n)
+                else:
+                    self.opencode_at = time.time()
                 self._save_opened()
             errors[n] = str(e)
             return False, f"{tool} non è allineato: {e}"
@@ -977,7 +1029,52 @@ class App:
         if not who["mine"] and a.get("confirm") != str(who["pid"]):
             return {"confirm": who["text"] + " Lo spengo lo stesso? Le richieste in corso si interrompono.", "key": str(who["pid"])}
         self._kill(who)
-        return {"stopped": True}
+        text = self.restore({who["engine"]})
+        return {"stopped": True, **({"text": text} if text else {})}
+
+    def restore(self, gone):
+        """Rimette le configurazioni di prima negli harness scritti da qui che indicano un motore in gone. Restituisce cosa l'utente deve sapere."""
+        said = []
+        for t, wrote, back in (("codex", self.codex_at, lambda: codex_sync.restore(self.codex.parent, gone)), ("opencode", self.opencode_at, lambda: opencode_sync.restore(self.opencode, gone & self.wrote["opencode"])),
+                               ("pi", self.cli["pi"].get("engine"), lambda: terminal.restore_pi(self.pi, gone & self.wrote["pi"]))):
+            if not wrote:
+                continue
+            try:
+                if not back():
+                    continue
+            except (OSError, ValueError) as e:
+                said.append(f"Configurazione di prima non ripristinata: {e}")
+                continue
+            if t == "codex":
+                self.codex_at = None
+                if self.codex_open()[0] is not None:
+                    said.append("Codex Desktop è aperto e legge la configurazione solo quando parte: chiudilo e riaprilo per tornare alle tue impostazioni.")
+                continue
+            self.wrote[t] -= gone
+            if not self.wrote[t] and t == "opencode":
+                self.opencode_at = None
+            elif not self.wrote[t]:
+                self.cli["pi"] = {"window": self.cli["pi"].get("window")}
+        self._save_opened()
+        return " ".join(said)
+
+    def recover(self):
+        """All'apertura: se l'ultima volta il launcher si e' chiuso di colpo, gli harness indicano un motore che non c'e' piu'."""
+        return self.restore({n for n, e in self.engines.items() if not _listening(e.PORT)})
+
+    def lit(self):
+        """Un motore acceso, anche di altri: gli harness possono usarlo."""
+        return any(_listening(e.PORT) or self._mine(n) for n, e in self.engines.items())
+
+    def shut(self):
+        """La finestra e' chiusa: spegne i motori avviati da qui e rimette tutti gli harness com'erano."""
+        for n in self.engines:
+            try:
+                if mine := self._mine(n):
+                    self._kill({"engine": n, "pid": mine["pid"], "mine": True})
+            except Exception:  # uno che non si spegne non ferma il resto
+                pass
+        self.restore(set(self.engines))
 
     # ---------- prove ----------
 
@@ -1687,6 +1784,10 @@ def wanted_ports(argv):
 def main():
     if "--close" in sys.argv:
         raise SystemExit(close())
+    if "--remove" in sys.argv:  # prima di disinstallare
+        if not (code := close()):
+            App().shut()
+        raise SystemExit(code)
     srv, running = start(wanted_ports(sys.argv))
     port = running or srv.server_address[1]
     if "--no-window" not in sys.argv:
@@ -1696,9 +1797,14 @@ def main():
     app = App()
     app.port = port
     srv.api, srv.busy = app.api(), app.busy
+    try:
+        if said := app.recover():
+            app.errors = [said]
+    except Exception as e:  # non deve impedire l'apertura
+        app.errors = [f"configurazione degli harness: {e}"]
     srv.ready.set()
     previous = time.monotonic()
-    while not should_exit(now := time.monotonic(), srv.last_seen, app.job.state()["running"]):
+    while not closed(now := time.monotonic(), srv, app, window_there):
         srv.last_seen = after_sleep(now, previous, srv.last_seen)
         previous = now
         try:
@@ -1706,6 +1812,9 @@ def main():
         except Exception as e:  # un file illeggibile in quel momento non deve chiudere il launcher
             app.errors = [f"lettura dei cambiamenti: {e}"]
         time.sleep(5)
+    srv.shutdown()  # chi riapre adesso trova la porta libera e ne avvia uno nuovo
+    srv.server_close()
+    app.shut()
 
 
 if __name__ == "__main__":

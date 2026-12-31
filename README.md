@@ -54,7 +54,7 @@ Updating from the page works here too and uses Git. If you have edited launcher 
 
 ### Once it is open
 
-The window opens in Edge, or in your default browser if Edge is missing. The launcher uses port 47900 or, if that is taken, the first free one up to 47910. About 3 minutes after you close the window, it shuts itself down. Running engines stay on.
+The window opens in Edge, or in your default browser if Edge is missing. The launcher uses port 47900 or, if that is taken, the first free one up to 47910. A few seconds after you close the window, the launcher stops the model it started, puts the settings of Codex, OpenCode and Pi back as they were, and shuts down. Engines you started elsewhere stay on.
 
 Basalt and Strata can be in any folder: the launcher looks for them. If it can't find one, type or choose its folder on the page.
 
@@ -152,7 +152,7 @@ To update itself, the launcher downloads the installer only from this repository
 
 Settings, test history and logs are in the `data` folder, which Git ignores. With the installer the folder is `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app\data`, and uninstalling keeps it unless you choose to delete it. If you set the Strata API key in the launcher, Windows encrypts it and only your user on this PC can read it. To pass it to Codex, the launcher also writes it to `.codex\.env`, for OpenCode to `strata.key` next to `opencode.jsonc`, for Pi to `models.json` and for Claude Code to `claude-code.json` in the `data` folder. In all these files it is in plain text.
 
-Next to `config.toml`, `.env` and the OpenCode and Pi files the launcher keeps a copy with the settings you had before using it. The name ends in `.backup-engine-launcher`. Strata profiles are never changed: the engine starts from a copy.
+Next to `config.toml`, `.env` and the OpenCode and Pi files the launcher keeps a copy with the settings you had before using it. The name ends in `.backup-engine-launcher`. When you stop the model or close the window, those settings come back and whatever you changed in the meantime stays. Strata profiles are never changed: the engine starts from a copy.
 
 ## Code and tests
 

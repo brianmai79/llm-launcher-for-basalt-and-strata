@@ -48,6 +48,14 @@ class Catena(unittest.TestCase):
         self.assertEqual(show(idle, job={"running": True, "name": "Prova di M", "engine": "strata"})[0], "")
         self.assertEqual(show({**idle, "of": "basalt"})[0], "")
 
+    def test_dice_cosa_succede_chiudendo_la_finestra(self):
+        show = lambda **k: self.page("closing()", **k)
+        self.assertEqual(show(), "")
+        self.assertEqual(show(on={"strata": {**MINE, "mine": False}}), "")  # non avviato da qui: resta acceso
+        self.assertIn("il modello si spegne", show(on={"strata": MINE}))
+        self.assertNotIn("Codex", show(on={"strata": MINE}, codex=DONE))
+        self.assertIn("poi riaprilo", show(on={"strata": MINE}, codex={**DONE, "app": "pronta"}))
+
     def test_i_segni_dicono_cosa_e_vero_adesso(self):
         self.assertEqual(self.signs(), ["wait"] * 4)
         self.assertEqual(self.signs(on={"strata": {**MINE, "slug": None, "context": None}}), ["ok", "wait", "wait", "wait"])

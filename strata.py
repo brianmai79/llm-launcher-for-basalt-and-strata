@@ -1089,8 +1089,24 @@ def _make(job, model, x):
     return code == 0
 
 
+def _pre(model):
+    """Fino alla 1.21 il tokenizer dei modelli fuori catalogo si preparava come qwen35: basta il nome giusto, le parole sono le stesse."""
+    file = Path((model.get("profile") or {}).get("tokenizer") or "") / "tokenizer.json"
+    if not (model.get("profile") or {}).get("launcher") or not file.is_file():
+        return
+    j = json.loads(file.read_text(encoding="utf-8"))
+    if isinstance(j, dict) and j.get("pre") == "qwen35":
+        tmp = file.with_suffix(".tmp")
+        tmp.write_text(json.dumps({**j, "pre": "qwen4"}, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(file)
+
+
 def prepare(job, model, rows):
-    """Prima di un avvio con MTP: se il drafter del profilo e' nato da un'altra versione, Strata prepara quello di questa. Se non riesce si parte con l'altro, come fa la sua app."""
+    """Prima di ogni avvio il tokenizer. Poi, con MTP: se il drafter del profilo e' nato da un'altra versione, Strata prepara quello di questa. Se non riesce si parte con l'altro, come fa la sua app."""
+    try:
+        _pre(model)
+    except (OSError, ValueError) as e:
+        job.log(f"Tokenizer non corretto: {e}")
     x = (model.get("extras") or {}).get("drafting", {})
     if not x.get("mine") or next((r["value"] for r in rows if r["key"] == "drafting"), None) not in ("auto", "mtp"):
         return

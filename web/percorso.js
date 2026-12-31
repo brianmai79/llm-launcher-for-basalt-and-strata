@@ -127,6 +127,11 @@ function launchBox(m) {
 }
 const OWN = { pi: 'Il launcher aggiunge qui il modello e apre Pi su quello. Il modello predefinito di Pi non cambia.', claude: 'Questo file è del launcher e vale solo per la finestra che apre lui. Le tue impostazioni di Claude Code non cambiano.' };
 const cliNote = c => `<p class="small muted">${OWN[harness]}</p>${c.command ? `<p class="small">Per aprirlo in un'altra cartella, scrivi lì questo comando:</p><pre class="mono code" translate="no">${esc(c.command)}</pre>` : ''}`;
+function closing() {
+  if (!Object.values(live.on).some(o => o?.mine)) return '';
+  const again = live.codex.app !== 'chiusa' && ENGINES[live.codex.provider] ? '<p class="small muted">Codex Desktop è aperto: poi riaprilo.</p>' : '';
+  return `<p class="small muted">Se chiudi questa finestra, il modello si spegne e gli harness tornano alle tue impostazioni.</p>${again}`;
+}
 function routeBar() {
   if (!live?.codex) return;
   keepHarness();
@@ -137,7 +142,7 @@ function routeBar() {
     : isOc() ? [['"model"', c.model && `"${c.provider}/${c.model}"`], ['"baseURL"', c.url && `"${c.url}"`], ['"apiKey"', c.key && '***'], ['"context"', c.context]].filter(v => v[1]) : [['model', c.model && `"${c.model}"`], ['model_provider', c.provider && `"${c.provider}"`], ['model_context_window', c.context]].filter(v => v[1]);
   const h = harnessRow(r), s = m ? stages(m).map(x => row(x)) : [row(motorRow(k)), '', row([r.file[0], `${fileName()} di ${tool()}`, r.file[1]]), row([h[1], h[0], h[2]])], buttons = `<div class="actions"><button class="btn" id="file-show" data-k="file-show" aria-expanded="${fileOpen}" aria-controls="file">${fileOpen ? 'Nascondi il file' : 'Mostra il file'}</button>${r.to.map(n => `<button class="btn ${aligned ? '' : 'main'}" data-act="align" data-on="${n}" data-k="align:${n}">Allinea ${tool()}${r.to.length > 1 ? ` a ${ENGINES[n]}` : ''}</button>`).join('')}</div>`;
   const lines = `<p class="mono" translate="no">${esc(c.path)}</p>${values.length ? `<pre class="mono code">${values.map(([n, v]) => esc(`${n}${n[0] === '"' ? ':' : ' ='} ${v}`)).join('\n')}</pre>` : '<p class="muted">Nessun modello scritto nel file.</p>'}`;
-  const offs = `<div class="actions">${off(k)}${others.map(off).join('')}</div>`, rest = [r.app, r.shell].filter(x => x[0] !== harnessRow(r)[0]).map(x => row([x[1], x[0], x[2]])).join('');
+  const offs = `<div class="actions">${off(k)}${others.map(off).join('')}</div>${closing()}`, rest = [r.app, r.shell].filter(x => x[0] !== harnessRow(r)[0]).map(x => row([x[1], x[0], x[2]])).join('');
   // nel Cruscotto motore, harness e file hanno i loro riquadri; nelle altre viste stanno qui
   if (!$('g-engine')) { s[0] += others.map(n => row(motorRow(n))).join('') + offs; s[2] += lines + buttons; s[3] += rest; }
   s[1] += '<div id="pace"></div>';

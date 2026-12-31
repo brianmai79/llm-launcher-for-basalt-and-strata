@@ -177,6 +177,52 @@ class SyncTest(unittest.TestCase):
         codex.sync("basalt", LIVE, self.home)
         self.assertEqual(level(), "xhigh")
 
+    def test_restore_brings_your_settings_back(self):
+        for engine in ("basalt", "strata"):  # due avvii di fila: contano le impostazioni di prima del primo
+            codex.sync(engine, {**LIVE, "effort": "off"}, self.home, "k")
+        self.assertTrue(codex.restore(self.home, {"strata"}))
+        t = self.toml()
+        self.assertEqual({k: v for k, v in t.items() if k != "model_providers"}, {k: v for k, v in tomllib.loads(CONFIG).items() if k != "model_providers"})
+        self.assertIn('model = "vecchio" # scelto a mano\n', self.config.read_text(encoding="utf-8"))
+        self.assertEqual(t["model_providers"]["altro"]["name"], "Altro")
+        self.assertFalse(codex.restore(self.home, {"strata", "basalt"}))
+
+    def test_restore_keeps_what_you_changed_meanwhile(self):
+        codex.sync("basalt", LIVE, self.home)
+        self.config.write_text(self.config.read_text(encoding="utf-8").replace("C:\\\\x.exe", "C:\\\\y.exe"), encoding="utf-8")
+        codex.restore(self.home, {"basalt"})
+        self.assertIn("y.exe", self.toml()["mcp_servers"]["x"]["command"])
+        yours = self.config.read_bytes().replace(b'"altro"', b'"openai"', 1)
+        codex.sync("basalt", LIVE, self.home)
+        self.config.write_bytes(yours)  # un altro modello scelto dentro Codex
+        self.assertFalse(codex.restore(self.home, {"basalt"}))
+        self.assertEqual(self.config.read_bytes(), yours)
+
+    def test_restore_without_a_copy_from_before_goes_back_to_the_codex_default(self):
+        """La copia era gia' di un modello locale: tolte le righe, Codex usa il modello del suo account."""
+        codex.sync("basalt", LIVE, self.home)
+        (self.home / "config.toml.backup-engine-launcher").write_bytes(self.config.read_bytes())
+        codex.restore(self.home, {"basalt"})
+        self.assertEqual({k: v for k, v in self.toml().items() if not isinstance(v, dict)}, {"model_reasoning_effort": "high"})
+
+    def test_an_account_chosen_by_hand_does_not_keep_the_local_catalog(self):
+        local = {"model_catalog_json", "model_context_window", "model_auto_compact_token_limit"}
+        for again in (False, True):  # subito, o dopo un altro avvio che rifa' la copia
+            with self.subTest(again=again):
+                codex.sync("basalt", LIVE, self.home)
+                self.config.write_text(self.config.read_text(encoding="utf-8").replace('model_provider = "basalt"', 'model_provider = "openai"').replace('model = "qwen4-35b-a3b"', 'model = "gpt"'), encoding="utf-8")
+                if again:
+                    codex.sync("basalt", LIVE, self.home)
+                self.assertTrue(codex.restore(self.home, {"basalt"}))
+                t = self.toml()
+                self.assertEqual((t["model"], t["model_provider"], local & t.keys()), ("gpt", "openai", set()))
+
+    def test_restore_leaves_the_other_engine_and_missing_files_alone(self):
+        self.assertFalse(codex.restore(self.home / "niente", {"basalt"}))
+        codex.sync("basalt", LIVE, self.home)
+        self.assertFalse(codex.restore(self.home, {"strata"}))
+        self.assertEqual(self.toml()["model_provider"], "basalt")
+
     def test_the_catalog_default_is_a_level_the_model_has(self):
         read = lambda: json.loads((self.home / "strata-codex-models.json").read_text(encoding="utf-8"))["models"][0]["default_reasoning_level"]
         codex.sync("strata", {**LIVE, "effort": "off"}, self.home, "k")

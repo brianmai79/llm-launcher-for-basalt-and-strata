@@ -83,13 +83,13 @@ var
   Targets: array of String;
 
 { Falso se il launcher installato sta lavorando. Una copia aperta da un'altra cartella non si tocca. }
-function CloseLauncher: Boolean;
+function CloseLauncher(How: String): Boolean;
 var
   Code: Integer;
 begin
   Result := True;
   if FileExists(ExpandConstant('{app}\python\python.exe')) and FileExists(ExpandConstant('{app}\app\launcher.py')) then
-    if Exec(ExpandConstant('{app}\python\python.exe'), ExpandConstant('"{app}\app\launcher.py" --close'), '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    if Exec(ExpandConstant('{app}\python\python.exe'), ExpandConstant('"{app}\app\launcher.py" ' + How), '', SW_HIDE, ewWaitUntilTerminated, Code) then
       Result := Code <> 2;
 end;
 
@@ -117,7 +117,7 @@ begin
   Result := '';
   if Taken then
     Result := CustomMessage('Taken')
-  else if not CloseLauncher then
+  else if not CloseLauncher('--close') then
     Result := CustomMessage('Busy');
 end;
 
@@ -128,7 +128,7 @@ end;
 
 function InitializeUninstall: Boolean;
 begin
-  Result := CloseLauncher;
+  Result := CloseLauncher('--close');
   if not Result then
     SuppressibleMsgBox(CustomMessage('Busy'), mbError, MB_OK, IDOK);
 end;
@@ -138,6 +138,8 @@ var
   Data: String;
 begin
   Data := ExpandConstant('{app}\app\data');
+  if Step = usUninstall then { dopo la conferma: spegne il modello e rimette le configurazioni di Codex, OpenCode e Pi }
+    CloseLauncher('--remove');
   if (Step = usUninstall) and DirExists(Data) then
     if SuppressibleMsgBox(CustomMessage('DeleteData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
       DelTree(Data, True, True, True);

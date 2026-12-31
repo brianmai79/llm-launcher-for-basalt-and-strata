@@ -366,7 +366,7 @@ def prepare(raw, out):
     from strata_control import qwen4_family as fam
     sys.path.insert(0, os.path.join(sys.path[0], "tools"))
     import strata_tokenizer
-    strata_tokenizer.extract_hf(raw, out, pre=fam.TOKENIZER_PRE)
+    strata_tokenizer.extract_hf(raw, out, pre="qwen4")  # Strata qui metterebbe qwen35: divide in modo diverso alcune parole cinesi e russe
     fam.write_uniform_profile(os.path.join(out, fam.GGUF_PROFILE_FILE))
 
 

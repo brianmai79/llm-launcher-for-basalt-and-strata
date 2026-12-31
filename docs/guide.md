@@ -90,11 +90,11 @@ If you would rather run it from the repository with Python, follow the [README](
 
 ### Move from the repository to the installer
 
-The installed copy starts with its own settings. To bring yours over, close the launcher and wait about 3 minutes for it to shut down. Then copy the repository's `data` folder into `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app`, replacing the one there.
+The installed copy starts with its own settings. To bring yours over, close the launcher and wait about half a minute for it to shut down. Then copy the repository's `data` folder into `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app`, replacing the one there.
 
 ### Uninstall
 
-Open Windows Settings, then Apps and Installed apps, and uninstall "LLM Launcher for Basalt and Strata". It asks whether to delete the settings, the test history and the Strata API key as well; if you answer No, they stay for a new installation. Models, engines and the settings of Codex, OpenCode and Pi stay on the PC either way.
+Open Windows Settings, then Apps and Installed apps, and uninstall "LLM Launcher for Basalt and Strata". It asks whether to delete the settings, the test history and the Strata API key as well; if you answer No, they stay for a new installation. Models and engines stay on the PC either way. The model started by the launcher is stopped, and Codex, OpenCode and Pi go back to the settings you had before.
 
 ## Start a model
 
@@ -108,7 +108,18 @@ The left column of the [Dashboard](http://127.0.0.1:47900/) has three steps:
 
 While the model loads, the line on the left turns green one step at a time. At the end the button stays green and says "Started".
 
-Use "Stop" to free the memory. Closing the launcher window does not stop the engine.
+Use "Stop" to free the memory. Closing the launcher window does the same after about 10 seconds, so reloading the page does not stop anything. Requests still running are interrupted. If a download or a test is running, it finishes first; a model that is still loading is cancelled. Minimising the window changes nothing, and an engine started by another program stays on.
+
+### Going back to your own account
+
+When you press "Stop" or close the window, the launcher undoes what it wrote in Codex, OpenCode and Pi. The model you used before comes back, for example the one of your subscription, and any other change you made in those files stays. The next "Start" writes the local model again.
+
+- Codex reads its settings when it starts. If it is open, close it and open it again.
+- OpenCode reads the file again by itself: open a new session. The rule of "Local models only" is removed too.
+- Pi loses only the provider added by the launcher.
+- Claude Code needs nothing, because the launcher never writes in your settings.
+
+If the PC turns off or the launcher is closed abruptly, the settings come back the next time you open it. If Codex was already set to a local model the first time you used the launcher, there is nothing earlier to bring back: the launcher removes its lines and Codex uses the default model of your account.
 
 ### See the speed live
 
@@ -329,6 +340,6 @@ The button is off during a download or a test. If the launcher folder came from 
 | "Start" is disabled | The reason is written below it: the model has to be downloaded, is too big for the PC, or needs a newer engine. |
 | The model doesn't load | Open "Details" in the job panel. The full log is in `data\basalt.log` or `data\strata.log`. |
 | The installer says the launcher is still working | Wait for the download or test to finish, or cancel it in the launcher window, then run the installer again. |
-| "Update" for Basalt fails because `uv` is missing | Install `uv` from the last page of the installer, or with `winget install --id astral-sh.uv --exact`. Then close the launcher window and reopen it after about 3 minutes, once it has shut down. |
+| "Update" for Basalt fails because `uv` is missing | Install `uv` from the last page of the installer, or with `winget install --id astral-sh.uv --exact`. Then close the launcher window and reopen it after about half a minute, once it has shut down. |
 | The launcher can't find Basalt or Strata | Enter its folder at the top of the page. See [How the launcher finds the engines](#how-the-launcher-finds-the-engines). |
 | No Basalt models in the list | Check "Basalt folder" at the bottom of the page. |

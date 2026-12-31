@@ -242,7 +242,7 @@ class Doc:
         return t[:tail] + new + t[tail:]
 
     def drop(self, *path):
-        """Toglie una voce, o un elemento se l'ultimo passo e' un numero. La virgola prima resta: OpenCode la accetta."""
+        """Toglie una voce, o un elemento se l'ultimo passo e' un numero."""
         want, node = json.loads(json.dumps(self.value)), _tree(self.text)
         into = want
         for k in path[:-1]:
@@ -255,6 +255,11 @@ class Doc:
             if self.text[end:after].strip():  # un commento prima della virgola resta
                 return self._change(self.text[:start] + self.text[end:after] + self.text[after + 1:], want)
             end = after + 1
+        else:  # era l'ultima: se ne va anche la virgola che la separava da quella prima
+            kids = node.kids.values() if isinstance(node.kids, dict) else [(n.start, n) for n in node.kids]
+            if ends := [n.end for _, n in kids if n.end < start]:
+                comma = SPACE.match(self.text, max(ends)).end()
+                self.text, start, end = self.text[:comma] + self.text[comma + 1:], start - 1, end - 1
         line = self.text.rfind("\n", 0, start) + 1
         if not self.text[line:start].strip() and (m := re.compile(r"[ \t]*\r?\n").match(self.text, end)):
             start, end = line, m.end()
@@ -340,9 +345,66 @@ def open_doc(file, empty='{\n  "$schema": "https://opencode.ai/config.json"\n}\n
 def _store(file, raw, doc):
     """Scrive il file, con accanto la copia delle impostazioni di prima: una versione gia' scritta da qui non la sostituisce, come per Codex."""
     backup = file.with_name(file.name + ".backup-engine-launcher")
-    if raw.strip() and not (backup.exists() and (_pair(parse(raw.decode("utf-8-sig")).get("model")) or ("",))[0] in PROVIDERS):
+    if raw.strip() and not (backup.exists() and _ours(parse(raw.decode("utf-8-sig")).get("model"))):
+        if backup.exists():  # cambiato a mano dopo un avvio: nella copia non vanno le voci scritte da qui
+            was = Doc(file.name, raw.decode("utf-8-sig"))
+            _undo(was, _before(backup), PROVIDERS)
+            raw = raw if was.text == raw.decode("utf-8-sig") else was.text.encode("utf-8")
         backup.write_bytes(raw)
     codex._write(file, doc.text)
+
+
+def _ours(v):
+    return (_pair(v) or ("",))[0] in PROVIDERS
+
+
+def _before(backup):
+    """Le impostazioni di prima del launcher; vuote se la copia manca o e' di quando c'era gia' un modello locale."""
+    try:
+        got = parse(backup.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return {} if _ours(got.get("model")) else got
+
+
+def _undo(doc, before, gone):
+    """Toglie da doc le voci scritte dal launcher per i motori in gone, e rimette quelle che c'erano."""
+    def back(*path):
+        if (was := _dig(before, *path)) is not None:
+            return doc.set(*path, value=was)
+        doc.drop(*path)
+        while path := path[:-1]:  # i contenitori rimasti vuoti, se li aveva creati il launcher
+            if doc.get(*path) or _dig(before, *path) is not None:
+                break
+            doc.drop(*path)
+
+    for path in (("model",), ("agents", "title", "model")):
+        if (_pair(doc.get(*path)) or ("",))[0] in gone:
+            back(*path)
+    for n in gone:
+        if doc.get("providers", n) is not None:
+            back("providers", n)
+    if RULE in _policies(doc) and RULE not in (before.get("policies") or []) and not _ours(doc.get("model")):
+        doc.drop("policies", _policies(doc).index(RULE))
+        if not _policies(doc) and "policies" not in before:
+            doc.drop("policies")
+
+
+def restore(folder, gone):
+    """Rimette le impostazioni di prima del launcher per i motori in gone; il resto resta com'e' adesso. True se ha scritto."""
+    file = target(folder)
+    if not file.is_file():
+        return False
+    raw, doc = open_doc(file)
+    was = doc.text
+    _undo(doc, _before(file.with_name(file.name + ".backup-engine-launcher")), gone)
+    for n in gone:
+        if "{file:%s.key}" % n not in doc.text:
+            (file.parent / f"{n}.key").unlink(missing_ok=True)
+    if doc.text == was:
+        return False
+    codex._write(file, doc.text)
+    return True
 
 
 def _policies(doc):

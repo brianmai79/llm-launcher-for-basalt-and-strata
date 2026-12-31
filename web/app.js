@@ -1,5 +1,6 @@
 'use strict';
 const TOKEN = document.querySelector('meta[name=token]').content;
+const PAGE = String(Math.random()); // con due finestre aperte, chiuderne una non spegne il modello
 const $ = id => document.getElementById(id);
 const ENGINES = { basalt: 'Basalt', strata: 'Strata' };
 const VIEWS = { cruscotto: 'Cruscotto', mappa: 'Mappa', banco: 'Banco prova' };
@@ -18,7 +19,7 @@ const pct = n => Math.max(0, Math.min(100, n)).toFixed(2) + '%';
 const day = iso => new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 async function api(path, body) {
-  const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'X-Launcher-Token': TOKEN }, body: body && JSON.stringify(body) })
+  const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'X-Launcher-Token': TOKEN, 'X-Launcher-Page': PAGE }, body: body && JSON.stringify(body) })
     .catch(() => { lost = true; throw new Error('il launcher non risponde'); });
   lost = false;
   if (r.status === 403) location.reload(); // il launcher è stato riavviato e ha un codice nuovo
@@ -26,6 +27,8 @@ async function api(path, body) {
   if (!r.ok) throw new Error(j.error);
   return j;
 }
+
+addEventListener('pagehide', () => { fetch('/api/bye', { method: 'POST', keepalive: true, headers: { 'X-Launcher-Token': TOKEN, 'X-Launcher-Page': PAGE } }).catch(() => {}); });
 
 // ---------- scelta: motore, modello e vista stanno nell'indirizzo ----------
 const rank = m => VERDICT[m.fit.v][2];
