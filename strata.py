@@ -1091,8 +1091,9 @@ def _make(job, model, x):
 
 def _pre(model):
     """Fino alla 1.21 il tokenizer dei modelli fuori catalogo si preparava come qwen35: basta il nome giusto, le parole sono le stesse."""
-    file = Path((model.get("profile") or {}).get("tokenizer") or "") / "tokenizer.json"
-    if not (model.get("profile") or {}).get("launcher") or not file.is_file():
+    own = json.loads(Path(model["path"]).read_text(encoding="utf-8-sig"))  # model["profile"] porta solo le voci che servono alla pagina
+    file = Path(own.get("tokenizer") or "") / "tokenizer.json"
+    if not own.get("launcher") or not file.is_file():
         return
     j = json.loads(file.read_text(encoding="utf-8"))
     if isinstance(j, dict) and j.get("pre") == "qwen35":

@@ -316,7 +316,8 @@ class Drafter(Base):
         for own, pre, want in (({"repo": "a/b"}, "qwen35", "qwen4"), ({"repo": "a/b"}, "altro", "altro"), (None, "qwen35", "qwen35")):
             with self.subTest(own=own, pre=pre):
                 file.write_text(json.dumps({"pre": pre, "n_merges": 3}), encoding="utf-8")
-                strata.prepare(mock.Mock(), {"profile": {"tokenizer": str(folder), "launcher": own}}, [])
+                m = self.model(QWEN, tokenizer=str(folder), **({"launcher": own} if own else {}))
+                strata.prepare(mock.Mock(), m, [])
                 self.assertEqual(json.loads(file.read_text(encoding="utf-8")), {"pre": want, "n_merges": 3})
 
     def test_a_drafter_of_another_version_is_replaced_by_its_own_before_a_start(self):
