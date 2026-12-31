@@ -4,16 +4,17 @@
 
 English | [Italiano](README.it.md)
 
-A local Windows launcher that picks, downloads, starts and measures models for the [Basalt](https://github.com/jesdga95/basalt) and [Strata](https://github.com/niko1221/strata) engines. Before you download a model, it tells you whether it fits in your graphics card and RAM. When it starts one, it writes the model into the configuration of Codex or OpenCode and opens the program you chose.
+A local Windows launcher that picks, downloads, starts and measures models for the [Basalt](https://github.com/jesdga95/basalt) and [Strata](https://github.com/niko1221/strata) engines. Before you download a model, it tells you whether it fits in your graphics card and RAM. When it starts one, it connects the model to Codex, OpenCode, Pi or Claude Code and opens the program you chose.
 
 - [User guide](docs/guide.md)
+- [Project specification](docs/specification.md), for rebuilding the launcher or adding to it
 - [Open the Dashboard](http://127.0.0.1:47900/) (only works on the PC where the launcher is running)
 
 ## Requirements
 
 - 64-bit Windows 11 and an NVIDIA card with its drivers: the launcher reads video memory with `nvidia-smi`.
 - At least one engine. [Strata](https://github.com/niko1221/strata/releases/latest) comes with its own installer. [Basalt](https://github.com/jesdga95/basalt/blob/main/docs/install.md) needs an RTX 50 card, driver 580 or later, CUDA 13 cuBLAS and `uv`, which sets it up and updates it from the launcher.
-- Codex or OpenCode version 2, as a desktop app or in the terminal, if you want to use the model from there. The launcher can start the engine without them.
+- A coding program, if you want to use the model from there: Codex or OpenCode version 2, as a desktop app or in the terminal, or Pi or Claude Code in the terminal. The launcher finds the ones you have installed, and can start the engine without any of them.
 - Python 3.15 and Git, only if you run the launcher from the repository. The installer brings its own copy of Python.
 
 ## Installation
@@ -63,17 +64,19 @@ The models listed come from the engines' catalogues and their authors' Hugging F
 
 The numbers in the screenshots are made up: they show the page and are not benchmarks.
 
-### Start a model and open Codex or OpenCode
+### Start a model and open your coding program
 
-In the Dashboard you choose engine, model and harness: Codex or OpenCode. The model list only shows what the chosen engine can run, with the models you already have at the top. "Start" loads the model, writes it into the harness configuration file and opens the harness, with each step turning green as it finishes. If another engine is running, the launcher asks before stopping it.
+In the Dashboard you choose engine, model and harness: Codex, OpenCode, Pi or Claude Code. The launcher finds which ones are on the PC, including those you install while it is open. The model list only shows what the chosen engine can run, with the models you already have at the top. "Start" loads the model, writes it into the harness configuration file and opens the harness, with each step turning green as it finishes. If another engine is running, the launcher asks before stopping it.
 
 For OpenCode the launcher edits only its own entries in `opencode.jsonc`, leaving your comments and other settings alone, then checks that OpenCode lists the model before opening it. "Local models only" is on by default and blocks OpenCode's own cloud models, because OpenCode can switch to one of them without telling you when it can't find the local model.
+
+Pi and Claude Code open in a new terminal window, already on the running model. For Pi the launcher adds one provider to `models.json`, and your default model stays the same. Claude Code gets a settings file that applies only to that window, so your own settings are not changed.
 
 While the model works, the bar at the top shows how many tokens per second it reads (prefill) and writes, on Basalt and on Strata.
 
 ![Bar at the top of the page while the model writes, with the reading and writing speed under "Model loaded"](docs/img/en/speed.png)
 
-The engine parameters are next to the memory the model will use. Defaults are purple, changed values are white, and each name opens an explanation. Context, vision, drafter and reasoning are buttons on both engines. Basalt also has the cache format there, and Strata has Loop and how much room to leave for other programs. "Other settings", the purple bar under the two columns, holds every other parameter the engine accepts for that model, up to about a hundred, grouped by subject. For Strata models, Strata's own functions recalculate the memory after every change, and the page shows the arguments the engine will receive. A missing drafter can be downloaded or prepared from here. For Muse Glimmer, NemoChonk and DeepSeek you can download the image reader too. The reasoning level you choose is also written into the configuration of Codex or OpenCode. The profile saved by Strata is never modified.
+The engine parameters are next to the memory the model will use. Defaults are purple, changed values are white, and each name opens an explanation. Context, vision, drafter and reasoning are buttons on both engines. Basalt also has the cache format there, and Strata has Loop and how much room to leave for other programs. "Other settings", the purple bar under the two columns, holds every other parameter the engine accepts for that model, up to about a hundred, grouped by subject. For Strata models, Strata's own functions recalculate the memory after every change, and the page shows the arguments the engine will receive. A missing drafter can be downloaded or prepared from here. For Muse Glimmer, NemoChonk and DeepSeek you can download the image reader too. The reasoning level you choose is also passed to the coding program. The profile saved by Strata is never modified.
 
 ![Dashboard with the three steps on the left, and the memory used by the model next to the engine parameters](docs/img/en/dashboard.png)
 
@@ -147,13 +150,13 @@ The server only listens on `127.0.0.1`, and every action needs a random code cre
 
 To update itself, the launcher downloads the installer only from this repository's releases, and runs it only if its SHA-256 matches the one GitHub publishes.
 
-Settings, test history and logs are in the `data` folder, which Git ignores. With the installer the folder is `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app\data`, and uninstalling keeps it unless you choose to delete it. If you set the Strata API key in the launcher, Windows encrypts it and only your user on this PC can read it. To pass it to Codex, the launcher also writes it to `.codex\.env`, and for OpenCode to `strata.key` next to `opencode.jsonc`. In both files it is in plain text.
+Settings, test history and logs are in the `data` folder, which Git ignores. With the installer the folder is `%LOCALAPPDATA%\Programs\LLM Launcher for Basalt and Strata\app\data`, and uninstalling keeps it unless you choose to delete it. If you set the Strata API key in the launcher, Windows encrypts it and only your user on this PC can read it. To pass it to Codex, the launcher also writes it to `.codex\.env`, for OpenCode to `strata.key` next to `opencode.jsonc`, for Pi to `models.json` and for Claude Code to `claude-code.json` in the `data` folder. In all these files it is in plain text.
 
-Next to `config.toml`, `.env` and the OpenCode file the launcher keeps a copy with the settings you had before using it. The name ends in `.backup-engine-launcher`. Strata profiles are never changed: the engine starts from a copy.
+Next to `config.toml`, `.env` and the OpenCode and Pi files the launcher keeps a copy with the settings you had before using it. The name ends in `.backup-engine-launcher`. Strata profiles are never changed: the engine starts from a copy.
 
 ## Code and tests
 
-`launcher.py` has the server and the page's actions. `basalt.py` and `strata.py` describe the two engines, `release.py` finds and installs new versions of the launcher, `codex.py` and `opencode.py` write the configuration of the two harnesses, and `harness.py` opens them and closes Codex Desktop when needed. The page is in `web`, in plain HTML, CSS and JavaScript. The comments in the code are in Italian.
+`launcher.py` has the server and the page's actions. `basalt.py` and `strata.py` describe the two engines, `release.py` finds and installs new versions of the launcher, `codex.py`, `opencode.py` and `terminal.py` (Pi and Claude Code) write the configuration of the harnesses, and `harness.py` finds them, opens them and closes Codex Desktop when needed. The page is in `web`, in plain HTML, CSS and JavaScript. The comments in the code are in Italian. The [specification](docs/specification.md) covers the rest.
 
 This command runs all the tests, which use fake engines and temporary folders:
 
@@ -171,6 +174,6 @@ py -3.15 installer/build.py
 
 ## License
 
-The launcher is released under the [MIT](LICENSE) license. Basalt, Strata, Codex, OpenCode and the models are not included and have their own licenses: check a model's license before you use it, especially for work. The installer includes Python, under its own license.
+The launcher is released under the [MIT](LICENSE) license. Basalt, Strata, Codex, OpenCode, Pi, Claude Code and the models are not included and have their own licenses: check a model's license before you use it, especially for work. The installer includes Python, under its own license.
 
-This is an independent project. It is not affiliated with or endorsed by the authors of Basalt and Strata or by OpenAI.
+This is an independent project. It is not affiliated with or endorsed by the authors of Basalt, Strata, OpenCode and Pi, by OpenAI or by Anthropic.

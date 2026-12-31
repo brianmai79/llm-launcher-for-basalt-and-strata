@@ -39,8 +39,8 @@ def open(name, args=()):
     elif name == "opencode":
         subprocess.Popen([str(opencode.DESKTOP / "opencode-desktop.exe")], cwd=Path.home())
     else:
-        line = " ".join([f'"{_command(name)}"', *([subprocess.list2cmdline(args)] if args else [])])
-        p = subprocess.Popen(f'cmd.exe /s /k "{line}"', cwd=Path.home(), creationflags=subprocess.CREATE_NEW_CONSOLE)
+        line = " ".join([f'"{_command(name)}"', *([terminal.line(args)] if args else [])])
+        p = subprocess.Popen(f'cmd.exe /s /k "{line}"', cwd=Path.home(), env={**os.environ, "PATH": runner.path_now()}, creationflags=subprocess.CREATE_NEW_CONSOLE)
         return {"pid": p.pid, "born": runner.born(p.pid)}
 
 

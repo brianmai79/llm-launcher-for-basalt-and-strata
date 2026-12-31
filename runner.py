@@ -136,9 +136,14 @@ def registry_path():
     return out
 
 
+def path_now():
+    """Il PATH del launcher piu' cio' che Windows ci ha aggiunto dopo."""
+    return os.pathsep.join(dict.fromkeys(f for f in [*os.environ.get("PATH", "").split(os.pathsep), *registry_path()] if f))
+
+
 def which(name):
     """Il percorso di un comando, o None. Non guarda la cartella corrente e i file .py: qui codex.py non e' Codex."""
-    for folder in dict.fromkeys(f.strip('"') for f in [*os.environ.get("PATH", "").split(os.pathsep), *registry_path()]):
+    for folder in (f.strip('"') for f in path_now().split(os.pathsep)):
         if not os.path.isabs(folder):
             continue
         for ext in (".exe", ".cmd", ".bat"):

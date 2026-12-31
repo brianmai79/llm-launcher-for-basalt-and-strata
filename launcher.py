@@ -611,13 +611,17 @@ class App:
     def _cli_file(self, t):
         return self.pi if t == "pi" else self.data / "claude-code.json"
 
+    def _cli_stamp(self, t):
+        file = self._cli_file(t)
+        return file.stat().st_mtime_ns if file.is_file() else None
+
     def _cli(self, t):
         """Come _codex, per Pi e Claude Code: conta solo la finestra aperta da qui, le altre possono usare modelli diversi."""
         w, file = self.cli[t], self._cli_file(t)
         since = self.window_since(w.get("window"))
         state = "chiusa" if since is None else "pronta" if since >= (w.get("at") or 0) else "vecchia"
         return {**terminal.read(t, file, w.get("engine")), "errors": dict(self.cli_errors[t]), "app": state, "terminal": state, "path": str(file), "at": w.get("at"),
-                "changed": file.stat().st_mtime if file.is_file() else None, "command": f"{t} {subprocess.list2cmdline(w['args'])}" if w.get("args") else None}
+                "changed": file.stat().st_mtime if file.is_file() else None, "command": f"{t} {terminal.line(w['args'])}" if w.get("args") else None}
 
     @staticmethod
     def _tool(h):
@@ -908,6 +912,7 @@ class App:
         """(riuscito, cosa dire). Il motore resta acceso anche se l'harness non si allinea."""
         t = self._tool(h)
         tool, errors = (terminal.TITLES[t], self.cli_errors[t]) if t in self.cli else ("OpenCode", self.opencode_errors) if t == "opencode" else ("Codex", self.codex_errors)
+        before = self._cli_stamp(t) if t in self.cli else None
         try:
             live = self._live_model(n)
             if not live:
@@ -925,6 +930,9 @@ class App:
             else:
                 lines = self.opencode_sync(n, live, self.opencode, self.using[n], self.settings["lang"], self.settings["local"]) if t == "opencode" else self.sync(n, live, self.codex.parent, self.using[n], self.settings["lang"])
         except (OSError, ValueError) as e:
+            if t in self.cli and self._cli_stamp(t) != before:  # il file e' scritto anche se il controllo dopo non riesce: le finestre di prima non lo hanno
+                self.cli[t]["at"] = time.time()
+                self._save_opened()
             errors[n] = str(e)
             return False, f"{tool} non è allineato: {e}"
         errors.pop(n, None)

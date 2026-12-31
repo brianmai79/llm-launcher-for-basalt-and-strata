@@ -78,7 +78,7 @@ Quando il motore è a posto, la stessa casella sta in fondo alla pagina e puoi c
 3. Scegli la lingua e la cartella, poi premi «Installa». Non servono i permessi di amministratore. Se cambi cartella, scegline una vuota.
 4. Leggi la pagina «Cosa c'è su questo PC». «Manca» indica quello che va sistemato, «Facoltativo» quello di cui puoi fare a meno. I tasti scaricano la voce o aprono le istruzioni.
 
-Da lì in poi il launcher si apre dall'icona sul desktop o dal menu Start. Se non vuoi l'icona, togli la spunta durante l'installazione. Per usare il modello in un programma di coding, installa anche [Codex](https://openai.com/codex/) o [OpenCode](https://opencode.ai/). OpenCode deve essere alla versione 2 o successiva.
+Da lì in poi il launcher si apre dall'icona sul desktop o dal menu Start. Se non vuoi l'icona, togli la spunta durante l'installazione. Per usare il modello in un programma di coding, installa anche [Codex](https://openai.com/codex/), [OpenCode](https://opencode.ai/), [Pi](https://pi.dev) o [Claude Code](https://code.claude.com/docs). OpenCode deve essere alla versione 2 o successiva.
 
 Se preferisci avviarlo dal repository con Python, segui il [README](../README.it.md#dal-repository).
 
@@ -94,7 +94,7 @@ La copia installata parte con impostazioni sue. Per portarci le tue, chiudi il l
 
 ### Disinstallare
 
-Apri Impostazioni di Windows, poi App e App installate, e disinstalla «LLM Launcher for Basalt and Strata». Ti chiede se cancellare anche impostazioni, storico delle prove e chiave API di Strata; se rispondi No restano per una nuova installazione. Modelli, motori e impostazioni di Codex e OpenCode restano sul PC in ogni caso.
+Apri Impostazioni di Windows, poi App e App installate, e disinstalla «LLM Launcher for Basalt and Strata». Ti chiede se cancellare anche impostazioni, storico delle prove e chiave API di Strata; se rispondi No restano per una nuova installazione. Modelli, motori e impostazioni di Codex, OpenCode e Pi restano sul PC in ogni caso.
 
 ## Avviare un modello
 
@@ -102,9 +102,9 @@ Nel [Cruscotto](http://127.0.0.1:47900/) la colonna a sinistra ha tre passi:
 
 1. Motore: Basalt o Strata, con la versione che hai installato.
 2. Modello: prima quelli sul PC, poi le versioni spuntate in «Repository che segui». «Tutto il resto» apre gli altri. L'elenco segue il motore scelto. Se hai modelli per l'altro motore, una riga dice quanti sono e ti ci porta.
-3. Harness, cioè il programma che userà il modello: Codex o OpenCode, come app o nel terminale. Il launcher ricorda la tua scelta.
+3. Harness, cioè il programma che userà il modello: Codex o OpenCode, come app o nel terminale, oppure Pi o Claude Code, che stanno solo nel terminale. Il launcher trova quelli che hai, anche se li installi mentre è aperto, ed elenca gli altri in «Non trovati su questo PC». Ricorda la tua scelta.
 
-Quando si può partire, «Avvia» lampeggia in verde. Sotto al tasto c'è l'elenco di quello che farà: spegnere il motore acceso, caricare il modello, allineare il file di configurazione, aprire l'harness. I passi già fatti non compaiono. Se deve interrompere un motore o chiudere Codex Desktop, il launcher chiede conferma. OpenCode e le sessioni di Codex nel terminale non li chiude mai.
+Quando si può partire, «Avvia» lampeggia in verde. Sotto al tasto c'è l'elenco di quello che farà: spegnere il motore acceso, caricare il modello, allineare il file di configurazione, aprire l'harness. I passi già fatti non compaiono. Se deve interrompere un motore o chiudere Codex Desktop, il launcher chiede conferma. OpenCode e i programmi nel terminale non li chiude mai.
 
 Durante il caricamento la linea a sinistra diventa verde un passo alla volta. Alla fine il tasto resta verde e dice «Avviato».
 
@@ -167,7 +167,7 @@ Le scelte principali sono pulsanti:
 - «Formato della cache»: i formati più piccoli lasciano libera più memoria e perdono un po' di precisione. Quanta, lo dice la spiegazione.
 - «Drafter»: in Basalt è dentro il file del modello, quindi non c'è niente da scaricare. Qwen4 ne ha due, DFlash 2 e MTP. Gli altri modelli ne hanno uno, scritto accanto al titolo, che accendi o spegni.
 - «Visione»: con «Quando serve» il lettore di immagini usa la scheda solo mentre guarda una figura. I modelli che non leggono immagini non hanno questa scelta.
-- «Ragionamento»: il livello usato quando la richiesta non ne chiede uno. «Modello» lascia decidere al modello. «Avvia» scrive il livello scelto anche nella configurazione di Codex o di OpenCode.
+- «Ragionamento»: il livello usato quando la richiesta non ne chiede uno. «Modello» lascia decidere al modello. «Avvia» passa il livello scelto anche al programma di coding.
 
 ### Modelli di Strata
 
@@ -176,7 +176,7 @@ Vedi solo le scelte che il modello ha:
 - «Contesto»: quanto testo il modello tiene a mente. Sotto c'è la memoria che occupa la cache.
 - «Visione»: spenta, sul processore, sulla scheda, oppure «Auto» per far decidere a Strata. Se il profilo non ha il lettore di immagini, per Muse Glimmer, NemoChonk e DeepSeek «Scarica» lo mette accanto al modello e lo controlla. Per Muse Glimmer il file è di 1,9 GiB. Poi accendi la visione qui. Per gli altri modelli il lettore si aggiunge dall'app di Strata.
 - «Drafter»: quelli che il modello ha. Se il file manca, «Scarica» lo mette accanto al modello e lo controlla. Per i Qwen4 in formato GGUF lo prepara Strata: a volte dal modello che hai già, con «Prepara», a volte dopo aver scaricato i pezzi. Quando è pronto lo accendi qui. Se la pagina non ha il pulsante, il drafter si aggiunge dall'app di Strata. Più versioni di Qwen4 nella stessa cartella si dividono un solo drafter, quello dell'ultima installata. Il launcher se ne accorge e, al primo avvio, fa preparare a Strata quello della versione che hai scelto: circa 0,6 GB accanto al modello, senza download. Se elimini il modello dal launcher, sparisce anche quello.
-- «Ragionamento»: i livelli cambiano con la famiglia del modello. «Avvia» scrive il livello scelto anche nella configurazione di Codex o di OpenCode, se il modello ne ha uno equivalente.
+- «Ragionamento»: i livelli cambiano con la famiglia del modello. «Avvia» passa il livello scelto anche al programma di coding, se il modello ne ha uno equivalente.
 - «Loop»: solo per Qwen4. Il modello rilegge ogni parola due volte, quindi va più piano e risponde meglio. Finché è acceso, Strata tiene spento il drafter.
 - «Uso del computer»: «Lascia spazio» tiene libera un po' di memoria per gli altri programmi. Solo per Qwen4 e NemoChonk. Se la memoria riservata l'hai scritta tu, vale il tuo numero.
 
@@ -209,6 +209,24 @@ Dopo aver scritto il file, il launcher chiede a OpenCode l'elenco dei modelli. S
 Se i titoli delle conversazioni li scrive un modello cloud che hai scelto tu, la pagina avvisa: quel servizio riceve la prima richiesta di ogni conversazione.
 
 Le istruzioni di OpenCode occupano circa 11.000 token, di più se hai molte skill. Usa un contesto di almeno 32K.
+
+## Controllare Pi
+
+Il launcher scrive il modello acceso nel `models.json` di Pi, sotto un fornitore suo che si chiama `basalt` o `strata`, e chiede a Pi l'elenco dei modelli. Poi apre Pi in una nuova finestra del terminale, indicandogli modello e livello di ragionamento. Il tuo `settings.json` e il modello predefinito restano com'erano. Se avevi già un fornitore con uno di quei due nomi, il contenuto di prima è in `models.json.backup-engine-launcher`.
+
+Le istruzioni di Pi occupano circa 4.000 token senza estensioni. Usa un contesto di almeno 16K.
+
+## Controllare Claude Code
+
+Il launcher scrive un file suo, `claude-code.json` nella cartella `data`, e apre Claude Code con quel file in una nuova finestra del terminale. In quella finestra vince sulle tue impostazioni, che non vengono modificate: ogni richiesta va al modello locale, per tutti i ruoli che Claude Code dà ai suoi modelli. Le altre finestre tengono il modello che avevano. Claude Code può comunque contattare Anthropic, per esempio per cercare aggiornamenti.
+
+Le sue istruzioni occupano circa 16.000 token, di più con le estensioni. Usa un contesto di almeno 64K.
+
+## Pi e Claude Code nel terminale
+
+La finestra si apre nella tua cartella utente. Per lavorare su un progetto, vai nella sua cartella con il terminale e scrivi il comando mostrato nel riquadro «File di configurazione».
+
+La pagina segue solo l'ultima finestra aperta dal launcher. Se poi cambi modello o parametri dice «Da riaprire», e «Avvia» apre una finestra nuova. Quella vecchia chiudila tu.
 
 ## Scaricare ed eliminare
 
@@ -306,7 +324,8 @@ Durante un download o una prova il tasto è spento. Se la cartella del launcher 
 | I link di questa guida non si aprono | Accendi il launcher. Se la porta 47900 era occupata, usa l'indirizzo della sua finestra. |
 | Codex usa un altro modello | Premi «Allinea Codex», poi chiudi e riapri Codex. |
 | OpenCode usa un altro modello | Premi «Allinea OpenCode», poi inizia una sessione nuova. |
-| OpenCode non si può selezionare | Installalo, o aggiornalo alla versione 2. |
+| Pi o Claude Code usa un altro modello | Premi «Avvia» e usa la finestra nuova. Quelle aperte da te non cambiano. |
+| Un harness non si può selezionare | Non è su questo PC, o il launcher non trova il suo comando. Installalo, o aggiorna OpenCode alla versione 2: il tasto si accende da solo. |
 | «Avvia» è spento | Il motivo è scritto sotto: modello da scaricare, troppo grande per il PC o motore da aggiornare. |
 | Il modello non si carica | Apri «Dettagli» nel riquadro del lavoro. Il registro completo è in `data\basalt.log` o `data\strata.log`. |
 | L'installer dice che il launcher sta ancora lavorando | Aspetta la fine del download o della prova, oppure annulla dalla finestra del launcher, poi riapri l'installer. |

@@ -10,8 +10,9 @@ import codex
 import opencode
 from codex import PROVIDERS
 from hw import NO_WINDOW
-from runner import which
+from runner import kill, path_now, which
 
+SECONDS = 30  # quanto si aspetta l'elenco di Pi
 TITLES = {"pi": "Pi", "claude": "Claude Code"}
 SMALL = {"pi": 16384, "claude": 65536}  # misurato: la prima richiesta e' di 15 KB con Pi 0.86.1 e di 64 KB con Claude Code 2.1.316, senza estensioni
 TAKES = {"pi": "4.000", "claude": "16.000"}  # quei KB, a circa 4 caratteri per token
@@ -31,6 +32,11 @@ def program(tool):
         return found if any("pi-coding-agent" in p.read_text(encoding="utf-8", errors="replace") for p in near) else None
     except OSError:
         return None
+
+
+def line(args):
+    """Gli argomenti come si scrivono in una finestra: tra virgolette anche quelli con & e simili, che cmd leggerebbe come comandi."""
+    return " ".join(a if re.fullmatch(r"[\w.:/\\+=-]+", a) else f'"{a}"' for a in args)
 
 
 def pi_file():
@@ -60,13 +66,18 @@ def _said(tool, fresh, context):
 def listed(engine, slug):
     """Vero se Pi ha il modello nel suo elenco. ValueError se non si riesce a chiederglielo."""
     try:
-        r = subprocess.run([program("pi") or "pi", "--list-models", slug], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, cwd=Path.home(),
-                           env={**os.environ, "PI_OFFLINE": "1"}, creationflags=NO_WINDOW)
-    except (OSError, subprocess.TimeoutExpired):
-        r = None
-    if not r or r.returncode:
+        p = subprocess.Popen([program("pi") or "pi", "--list-models", slug], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", cwd=Path.home(),
+                             env={**os.environ, "PATH": path_now(), "PI_OFFLINE": "1"}, creationflags=NO_WINDOW)
+        try:
+            out = p.communicate(timeout=SECONDS)[0]
+        except subprocess.TimeoutExpired:
+            kill(p.pid)  # anche i figli: pi.cmd avvia node, che terrebbe aperta la lettura
+            out = p.communicate()[0]
+    except OSError:
+        p = None
+    if not p or p.returncode:
         raise ValueError("Pi non risponde: non so se vede il modello")
-    return any(f"{' '.join(line.split())} ".startswith(f"{engine} {slug} ") for line in (r.stdout + "\n" + r.stderr).splitlines())
+    return any(f"{' '.join(row.split())} ".startswith(f"{engine} {slug} ") for row in out.splitlines())
 
 
 def sync_pi(engine, live, file, key="", lang="it", check=listed):
@@ -86,8 +97,9 @@ def sync_pi(engine, live, file, key="", lang="it", check=listed):
     new = doc.text.encode("utf-8")
     if new != raw:
         file.parent.mkdir(parents=True, exist_ok=True)
-        if raw.strip() and not ours:
-            file.with_name(file.name + ".backup-engine-launcher").write_bytes(raw)
+        backup = file.with_name(file.name + ".backup-engine-launcher")
+        if raw.strip() and not (backup.exists() and ours):  # come per OpenCode
+            backup.write_bytes(raw)
         codex._write(file, doc.text)
     if not check(engine, slug):
         raise ValueError("Pi non vede il modello: il file è scritto, ma il modello non è nel suo elenco")

@@ -67,6 +67,14 @@ class Pi(Folder):
         self.assertEqual(self.file.with_name("models.json.backup-engine-launcher").read_text(encoding="utf-8"), before)  # quella di prima del launcher
         self.assertEqual([p.name for p in self.file.parent.iterdir() if "settings" in p.name], [])
 
+    def test_un_fornitore_con_lo_stesso_nome_scritto_dall_utente_finisce_nella_copia(self):
+        self.file.parent.mkdir()
+        before = '{"providers": {"strata": {"baseUrl": "http://altro", "apiKey": "mia"}}}'
+        self.file.write_text(before, encoding="utf-8")
+        self.sync()
+        self.sync(context=65536)
+        self.assertEqual(self.file.with_name("models.json.backup-engine-launcher").read_text(encoding="utf-8"), before)
+
     def test_un_file_rotto_o_dati_strani_non_scrivono_niente(self):
         for bad in ({"slug": 'x" & calc'}, {"context": 0}):
             with self.assertRaises(ValueError):
@@ -85,7 +93,7 @@ class Pi(Folder):
             self.sync(check=lambda *a: False)
 
     def test_l_elenco_di_pi(self):
-        out = lambda text, code=0: mock.patch.object(terminal.subprocess, "run", return_value=subprocess.CompletedProcess([], code, text, ""))
+        out = lambda text, code=0: mock.patch.object(terminal.subprocess, "Popen", return_value=mock.Mock(returncode=code, communicate=lambda timeout=None: (text, None)))
         with mock.patch.object(terminal, "program", lambda t: "pi.cmd"):
             with out("provider  model  context\nstrata    m-9b-q4  131.1K\n"):
                 self.assertTrue(terminal.listed("strata", "m-9b-q4"))
@@ -93,6 +101,14 @@ class Pi(Folder):
                 self.assertFalse(terminal.listed("basalt", "m-9b-q4"))
             with out("", 1), self.assertRaisesRegex(ValueError, "Pi non risponde"):
                 terminal.listed("strata", "m-9b-q4")
+
+    def test_se_pi_si_blocca_si_chiude_con_i_suoi_figli(self):
+        pi = self.dir / "pi.cmd"
+        pi.write_text(f'@"{sys.executable}" -c "import time; time.sleep(15)"\n', encoding="utf-8")
+        begin = time.monotonic()
+        with mock.patch.object(terminal, "program", lambda t: str(pi)), mock.patch.object(terminal, "SECONDS", 1), self.assertRaisesRegex(ValueError, "Pi non risponde"):
+            terminal.listed("strata", "m-9b-q4")
+        self.assertLess(time.monotonic() - begin, 10)
 
     def test_contesto_piccolo(self):
         self.assertIn("Attenzione", self.sync(context=8192)[0][0])
@@ -199,6 +215,15 @@ class Trovati(Folder):
                 harness.open("claude", ["--settings", "C:\\con spazi\\x.json"])
             self.assertEqual([c.args[0] for c in run.call_args_list], [f'cmd.exe /s /k ""{pi}" --model m"', f'cmd.exe /s /k ""{claude}" --settings "C:\\con spazi\\x.json""'])
 
+    def test_un_percorso_con_caratteri_di_cmd(self):
+        self.assertEqual(terminal.line(["--settings", "C:\\R&D\\x.json", "--model", "a/b:c+d-1.5"]), '--settings "C:\\R&D\\x.json" --model a/b:c+d-1.5')
+
+    def test_il_programma_riceve_il_path_di_adesso(self):
+        with mock.patch.dict(os.environ, {"PATH": "C:\\prima"}), mock.patch.object(runner, "registry_path", lambda: ["C:\\prima", "C:\\node"]), \
+                mock.patch.object(harness, "_command", lambda n: "pi.cmd"), mock.patch.object(harness.subprocess, "Popen") as run, mock.patch.object(runner, "born", lambda pid: 7):
+            harness.open("pi")
+        self.assertEqual(run.call_args.kwargs["env"]["PATH"], "C:\\prima;C:\\node")
+
     def test_la_finestra_aperta_dal_launcher(self):
         at = lambda s: (s + 11644473600) * 10**7
         rows = [(10, 1, "cmd.exe"), (11, 10, "conhost.exe")]
@@ -262,6 +287,21 @@ class Catena(test_launch.Launch):
         self.since = time.time() - 60
         self.assertEqual(app.live({})["claude"]["terminal"], "vecchia")
         self.go(app, "claude")
+        self.assertEqual(len(self.opened), 2)
+
+    def test_un_file_cambiato_vale_anche_se_poi_pi_non_risponde(self):
+        app = self.cli()
+        self.go(app, "pi")
+        self.since = time.time()
+        time.sleep(0.05)
+        file = opencode.parse(app.pi.read_text(encoding="utf-8"))
+        file["providers"]["basalt"]["models"][0]["contextWindow"] = 5  # come se il contesto fosse cambiato
+        app.pi.write_text(json.dumps(file), encoding="utf-8")
+        good, app.sync_pi = app.sync_pi, lambda *a: terminal.sync_pi(*a, check=lambda *w: False)
+        self.go(app, "pi")
+        app.sync_pi = good
+        self.assertEqual(app.live({})["pi"]["terminal"], "vecchia")
+        self.go(app, "pi")
         self.assertEqual(len(self.opened), 2)
 
     def test_resta_dopo_aver_riaperto_il_launcher(self):
