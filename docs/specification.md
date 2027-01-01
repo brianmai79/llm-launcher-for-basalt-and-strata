@@ -262,7 +262,7 @@ Three views, with engine, model and view in the address (`#engine/model/view`):
 
 - Dashboard: three steps on the left (engine, model, harness) and the "Start" button; on the right memory, parameters, results and configuration file. Above, the engine's catalogue and the followed repositories.
 - Map: one bar for each model of both engines, with memory divided by place.
-- Test bench: cards of tested models, chart of answers against speed, chart over time, start of a test.
+- Test bench: cards of tested models, chart of answers against speed (one point per model), chart of accuracy and speed with and without a drafter (one mark per model and drafter, one line per model, marks and lines that differ by engine; smaller copy in the Dashboard), start of a test.
 
 The bar at the top shows card and RAM, the four steps of the chain and the live speed.
 

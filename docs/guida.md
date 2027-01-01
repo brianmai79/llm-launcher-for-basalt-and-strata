@@ -294,7 +294,11 @@ Con 12 domande, una in più o in meno può essere un caso.
 
 Il Banco prova comincia con i modelli dei due motori. Il colore della scheda, rosa per Basalt e ambra per Strata, è lo stesso dei bordi nei grafici. «Sul PC e provati» tiene anche i modelli che hai eliminato, sotto «Provati in passato»; «Tutti» aggiunge quelli mai provati. Con un clic su una scheda vedi sotto i suoi risultati. Di un modello che non è più in nessun elenco restano solo i risultati delle prove.
 
-«Risposte giuste e velocità» mette tutti i modelli provati in un grafico. La zona giusta parte da 10 risposte su 12 e 100 token al secondo. Il colore del bordo indica il motore, il riempimento il modello e la forma il drafter. «Prove nel tempo» mostra le stesse prove in ordine di data; con le caselle a sinistra scegli quali motori e modelli vedere. In tutti e due i grafici il modello scelto è più grande e ha l'etichetta bianca. Se non è ancora nel grafico, una riga lo dice e propone di provarlo.
+«Risposte giuste e velocità» mette tutti i modelli provati in un grafico. La zona giusta parte da 10 risposte su 12 e 100 token al secondo. Il colore del bordo indica il motore, il riempimento il modello. Se il modello scelto non è ancora nel grafico, una riga lo dice e propone di provarlo.
+
+«Con e senza drafter: precisione e velocità» confronta i drafter di ogni modello. Ogni segno è la media delle prove con lo stesso drafter, la forma dice quale, e una riga unisce i segni dello stesso modello. Basalt è rosa, con segni pieni e riga continua; Strata è ambra, con segni vuoti e riga tratteggiata. Con i pulsanti in alto scegli il testo e il contesto. Passa sopra un segno per leggere i numeri esatti, quante prove comprende e la data dell'ultima. Se di un drafter è stata misurata solo la velocità, il segno usa le risposte delle altre prove del modello e il riquadro lo dice. Le prove con la visione accesa compaiono solo per il modello scelto. Nel Cruscotto c'è una copia più piccola del grafico, sempre con la media dei tre testi e tutti i contesti.
+
+In tutti e due i grafici il modello scelto è più grande e ha l'etichetta bianca.
 
 La tabella delle combinazioni dice quale conviene. «Usa questa combinazione» la salva per il prossimo avvio. Se i giri di due drafter si sovrappongono, il launcher non consiglia niente.
 

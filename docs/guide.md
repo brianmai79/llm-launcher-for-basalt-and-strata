@@ -294,7 +294,11 @@ With 12 questions, a difference of one may be down to chance.
 
 The Test bench starts with the models of both engines. The colour of a card, pink for Basalt and amber for Strata, matches the borders in the charts. "On the PC and tested" also keeps the models you deleted, under "Tested in the past"; "All" adds the ones you never tested. Click a card to see its results below. If a model is no longer in any list, only its test results are left.
 
-"Correct answers and speed" puts every tested model on one chart. The target zone starts at 10 answers out of 12 and 100 tokens per second. The border colour shows the engine, the fill shows the model and the shape shows the drafter. "Tests over time" has the same tests in date order, with checkboxes on the left to choose engines and models. In both charts the selected model is larger and has a white label. If it isn't on the chart yet, a line above it says so and offers to test it.
+"Correct answers and speed" puts every tested model on one chart. The target zone starts at 10 answers out of 12 and 100 tokens per second. The border colour shows the engine and the fill shows the model. If the selected model isn't on the chart yet, a line above it says so and offers to test it.
+
+"With and without a drafter: accuracy and speed" compares the drafters of each model. Each mark is the average of the tests with the same drafter, its shape shows which drafter, and a line joins the marks of the same model. Basalt is pink, with filled marks and a solid line; Strata is amber, with hollow marks and a dashed line. The buttons above choose the text and the context. Hover over a mark for the exact numbers, how many tests it covers and the date of the latest one. If a drafter was only tested for speed, the mark uses the answers from the model's other tests and its details say so. Tests with vision on appear only for the selected model. The Dashboard has a smaller copy of this chart, which always uses the average of the three texts and all contexts.
+
+In both charts the selected model is larger and has a white label.
 
 The table of combinations says which one works best. "Use this combination" saves it for the next start. If the rounds of two drafters overlap, the launcher makes no recommendation.
 

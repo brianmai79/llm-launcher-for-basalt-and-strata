@@ -130,9 +130,9 @@ Below the cards, a chart plots correct answers against speed for both engines. T
 
 ![Chart of correct answers against tokens per second, with the target zone in green](docs/img/en/answers.png)
 
-The second chart shows the tests in date order, and you can filter it by engine and model.
+The second chart shows what a drafter changes. Each mark is a model with one drafter or without, and a line joins the marks of the same model, so you can see how much speed the drafter adds and whether the answers change. Basalt has filled marks and solid lines, Strata hollow marks and dashed lines. A smaller copy is in the Dashboard.
 
-![Chart of the tests over time, with checkboxes for engines and models](docs/img/en/over-time.png)
+![Chart of accuracy and speed with and without a drafter, with one line per model](docs/img/en/drafters.png)
 
 ### Keep up with new versions
 

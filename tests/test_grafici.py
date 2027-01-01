@@ -125,13 +125,13 @@ class Pannelli(unittest.TestCase):
 
     def test_storico_vuoto_o_solo_vecchio(self):
         for rows in ([], [self.OLD]):
-            html = self.draw("mapPanel(M) + timePanel(M) + scoreCard(M) + usedLine(M)", rows)
+            html = self.draw("mapPanel(M) + drafterPanel(M) + scoreCard(M) + usedLine(M)", rows)
             self.assertIn("Mai provato su questo PC", html)
 
     def test_un_testo_comune_rinominato_non_rompe_la_scheda(self):
         new = row(2, "m-9b-q4", "off", 120, 11, params={})
         new["common"] = {"Dialogo": new["common"]["Codice"]}
-        self.assertIn("dialogo", self.draw("scoreCard(M) + timePanel(M) + mapPanel(M)", [row(1, "m-9b-q4", "off", 120, 11, params={}), new]))
+        self.assertIn('data-text="Dialogo"', self.draw("scoreCard(M) + drafterPanel(M) + mapPanel(M)", [row(1, "m-9b-q4", "off", 120, 11, params={}), new]))
 
     def test_la_barra_delle_risposte_ha_tre_colori(self):
         for right, want, word in ((12, "ok", "Affidabile"), (11, "ok", "Affidabile"), (10, "medio", "Qualche errore"), (8, "medio", "Qualche errore"), (7, "no", "Sbaglia troppo"), (0, "no", "Sbaglia troppo")):
@@ -189,7 +189,9 @@ class Pannelli(unittest.TestCase):
         self.assertEqual((html.count(" mine"), html.count(" other")), (2, 2))  # il punto e il nome
         self.assertIn("11 risposte giuste su 12, 120 token al secondo", html)
         self.assertNotIn("10 su 12, 90 al secondo", html)
-        self.assertIn('class="name mine', self.draw("timePanel(M)", rows))
+        html = self.draw("drafterPanel(M)", rows)
+        self.assertEqual((html.count('class="dot mine hollow"'), html.count('class="dot  hollow"'), html.count('class="who mine"')), (1, 1, 1))
+        self.assertNotIn("10 su 12, 90 al secondo", html)
 
     def test_due_nomi_vicini_in_fondo_a_sinistra_non_si_coprono(self):
         html = self.draw("mapPanel(M)", [row(1, "altro-9b-q8", "off", 28, 11), row(2, "terzo-9b-q8", "off", 35, 11), row(3, "quarto-9b-q8", "off", 60, 11)])
@@ -197,7 +199,7 @@ class Pannelli(unittest.TestCase):
 
     def test_un_modello_mai_provato_non_attenua_gli_altri(self):
         rows = [row(2, "altro-9b-q8", "mtp", 90, 10)]
-        html = self.draw("mapPanel(M) + timePanel(M)", rows)
+        html = self.draw("mapPanel(M) + drafterPanel(M)", rows)
         self.assertNotRegex(html, r'class="[^"]*\b(mine|other)\b')
         self.assertIn("non è ancora nel grafico: va provato", html)
         self.assertIn('data-trial="m"', html)
@@ -278,9 +280,80 @@ class Pannelli(unittest.TestCase):
     def test_una_combinazione_piu_lenta_della_stima_non_arriva_alla_fine(self):
         self.assertEqual(self.draw(self.PLAN + "String(advance(plan, 1e6).pct)", []), "73")
 
+    def points(self, rows, more=""):
+        call = f"JSON.stringify(duos({more or 'M'}).map(p => [p.s.model, p.r.drafter, p.r.vision, +p.q.toFixed(2), p.v, p.n, p.soft]))"
+        return json.loads(self.draw(call, rows))
+
+    def test_un_punto_per_drafter_con_la_media_delle_prove(self):
+        rows = [row(1, "m-9b-q4", "off", 100, 10), row(2, "m-9b-q4", "mtp", 200, 11), row(3, "m-9b-q4", "mtp", 220, 12, context=262144)]
+        self.assertEqual(self.points(rows), [["m-9b-q4", "off", False, 10, 100, 1, False], ["m-9b-q4", "mtp", False, 11.5, 210, 2, False]])
+        self.assertEqual(self.points(rows, "M, '', 262144"), [["m-9b-q4", "mtp", False, 12, 220, 1, False]])
+
+    def test_il_punto_segue_il_testo_scelto(self):
+        one = row(1, "m-9b-q4", "off", 100, 10)
+        one["common"]["Codice"]["mean"] = 160
+        self.assertEqual([self.points([one], f"M, {t}")[0][4] for t in ("''", "'Codice'", "'Prosa'")], [120, 160, 100])
+
+    def test_le_risposte_non_misurate_vengono_dalle_altre_prove_del_modello_e_si_dice(self):
+        rows = [row(1, "m-9b-q4", "off", 100, 10), row(2, "m-9b-q4", "mtp", 200), row(3, "m-9b-q4", "dflash2", 300, 4, copied=True), row(4, "altro-9b-q8", "mtp", 90)]
+        self.assertEqual([(p[1], p[3], p[6]) for p in self.points(rows)], [("off", 10, False), ("mtp", 10, True), ("dflash2", 10, True)])
+        html = self.draw("drafterPanel(M)", rows)
+        self.assertEqual(html.count("risposte misurate in altre prove del modello"), 4)  # due punti, in aria-label e title
+        self.assertRegex(html, "Fuori dal grafico.*<b>altro q8</b>")
+
+    def test_le_risposte_prese_dalle_altre_prove_non_sono_arrotondate(self):
+        """Senza drafter 10 e 11, con il drafter solo la velocità: arrotondando, il drafter sembrava più preciso."""
+        rows = [row(1, "m-9b-q4", "off", 100, 10), row(2, "m-9b-q4", "off", 100, 11), row(3, "m-9b-q4", "mtp", 200)]
+        self.assertEqual([p[3] for p in self.points(rows)], [10.5, 10.5])
+
+    def test_un_testo_che_manca_e_un_contesto_senza_prove(self):
+        rows = [row(1, "m-9b-q4", "off", 100, 10), row(2, "m-9b-q4", "mtp", 200, 11)]
+        del rows[0]["common"]["Codice"]
+        self.assertEqual([p[1] for p in self.points(rows, "M, 'Codice'")], ["mtp"])
+        self.assertEqual(self.points(rows, "M, '', 262144"), [])
+        other = row(3, "altro-9b-q8", "off", 100, context=262144)  # risposte mai misurate: a 256K non resta niente
+        self.assertIn("Nessuna prova con questi filtri.", self.draw("shownCtx = 262144; drafterPanel(M)", [*rows, other]))
+
+    def test_con_la_sola_velocita_non_da_la_colpa_ai_filtri(self):
+        html = self.draw("drafterPanel(M)", [row(1, "m-9b-q4", "off", 100)])
+        self.assertNotIn("Nessuna prova con questi filtri", html)
+        self.assertIn("Fuori dal grafico", html)
+
+    def test_la_visione_accesa_si_vede_anche_nei_segni_vuoti(self):
+        self.assertIn('class="dot mine hollow"', self.draw("drafterPanel(M)", [row(1, "m-9b-q4", "off", 100, 10, vision=True)]))
+        css = (Path(__file__).parent.parent / "web/style.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\.hollow \.mark circle \{ fill: var\(--ink\)")
+        self.assertRegex(css, r"\.field \.range \{")  # la barretta della mappa dei modelli
+
+    def test_la_visione_accesa_solo_per_il_modello_scelto(self):
+        rows = [row(n, model, "mtp", 100, 10, vision=v) for n, (model, v) in enumerate([("m-9b-q4", False), ("m-9b-q4", True), ("altro-9b-q8", False), ("altro-9b-q8", True)])]
+        self.assertEqual([p[0] for p in self.points(rows)].count("altro-9b-q8"), 1)
+        self.assertEqual([p[0] for p in self.points(rows)].count("m-9b-q4"), 2)
+
+    def test_una_riga_per_modello_continua_per_basalt_tratteggiata_per_strata(self):
+        rows = [row(1, "m-9b-q4", "off", 100, 10), row(2, "m-9b-q4", "mtp", 180, 10), row(3, "m-9b-q4", "dflash2", 200, 10), row(4, "altro-9b-q8", "off", 90, 11, engine="basalt"), row(5, "altro-9b-q8", "on", 120, 11, engine="basalt"), row(6, "solo-9b-q8", "off", 50, 9)]
+        lines = re.findall(r"<polyline[^>]*>", self.draw("drafterPanel(M)", rows).split('class="field')[1])
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(sorted("dasharray" in x for x in lines), [False, True])
+        self.assertEqual(max(x.split('points="')[1].split('"')[0].count(",") for x in lines), 3)  # tre drafter, una riga sola
+
+    def test_i_segni_sovrapposti_si_aprono_ma_restano_nella_loro_riga(self):
+        rows = [row(n, "m-9b-q4", d, 200, 10) for n, d in enumerate(("off", "mtp", "dflash2"))]
+        tops = [float(x) for x in re.findall(r'class="dot mine hollow"[^>]*top:([\d.]+)px', self.draw("drafterPanel(M)", rows))]
+        grid = {m[1]: float(m[0]) for m in re.findall(r'<em class="y" style="top:([\d.]+)px">(\d+)', self.draw("drafterPanel(M)", rows))}
+        self.assertEqual(len(set(tops)), 3)
+        lane = grid["10"] - grid["11"]
+        self.assertTrue(all(abs(t - grid["10"]) < lane / 2 for t in tops), (tops, grid))
+
+    def test_il_cruscotto_ha_lo_stesso_grafico_in_piccolo(self):
+        html = self.draw("scoreCard(M)", [row(1, "m-9b-q4", "off", 100, 10), row(2, "m-9b-q4", "mtp", 180, 10)])
+        self.assertIn("Con e senza drafter: precisione e velocità", html)
+        self.assertEqual((html.count('class="dot mine hollow"'), html.count('class="who')), (2, 0))
+        self.assertNotIn('class="field', self.draw("scoreCard(M)", [row(1, "m-9b-q4", "off", 100)]))  # senza risposte non c'e' un punto da mettere
+
     def test_i_nomi_dei_file_non_entrano_come_html(self):
         bad = "m-9b-<img src=x onerror=1>\"'"
-        self.assertNotIn("<img", self.draw("mapPanel(M) + timePanel(M) + scoreCard(M) + usedLine(M)", [row(1, bad, "mtp", 120, 11, name=bad, params={bad: bad})], bad, bad))
+        self.assertNotIn("<img", self.draw("mapPanel(M) + drafterPanel(M) + scoreCard(M) + usedLine(M)", [row(1, bad, "mtp", 120, 11, name=bad, params={bad: bad})], bad, bad))
 
 
 if __name__ == "__main__":

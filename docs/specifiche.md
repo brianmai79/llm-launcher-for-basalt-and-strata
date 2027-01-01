@@ -262,7 +262,7 @@ Tre viste, con motore, modello e vista nell'indirizzo (`#motore/modello/vista`):
 
 - Cruscotto: a sinistra tre passi (motore, modello, harness) e il tasto «Avvia»; a destra memoria, parametri, risultati e file di configurazione. Sopra, il catalogo del motore e i repository seguiti.
 - Mappa: una barra per ogni modello dei due motori, con la memoria divisa per posto.
-- Banco prova: schede dei modelli provati, grafico delle risposte rispetto alla velocità, grafico nel tempo, avvio di una prova.
+- Banco prova: schede dei modelli provati, grafico delle risposte rispetto alla velocità (un punto per modello), grafico di precisione e velocità con e senza drafter (un segno per modello e drafter, una riga per modello, segni e righe diversi per motore; copia più piccola nel Cruscotto), avvio di una prova.
 
 La barra in alto mostra scheda e RAM, i quattro passi della catena e la velocità dal vivo.
 

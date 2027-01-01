@@ -130,9 +130,9 @@ Sotto le schede, un solo grafico mostra risposte giuste e velocità, per tutti e
 
 ![Grafico delle risposte giuste rispetto ai token al secondo, con la zona giusta in verde](docs/img/it/answers.png)
 
-Il secondo grafico mostra le prove in ordine di data, e si può filtrare per motore e modello.
+Il secondo grafico mostra cosa cambia con il drafter. Ogni segno è un modello con un certo drafter, o senza, e una riga unisce i segni dello stesso modello: così vedi quanta velocità aggiunge il drafter e se le risposte cambiano. Basalt ha segni pieni e righe continue, Strata segni vuoti e righe tratteggiate. Nel Cruscotto ce n'è una copia più piccola.
 
-![Grafico delle prove nel tempo, con le caselle per motori e modelli](docs/img/it/over-time.png)
+![Grafico di precisione e velocità con e senza drafter, con una riga per modello](docs/img/it/drafters.png)
 
 ### Seguire le novità
 
