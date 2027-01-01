@@ -126,13 +126,13 @@ The Test bench opens with the Basalt and Strata models together: the ones on you
 
 ![Test bench with one card per model, pink for Basalt and amber for Strata, and the models tested in the past below](docs/img/en/models.png)
 
-Below the cards, a chart plots correct answers against speed for both engines. The green zone starts at 10 correct answers out of 12 and 100 tokens per second. The model you select stands out from the others, here and in the second chart.
+Below the cards, one chart plots correct answers against speed for both engines. Each mark is a model with one drafter or without, and a line joins the marks of the same model, so you can see how much speed the drafter adds and whether the answers change. Basalt has filled marks and solid lines, Strata hollow marks and dashed lines. The green zone starts at 10 correct answers out of 12 and 100 tokens per second. The Dashboard has a smaller copy of this chart.
 
-![Chart of correct answers against tokens per second, with the target zone in green](docs/img/en/answers.png)
+![Chart of accuracy and speed for all models, with one line per model and the target zone in green](docs/img/en/answers.png)
 
-The second chart shows what a drafter changes. Each mark is a model with one drafter or without, and a line joins the marks of the same model, so you can see how much speed the drafter adds and whether the answers change. Basalt has filled marks and solid lines, Strata hollow marks and dashed lines. A smaller copy is in the Dashboard.
+Click a mark to see only that model, with every combination of drafter, context and vision you tested. One more step down shows each test on its own. At both levels the table below has coloured bars for the correct answers and for the speed on each text.
 
-![Chart of accuracy and speed with and without a drafter, with one line per model](docs/img/en/drafters.png)
+![Detail of one model: the chart with one mark per drafter and context, and the table with coloured bars](docs/img/en/detail.png)
 
 ### Keep up with new versions
 

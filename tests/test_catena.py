@@ -299,7 +299,7 @@ class Catena(unittest.TestCase):
         self.assertEqual(self.page("S.settings = {}; keepHarness(); harness = 'opencode'; keepHarness(); harness"), "codex")  # tolto mentre la pagina è aperta
 
     def test_i_grafici_dicono_il_modello_scelto(self):
-        for panel in ("mapPanel(M)", "drafterPanel(M)", "diskTable(M, ofModel(M))"):
+        for panel in ("diskTable(M, ofModel(M))",):
             self.assertIn('class="of"', self.page(f"S.ssd = {{}}; S.engines.strata.disk = 'D:'; S.history = {json.dumps([row(1, 'M-9B-Q4', 'mtp', 120, 11)])}; {panel}"), panel)
 
     def test_i_parametri_si_cambiano_anche_dal_banco_prova(self):

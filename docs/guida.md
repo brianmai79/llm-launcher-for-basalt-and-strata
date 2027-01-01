@@ -294,11 +294,17 @@ Con 12 domande, una in più o in meno può essere un caso.
 
 Il Banco prova comincia con i modelli dei due motori. Il colore della scheda, rosa per Basalt e ambra per Strata, è lo stesso dei bordi nei grafici. «Sul PC e provati» tiene anche i modelli che hai eliminato, sotto «Provati in passato»; «Tutti» aggiunge quelli mai provati. Con un clic su una scheda vedi sotto i suoi risultati. Di un modello che non è più in nessun elenco restano solo i risultati delle prove.
 
-«Risposte giuste e velocità» mette tutti i modelli provati in un grafico. La zona giusta parte da 10 risposte su 12 e 100 token al secondo. Il colore del bordo indica il motore, il riempimento il modello. Se il modello scelto non è ancora nel grafico, una riga lo dice e propone di provarlo.
+«Precisione e velocità» mette tutti i modelli provati in un grafico. Ogni segno è la media delle prove di un modello con lo stesso drafter, la forma dice quale, e una riga unisce i segni dello stesso modello. Basalt è rosa, con segni pieni e riga continua; Strata è ambra, con segni vuoti e riga tratteggiata. La zona giusta parte da 10 risposte su 12 e 100 token al secondo. Passa sopra un segno per leggere i numeri esatti, quante prove comprende e la data dell'ultima. Se il modello scelto non è ancora nel grafico, una riga lo dice e propone di provarlo.
 
-«Con e senza drafter: precisione e velocità» confronta i drafter di ogni modello. Ogni segno è la media delle prove con lo stesso drafter, la forma dice quale, e una riga unisce i segni dello stesso modello. Basalt è rosa, con segni pieni e riga continua; Strata è ambra, con segni vuoti e riga tratteggiata. Con i pulsanti in alto scegli il testo e il contesto. Passa sopra un segno per leggere i numeri esatti, quante prove comprende e la data dell'ultima. Se di un drafter è stata misurata solo la velocità, il segno usa le risposte delle altre prove del modello e il riquadro lo dice. Le prove con la visione accesa compaiono solo per il modello scelto. Nel Cruscotto c'è una copia più piccola del grafico, sempre con la media dei tre testi e tutti i contesti.
+Con i pulsanti «Dettaglio» scendi di un livello alla volta:
 
-In tutti e due i grafici il modello scelto è più grande e ha l'etichetta bianca.
+- «Tutti i modelli» lascia fuori le prove con la visione accesa. Clicca un segno per aprire il suo modello.
+- «Solo questo» mostra il modello scelto, con un segno per ogni combinazione di drafter, contesto e visione.
+- «Ogni prova» mostra le sue prove una per una, con gli stessi numeri nel grafico e nella tabella, che aggiunge la data e il limite in watt.
+
+«Testo» e «Contesto» filtrano tutti e tre i livelli, «Motore» solo il primo. Negli ultimi due livelli la tabella sotto il grafico ha le barre. Quella delle risposte giuste ha 12 tacche: verde per 11 o 12, arancione da 8 a 10, rossa sotto 8. Le barre della velocità hanno la stessa scala, quindi puoi confrontare i tre testi. Una prova completa misura le risposte una volta per contesto e le usa anche per gli altri drafter. Se è stata misurata solo la velocità, le risposte sono la media delle altre prove del modello. In tutti e due i casi la barra è attenuata e la tabella dice da dove vengono le risposte. Nel Cruscotto c'è una copia più piccola del primo livello, sempre con la media dei tre testi e tutti i contesti.
+
+In «Tutti i modelli» quello scelto è più grande e ha le etichette bianche.
 
 La tabella delle combinazioni dice quale conviene. «Usa questa combinazione» la salva per il prossimo avvio. Se i giri di due drafter si sovrappongono, il launcher non consiglia niente.
 

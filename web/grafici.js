@@ -1,6 +1,6 @@
 'use strict';
 // I grafici delle prove: risposte giuste e velocità di ogni modello, con e senza drafter, la scheda nel Cruscotto.
-// Nella mappa dei modelli: bordo = motore, riempimento = modello (una tinta per famiglia, un tono per versione).
+// RING è il colore del motore, TONES quello del modello (una tinta per famiglia, un tono per versione).
 const RING = { basalt: '#d55181', strata: '#c98500' };
 const TONES = [['#4f9bf0', '#8cc0fa', '#2a74d0', '#c9e1ff'], ['#2fb597', '#7fd9c3', '#0b8570', '#c4f0e5'], ['#ee7434', '#ffab80', '#b9501c', '#ffd9c2'], ['#9180e6', '#bdb0fb', '#6a57c4', '#e3dcff']];
 const SHAPE = { dflash2: 'M8 1.4l6.6 6.6-6.6 6.6-6.6-6.6z', off: 'M8 2l6.4 11.4h-12.8z', mtp: 'M2.8 2.8h10.4v10.4h-10.4z' }, ROUND = 'M8 2.2a5.8 5.8 0 1 1 0 11.6a5.8 5.8 0 1 1 0-11.6z';
@@ -12,7 +12,7 @@ function scale(top) { // tacche tonde, al massimo cinque
   const p = 10 ** Math.floor(Math.log10(top / 4)), step = [1, 2, 2.5, 5, 10].map(x => x * p).find(x => top / x <= 4), n = Math.ceil(top / step);
   return { max: n * step, ticks: Array.from({ length: n + 1 }, (_, i) => i * step) };
 }
-const choice = (list, on, attr, label) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, t]) => `<button data-${attr}="${esc(k)}" data-k="${attr}:${esc(k)}" aria-pressed="${String(k) === String(on)}">${esc(t)}</button>`).join('')}</div>`;
+const choice = (list, on, attr, label, between = '') => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, t, off]) => `<button data-${attr}="${esc(k)}" data-k="${attr}:${esc(k)}" aria-pressed="${String(k) === String(on)}"${off ? ' disabled' : ''}>${esc(t)}</button>`).join(between)}</div>`;
 
 // ---------- conti ----------
 // anche dopo averlo cancellato, finché il repository è in elenco: così famiglia e colore restano
@@ -53,7 +53,7 @@ function runOf(s, fast) {
   const on = last.filter(r => r.drafter !== 'off');
   return (fast && on.length ? on : last.filter(r => r.drafter === 'off')).sort((a, b) => average(b) - average(a))[0];
 }
-const useful = (s, r) => s.state === 'ok' && !!r && average(r) >= FAST;
+const useful = p => p.q >= ENOUGH - .5 && p.v >= FAST; // il segno è nella zona verde
 
 // ---------- pezzi ----------
 // [parola, icona, colore della barra]
@@ -63,70 +63,77 @@ const watts = r => r.watt ? `${num(r.watt)} W` : 'watt da misurare';
 const answers = s => s.right == null ? 'risposte da misurare' : `${s.right} su 12`;
 const onDisk = s => S.engines[s.engine].models.find(x => x.version === s.model && x.path);
 const measureBtn = (x, short, text) => `<button class="btn" data-common="${esc(x.engine)}|${esc(x.id)}" data-short="${short ? 1 : ''}" data-k="common:${esc(x.id)}">${text}</button>`;
-// il modello scelto, scritto accanto al titolo di ogni grafico
+// il modello scelto, scritto accanto al titolo
 const idOf = m => `${m.engine}|${m.version}`;
 const ofModel = m => { const s = standings(S.history).find(x => x.id === idOf(m)); return `<span class="of">${s ? `<i class="swatch" style="background:${s.color}"></i>` : ''}<b>${esc(m.name)}</b> <span class="muted">${ENGINES[m.engine]}</span></span>`; };
 
-// ---------- mappa: risposte giuste e velocità ----------
-let fastest = true, numbersOpen = false;
-function mapPanel(m) {
-  const all = standings(S.history), runs = all.map(s => ({ s, r: runOf(s, fastest) })), spots = runs.filter(x => x.r && x.s.right != null), good = spots.filter(x => useful(x.s, x.r) && onDisk(x.s)).sort((a, b) => average(b.r) - average(a.r));
-  const mine = Object.values(S.engines).flatMap(e => e.models).filter(x => x.path && x.fit.v !== 'no' && !x.needs_update);
-  const todo = mine.map(x => ({ x, s: all.find(s => s.engine === x.engine && s.model === x.version) })).filter(({ s }) => !s || s.right == null || !runOf(s, true)).map(({ x, s }) => {
-    const r = s && runOf(s, true), known = s?.right != null;
-    return `<div class="line"><p><b>${esc(s?.label || x.name)}</b> <span class="muted">su ${ENGINES[x.engine]}, fuori dalla mappa: ${r ? `${num(Math.round(average(r)))} token al secondo, risposte da misurare` : known ? `${answers(s)}, velocità sui testi comuni da misurare` : s ? 'provato, ma risposte e velocità sui testi comuni da misurare' : 'mai provato'}.</span></p>${measureBtn(x, known, r ? 'Misura le risposte…' : known ? 'Misura la velocità…' : 'Prova…')}</div>`;
-  }).join('');
-  const late = fastest ? [] : runs.filter(x => !x.r && x.s.right != null && runOf(x.s, true)).map(x => esc(x.s.label)), missing = `Senza drafter, da misurare: ${late.join(', ')}.`;
-  const own = spots.find(x => x.s.id === idOf(m)); // il modello scelto: in evidenza, gli altri si attenuano
-  const hit = own ? `<p class="hit"><i class="swatch" style="background:${own.s.color}"></i><b>${esc(own.s.label)}</b> <span>${ENGINES[own.s.engine]}: ${own.s.right} risposte giuste su 12, ${num(Math.round(average(own.r)))} token al secondo</span></p>`
-    : `<p class="hit">${icon('?')}<span><b>${esc(m.name)}</b> <span>${m.past ? 'non è nel grafico: le sue prove non hanno risposte o velocità sui testi comuni.' : m.path ? 'non è ancora nel grafico: va provato.' : 'non è ancora nel grafico: va scaricato e provato.'}</span></span>${mine.includes(m) ? `<button class="btn" data-trial="${esc(m.id)}" data-k="hit:trial">Prova…</button>` : ''}</p>`;
-  const role = s => !own ? '' : s === own.s ? 'mine' : 'other';
-  const head = `<div class="line"><h3>Risposte giuste e velocità</h3>${ofModel(m)}${all.some(s => runOf(s, true)) ? choice([[1, 'Drafter più veloce'], ['', 'Senza drafter']], fastest ? 1 : '', 'fast', 'Drafter') : ''}
-    <p class="useful">${good.length ? `Da usare: <b>${good.map(x => esc(x.s.label)).join(', ')}</b>` : spots.length ? 'Nessun modello è ancora nella zona giusta' : ''}</p></div>${hit}`;
-  if (!spots.length) return `<section class="panel wide map2" aria-label="Risposte giuste e velocità">${head}<p class="muted">${late.length ? missing : 'Ancora niente da mostrare: una prova completa misura risposte e velocità.'}</p>${todo}</section>`;
-  // la scala non cambia passando a «Senza drafter»
-  const max = Math.max(1.5 * FAST, Math.ceil(1.4 * Math.max(...all.flatMap(s => [runOf(s, true), runOf(s, false)]).filter(Boolean).map(average)) / 50) * 50), X = v => 100 * v / max;
-  // l'asse parte poco sotto il modello con meno risposte: così un punto di differenza si vede
-  const base = Math.max(0, Math.min(5, ...spots.map(x => Math.floor(x.s.lo) - 1))), Y = v => 100 - 100 * (v - base) / (13 - base), near = base > 3 ? 1 : 2, edge = Y(ENOUGH - .5);
-  const spot = ({ s, r }) => {
-    const v = average(r), x = X(v), close = spots.filter(o => o.s !== s && average(o.r) >= v && X(average(o.r)) < x + 25 && Math.abs(o.s.right - s.right) < near).length, left = x > 76 || (x > 24 && close), up = close % 2 && !left; // a sinistra non c'è posto: i nomi vicini si alternano
-    // la barretta di un altro modello subito a destra: il nome comincia dopo
-    const bar = left ? 0 : Math.max(0, ...spots.filter(o => o.s !== s && o.s.lo <= s.right && o.s.hi > o.s.lo && o.s.hi >= s.right).map(o => X(average(o.r))).filter(b => b > x && b < x + 6));
-    const what = `${s.label} su ${ENGINES[s.engine]}: ${s.right} risposte giuste su 12${s.lo === s.hi ? '' : `, da ${num(s.lo)} a ${num(s.hi)} secondo la prova`}, ${num(v)} token al secondo ${withDrafter(r) === 'senza drafter' ? 'senza drafter' : `con ${withDrafter(r)}`}, contesto ${size(r.context)}, ${watts(r)}`;
-    return `<i class="range" style="left:${pct(x)};top:${pct(Y(s.hi))};height:${pct(100 * (s.hi - s.lo) / (13 - base))}"></i><span class="spot ${useful(s, r) ? 'in' : ''} ${role(s)}" role="img" aria-label="${esc(what)}" title="${esc(what)}" style="left:${pct(x)};top:${pct(Y(s.right))};background:${s.color};border-color:${RING[s.engine]}"></span>
-      <span class="tell ${useful(s, r) ? 'in' : ''} ${role(s)} ${left ? 'left' : up ? 'up' : ''}" aria-hidden="true" style="${left ? `right:${pct(100 - x)}` : `left:${pct(bar || x)}${bar ? ';margin-left:10px' : ''}`};top:${pct(Y(s.right))}"><b>${esc(s.label)}</b>${role(s) === 'other' ? '' : `${s.right} su 12, ${num(v < 20 ? v : Math.round(v))} al secondo`}</span>`;
-  };
-  const texts = Object.keys(spots[0].r.common);
-  return `<section class="panel wide map2" aria-label="Risposte giuste e velocità">${head}
-    <div class="legend">${Object.entries(ENGINES).map(([k, t]) => `<span><i class="ring" style="border-color:${RING[k]}"></i>${t}</span>`).join('')}<span>Bordo: motore. Riempimento: modello, un tono per versione.</span></div>
-    <div class="scroll" tabindex="0" role="region" aria-label="Mappa di risposte e velocità"><div class="field" style="--x:${pct(X(FAST))};--y:${pct(edge)}">
-      <div class="zone"><b><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${VERDICT.ok[1]}"/></svg>Zona giusta: almeno ${ENOUGH} su 12 e ${FAST} token al secondo</b></div><i class="slow"></i><i class="floor"></i>
-      <em class="tl">Rispondono bene, ma lenti</em><em class="bl">Lenti e sbagliano</em><em class="br">Veloci, ma sbagliano</em>
-      ${Array.from({ length: 13 - base }, (_, i) => base + i).filter(n => n % 2 === 0).map(n => `<i class="grid" style="top:${pct(Y(n))}"></i><em class="y" style="top:${pct(Y(n))}">${n === 12 ? '12 su 12' : n}</em>`).join('')}
-      ${Array.from({ length: Math.floor(max / 100) + 1 }, (_, i) => i * 100).map(n => `<em class="x" style="left:${pct(X(n))}">${n}</em>`).join('')}<em class="unit">token al secondo, media dei tre testi</em>
-      ${spots.map(spot).join('')}</div></div>
-    ${late.length ? `<p class="muted">${missing}</p>` : ''}${todo}
-    <details class="numbers" ${numbersOpen ? 'open' : ''}><summary data-k="numbers">Tutti i numeri</summary><div class="scroll" tabindex="0" role="region" aria-label="Tabella dei modelli provati"><table><thead><tr><th scope="col">Modello</th><th scope="col">Risposte giuste</th>${texts.map(t => `<th scope="col">${esc(t)}</th>`).join('')}</tr></thead>
-      <tbody>${runs.filter(x => x.r).sort((a, b) => (b.s.right ?? -1) - (a.s.right ?? -1) || average(b.r) - average(a.r)).map(({ s, r }) => `<tr><th scope="row">${esc(s.name)}<span class="small muted">${[ENGINES[s.engine], withDrafter(r), size(r.context), watts(r)].map(esc).join(', ')}</span></th><td><b>${s.right ?? '?'}</b></td>${texts.map(t => `<td><b>${num(r.common[t]?.mean)}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div></details>
-    <p class="small muted">Risposte: media delle prove complete sullo stesso file, la barretta grigia va dalla prova con meno risposte giuste a quella con più. Velocità: tre testi uguali per tutti, contesto 128K se provato, visione spenta. Con 12 domande, una in più o in meno può essere un caso.</p></section>`;
-}
-
-// ---------- con e senza drafter: un segno per modello e drafter, una riga per modello ----------
+// ---------- precisione e velocità: un grafico solo, che si apre modello per modello ----------
 // Basalt: segno pieno e riga continua. Strata: segno vuoto e riga tratteggiata. Così si distinguono anche senza i colori.
-let shownText = '', shownCtx = 0; // testo vuoto: la media dei tre
+let shownLevel = 1, shownEngine = '', shownText = '', shownCtx = 0, tableOpen = false, resultsOpen = true; // testo vuoto: la media dei tre
 const PAIRS = 'Con e senza drafter: precisione e velocità';
 const solid = engine => engine === 'basalt';
-function duos(m, text = '', ctx = 0) { // le prove con la visione accesa solo per il modello scelto: una riga in più per ognuno non si leggerebbe
-  const tests = standings(S.history).filter(s => s.right != null).flatMap(s => s.rows.filter(r => r.common && (!text || r.common[text]) && (!ctx || r.context === ctx) && (!r.vision || s.id === idOf(m))).map(r => ({ s, r })));
-  return [...Map.groupBy(tests, t => `${t.s.id}|${t.r.drafter}|${!!t.r.vision}`).values()].map(l => {
-    const s = l[0].s, own = l.filter(t => t.r.quality?.right != null && !t.r.copied).map(t => 12 * t.r.quality.right / t.r.quality.of), at = l.map(t => t.r.context).sort((a, b) => a - b);
-    return { s, r: l.at(-1).r, n: l.length, v: mean(l.map(t => text ? t.r.common[text].mean : average(t.r))), soft: !own.length, q: own.length ? mean(own) : s.exact, // solo la velocità: valgono le risposte delle altre prove
-      at: [...new Set([at[0], at.at(-1)])].map(size).join('-'), mine: s.id === idOf(m) };
-  });
+const within = (rows, text, ctx) => rows.filter(r => r.common && (!text || r.common[text]) && (!ctx || r.context === ctx));
+// un segno è la media di un gruppo di prove. tie: chi sta sulla stessa riga, key: chi ha lo stesso nome accanto
+function pointOf(s, rows, text, more) {
+  // una prova completa misura le risposte una volta per contesto e le copia sugli altri drafter: meglio quelle che la media del modello
+  const got = rows.filter(r => r.quality?.right != null), own = got.filter(r => !r.copied), from = own.length ? own : got, at = rows.map(r => r.context).sort((a, b) => a - b), texts = [...new Set(rows.flatMap(r => Object.keys(r.common)))];
+  return { s, r: rows.at(-1), n: rows.length, v: mean(rows.map(r => text ? r.common[text].mean : average(r))), by: Object.fromEntries(texts.map(t => [t, mean(rows.filter(r => r.common[t]).map(r => r.common[t].mean))])),
+    soft: own.length ? '' : from.length ? 'copied' : 'rest', q: from.length ? mean(from.map(r => 12 * r.quality.right / r.quality.of)) : s.exact, // solo la velocità: valgono le risposte delle altre prove
+    at: [...new Set([at[0], at.at(-1)])].map(size).join('-'), ...more };
+}
+// tutti i modelli: un segno per drafter, con la visione spenta. q manca se le risposte non sono mai state misurate
+const overview = (m, text = '', ctx = 0) => standings(S.history).flatMap(s => [...Map.groupBy(within(s.rows, text, ctx).filter(r => !r.vision), r => r.drafter).values()]
+  .map(rows => pointOf(s, rows, text, { tie: s.id, key: s.id, tag: calledAs(s), mine: s.id === idOf(m) })));
+const duos = (...a) => overview(...a).filter(p => p.q != null);
+const setup = r => `${r.name}, ${size(r.context)}${r.vision ? ', visione' : ''}`;
+// solo questo: un segno per drafter, contesto e visione
+const setups = (s, text, ctx) => [...Map.groupBy(within(s.rows, text, ctx), r => `${r.drafter}|${r.context}|${!!r.vision}`).entries()].map(([key, rows]) => pointOf(s, rows, text, { tie: key.slice(key.indexOf('|')), key, tag: setup(rows.at(-1)) }));
+// ogni prova: il numero è quello della prova, e non cambia filtrando
+const trialsOf = (s, text, ctx) => s.rows.filter(r => r.common).map((r, i) => ({ r, nth: i + 1 })).filter(x => within([x.r], text, ctx).length).map(({ r, nth }) => pointOf(s, [r], text, { tie: nth, key: nth, tag: String(nth), nth }));
+
+const twelve = (n, tone) => `<div class="twelve ${tone}" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => n > i && n < i + 1 ? `<i class="half" style="--part:${pct(100 * (n - i))}"></i>` : `<i class="${i < n ? 'yes' : ''}"></i>`).join('')}</div>`;
+const ends = (a, b) => `<span class="ends"><span>${a}</span><span>${b}</span></span>`;
+function resultTable(level, points, texts, s) {
+  const deep = level > 1, list = [...points].sort((a, b) => level === 3 ? b.nth - a.nth : (b.q ?? -1) - (a.q ?? -1) || b.v - a.v), fastestEver = deep ? Math.max(...s.rows.filter(r => r.common).flatMap(r => Object.values(r.common).map(v => v.mean))) : 1;
+  const step = 10 ** Math.floor(Math.log10(fastestEver)) / 2, top = Math.ceil(fastestEver / step) * step; // la stessa scala per i tre testi, e non cambia filtrando
+  const right = p => p.q == null ? '<span class="muted">non misurate</span>' : `${deep ? `<div class="res ${p.soft ? 'soft' : ''}">${twelve(p.q, grade(Math.round(p.q))[2])}<b>${num(p.q)}</b></div>` : `<b>${num(p.q)}</b>`}${p.soft ? `<span class="small muted">${p.soft === 'copied' ? 'misurate con un altro drafter' : 'media delle altre prove'}</span>` : ''}`;
+  const fast = v => v == null ? '<span class="muted">da misurare</span>' : deep ? `<div class="res"><span class="speed"><i style="width:${pct(100 * v / top)}"></i></span><b>${num(v)}</b></div>` : `<b>${num(v)}</b>`;
+  const head = p => level === 1 ? [p.s.name, [ENGINES[p.s.engine], withDrafter(p.r), p.at, watts(p.r)]] : level === 2 ? [p.tag, [p.n === 1 ? '1 prova' : `${p.n} prove`]] : [day(p.r.date), [setup(p.r), watts(p.r)]];
+  return `<details class="numbers ${deep ? 'bars' : ''}" data-deep="${deep ? 1 : ''}" ${(deep ? resultsOpen : tableOpen) ? 'open' : ''}><summary data-k="numbers">${deep ? 'Risultati' : 'Tutti i numeri'}</summary><div class="scroll" tabindex="0" role="region" aria-label="Tabella delle prove"><table><thead><tr><th scope="col">${['Modello', 'Impostazioni', 'Prova'][level - 1]}</th><th scope="col"><span>Risposte giuste</span>${deep ? ends(0, 12) : ''}</th>${texts.map(t => `<th scope="col"><span>${esc(t)}</span>${deep ? ends(0, `${num(top)} al secondo`) : ''}</th>`).join('')}</tr></thead>
+    <tbody>${list.map(p => { const [name, more] = head(p); return `<tr><th scope="row">${p.nth ? `<b class="nth">${p.nth}</b>` : ''}<div>${esc(name)}<span class="small muted">${more.map(esc).join(', ')}</span></div></th><td>${right(p)}</td>${texts.map(t => `<td>${fast(p.by[t])}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div></details>`;
+}
+function mapPanel(m) {
+  const all = standings(S.history), s = all.find(x => x.id === idOf(m)), tried = s?.rows.filter(r => r.common) || [], level = tried.length ? shownLevel : 1;
+  const every = all.flatMap(x => x.rows.filter(r => r.common)).sort((a, b) => a.date.localeCompare(b.date)), base = duos(m), good = [...new Set(base.filter(p => useful(p) && onDisk(p.s)).sort((a, b) => b.v - a.v).map(p => p.s))];
+  const mine = Object.values(S.engines).flatMap(e => e.models).filter(x => x.path && x.fit.v !== 'no' && !x.needs_update);
+  const todo = mine.map(x => ({ x, s: all.find(s => s.engine === x.engine && s.model === x.version) })).filter(({ s }) => !s || s.right == null || !runOf(s, true) && !runOf(s, false));
+  const asks = todo.map(({ x, s }) => {
+    const r = s && (runOf(s, true) || runOf(s, false)), known = s?.right != null;
+    return `<div class="line"><p><b>${esc(s?.label || x.name)}</b> <span class="muted">su ${ENGINES[x.engine]}, fuori dal grafico: ${r ? `${num(Math.round(average(r)))} token al secondo, risposte da misurare` : known ? `${answers(s)}, velocità sui testi comuni da misurare` : s ? 'provato, ma risposte e velocità sui testi comuni da misurare' : 'mai provato'}.</span></p>${measureBtn(x, known, r ? 'Misura le risposte…' : known ? 'Misura la velocità…' : 'Prova…')}</div>`;
+  }).join('');
+  const own = base.filter(p => p.mine), off = own.find(p => p.r.drafter === 'off'), best = own.filter(p => p !== off).sort((a, b) => b.v - a.v)[0], tps = p => num(p.v < 20 ? p.v : Math.round(p.v));
+  const hit = own.length ? `<p class="hit">${pill(s.engine)}<b>${esc(calledAs(s))}</b> <span>${s.right} risposte giuste su 12, ${off && best ? `da ${tps(off)} token al secondo senza drafter a ${tps(best)} con ${esc(best.r.name)}` : `${tps(off || best)} token al secondo`}</span></p>`
+    : `<p class="hit">${icon('?')}<span><b>${esc(m.name)}</b> <span>${m.past ? 'non è nel grafico: le sue prove non hanno risposte o velocità sui testi comuni.' : tried.length && s.right != null ? 'è stato provato solo con la visione accesa: lo trovi in «Solo questo».' : tried.length ? 'non è ancora nel grafico: mancano le risposte.' : m.path ? 'non è ancora nel grafico: va provato.' : 'non è ancora nel grafico: va scaricato e provato.'}</span></span>${mine.includes(m) ? `<button class="btn" data-trial="${esc(m.id)}" data-k="hit:trial">Prova…</button>` : ''}</p>`;
+  const title = `<div class="line"><h3>Precisione e velocità</h3><p class="useful">${good.length ? `Da usare: <b>${good.map(x => esc(x.label)).join(', ')}</b>` : base.length ? 'Nessun modello è ancora nella zona giusta' : ''}</p></div>${hit}`;
+  if (!every.length) return `<section class="panel wide" aria-label="Precisione e velocità">${title}<p class="muted">Ancora niente da mostrare: una prova completa misura risposte e velocità.</p>${asks}</section>`;
+  const texts = Object.keys(every.at(-1).common), text = texts.includes(shownText) ? shownText : '', contexts = [...new Set((level > 1 ? tried : every.filter(r => !r.vision)).map(r => r.context))].sort((a, b) => a - b), ctx = contexts.includes(shownCtx) ? shownCtx : 0;
+  const both = level === 1 && new Set(base.map(p => p.s.engine)).size > 1, engine = both ? shownEngine : '';
+  const rows = level === 1 ? overview(m, text, ctx).filter(p => !engine || p.s.engine === engine) : (level === 2 ? setups : trialsOf)(s, text, ctx), points = rows.filter(p => p.q != null);
+  const out = level > 1 ? [] : all.filter(x => x.right == null && x.rows.some(r => r.common) && !todo.some(t => t.s === x));
+  const pick = (label, buttons) => `<div><span aria-hidden="true">${label}</span>${buttons}</div>`;
+  return `<section class="panel wide level${level}" aria-label="Precisione e velocità"${s ? ` style="--tone:${s.color}"` : ''}>${title}
+    <div class="drill">${pick('Dettaglio', choice([[1, 'Tutti i modelli'], [2, 'Solo questo', !tried.length], [3, 'Ogni prova', !tried.length]], level, 'level', 'Dettaglio', '<i aria-hidden="true">›</i>'))}
+      ${both ? pick('Motore', choice([['', 'Tutti'], ...Object.entries(ENGINES)], engine, 'only', 'Motore')) : ''}${pick('Testo', choice([['', 'Media'], ...texts.map(t => [t, t])], text, 'text', 'Testo di prova'))}
+      ${contexts.length ? pick('Contesto', contexts.length > 1 ? choice([[0, 'Tutti'], ...contexts.map(c => [c, size(c)])], ctx, 'ctx', 'Contesto') : `<b>${size(contexts[0])}</b>`) : ''}</div>
+    ${points.length ? `${duoLegend(points)}<div class="scroll" tabindex="0" role="region" aria-label="Grafico di precisione e velocità">${duoChart(points, false, level === 1)}</div>` : rows.length ? '' : '<p>Nessuna prova con questi filtri.</p>'}
+    ${level > 1 && s.right == null ? '<p class="muted">Il grafico arriva con la prima prova completa: le risposte di questo modello non sono mai state misurate.</p>' : ''}
+    <p class="small muted"><span>${['La riga unisce le prove dello stesso modello, con e senza drafter e con la visione spenta. Clicca un segno per vedere solo quel modello.', 'Un segno per ogni combinazione di drafter, contesto e visione. La riga unisce le prove con lo stesso contesto e la stessa visione.', 'Un segno per ogni prova: il numero è lo stesso della tabella. Chi non ha risposte proprie usa quelle misurate con un altro drafter o la media del modello.'][level - 1]}</span> <span>I segni troppo vicini sono un po' distanziati in verticale.</span> <span>Con 12 domande, una risposta in più o in meno può essere un caso.</span></p>
+    ${out.length ? `<p class="small muted"><span>Fuori dal grafico, perché le risposte non sono mai state misurate:</span> <b>${out.map(x => esc(calledAs(x))).join(', ')}</b></p>` : ''}${level === 1 ? asks : ''}
+    ${rows.length ? resultTable(level, rows, texts, s) : ''}</section>`;
 }
 // «GSQ-RCO-IQ3_S» da solo può essere di più famiglie, e qui il colore dice il motore
 const calledAs = s => { const first = s.family.split(' ')[0]; return s.label.toLowerCase().startsWith(first.toLowerCase()) ? s.label : `${first} ${s.label}`; };
-function duoChart(points, mini) {
+function duoChart(points, mini, opens) { // opens: un clic su un segno apre il suo modello
   const { max, ticks } = scale(Math.max(1.5 * FAST, 1.05 * Math.max(...points.map(p => p.v)))), base = Math.max(0, Math.min(8, Math.floor(Math.min(...points.map(p => p.q))))), rows = 12 - base;
   const W = mini ? 360 : 900, lane = Math.min(mini ? 30 : 62, (mini ? 190 : 480) / rows), top = mini ? 24 : 78, H = top + (rows + .6) * lane; // W: la larghezza minima, più largo i nomi hanno solo più posto
   const X = v => W * v / max, Y = q => top + (12 - q) * lane, all = points.map(p => ({ ...p, x: X(p.v), y: Y(p.q) }));
@@ -137,9 +144,9 @@ function duoChart(points, mini) {
     for (const p of line.sort((a, b) => a.x - b.x)) { if (near.length && p.x - near.last > (mini ? 8 : 18)) open(); near.push(p); near.last = p.x; }
     open();
   }
-  const ties = [...Map.groupBy(all, p => `${p.s.id}|${!!p.r.vision}`).values()].filter(l => l.length > 1).map(l => l.sort((a, b) => a.v - b.v)).sort((a, b) => a[0].mine - b[0].mine);
+  const ties = [...Map.groupBy(all, p => p.tie).values()].filter(l => l.length > 1).map(l => l.sort((a, b) => a.v - b.v)).sort((a, b) => a[0].mine - b[0].mine);
   const taken = [...all.map(p => ({ x: p.x, y: p.y, w: p.mine ? 36 : 22, h: p.mine ? 36 : 22 })), { x: W - 190, y: 20, w: 380, h: 28 }];
-  const SPOTS = [[0, -1], [0, 1], [0, -1.7], [0, 1.7], [.55, -1], [-.55, -1], [.55, 1], [-.55, 1], [0, -2.5], [0, 2.5], [.6, 1.8], [-.6, 1.8], [.62, 0], [-.62, 0], [.7, -1.8], [-.7, -1.8], [0, 3.3], [-.8, 2.6], [.8, 2.6], [-.6, 3.6], [.6, 3.6], [-.4, 4.6], [0, 5.5]];
+  const SPOTS = [[0, -1], [0, 1], [0, -1.7], [0, 1.7], [.55, -1], [-.55, -1], [.55, 1], [-.55, 1], [.75, -1], [1, -1], [-.75, -1], [-1, -1], [0, -2.5], [0, 2.5], [.6, 1.8], [-.6, 1.8], [.62, 0], [-.62, 0], [.7, -1.8], [-.7, -1.8], [0, 3.3], [-.8, 2.6], [.8, 2.6], [-.6, 3.6], [.6, 3.6], [-.4, 4.6], [0, 5.5]];
   const tag = (p, w, h, html) => { // il primo posto libero attorno al segno
     for (const [dx, dy] of SPOTS) {
       const x = Math.min(W - w / 2 - 4, Math.max(w / 2 + 4, p.x + dx * w)), y = p.y + dy * (h / 2 + (p.mine ? 21 : 13));
@@ -149,30 +156,20 @@ function duoChart(points, mini) {
     }
     return ''; // shortcut: senza posto il nome si legge passando sul segno; spostare i nomi fuori dal grafico se i modelli provati superano una ventina
   };
-  const names = mini ? '' : [...all.filter(p => p.mine).map(p => tag(p, p.r.vision ? 250 : 190, 46, `<b><span>${esc(p.r.name)}</span>${p.r.vision ? ', <span>visione accesa</span>' : ''}, ${p.at}</b>${num(p.q)} su 12, ${num(Math.round(p.v))} al secondo`)),
-    ...[...Map.groupBy(all.filter(p => !p.mine), p => p.s).entries()].map(([s, l]) => tag(l.reduce((a, b) => b.v > a.v ? b : a), Math.min(230, 7.8 * calledAs(s).length + 22), 18, `<i style="background:${RING[s.engine]}"></i>${esc(calledAs(s))}`))].join('');
-  const what = p => `${calledAs(p.s)} su ${ENGINES[p.s.engine]}, ${withDrafter(p.r)}${p.r.vision ? ', visione accesa' : ''}, contesto ${p.at}: ${num(p.q)} risposte giuste su 12, ${num(p.v)} token al secondo${p.soft ? ', risposte misurate in altre prove del modello' : ''}. Prove: ${p.n}, l'ultima il ${day(p.r.date)}`;
+  const names = mini ? '' : [...all.filter(p => p.mine).map(p => tag(p, 190, 46, `<b><span>${esc(p.r.name)}</span>, ${p.at}</b>${num(p.q)} su 12, ${num(Math.round(p.v))} al secondo`)),
+    ...[...Map.groupBy(all.filter(p => !p.mine), p => p.key).values()].map(l => l.reduce((a, b) => b.v > a.v ? b : a)).map(p => tag(p, Math.min(230, 7.8 * p.tag.length + (p.nth ? 6 : 22)), 18, `${p.nth ? '' : `<i style="background:${RING[p.s.engine]}"></i>`}${esc(p.tag)}`))].join('');
+  const what = p => `${calledAs(p.s)} su ${ENGINES[p.s.engine]}, ${withDrafter(p.r)}${p.r.vision ? ', visione accesa' : ''}, contesto ${p.at}: ${num(p.q)} risposte giuste su 12, ${num(p.v)} token al secondo${p.soft ? p.soft === 'copied' ? ', risposte misurate con un altro drafter' : ', risposte misurate in altre prove del modello' : ''}. Prove: ${p.n}, l'ultima il ${day(p.r.date)}`;
+  const known = opens ? new Map(benched().map(x => [idOf(x), x.id])) : new Map(), kind = p => known.has(p.s.id) ? 'button' : 'span';
   return `<div class="field duo ${mini ? 'mini' : ''}" style="height:${H.toFixed(1)}px;--x:${pct(100 * FAST / max)};--y:${Y(ENOUGH - .5).toFixed(1)}px"><div class="zone">${mini ? '' : `<b><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${VERDICT.ok[1]}"/></svg>Zona giusta: almeno ${ENOUGH} su 12 e ${FAST} token al secondo</b>`}</div>
     ${Array.from({ length: rows + 1 }, (_, i) => base + i).filter(n => n % 2 === 0 || (!mini && lane > 20)).map(n => `<i class="grid" style="top:${Y(n).toFixed(1)}px"></i><em class="y" style="top:${Y(n).toFixed(1)}px">${n === 12 && !mini ? '12 su 12' : n}</em>`).join('')}
     ${ticks.map(n => `<em class="x" style="left:${pct(100 * n / max)}">${num(n)}</em>`).join('')}<em class="unit">token al secondo</em>
     <svg class="ties" viewBox="0 0 ${W} ${H.toFixed(1)}" preserveAspectRatio="none" aria-hidden="true">${ties.map(l => `<polyline class="${l[0].mine ? 'mine' : ''}" points="${l.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}" stroke="${RING[l[0].s.engine]}" ${solid(l[0].s.engine) ? '' : `stroke-dasharray="${l[0].mine ? '11 9' : '6 6'}"`}/>`).join('')}</svg>
-    ${all.map(p => `<span class="dot ${p.mine ? 'mine' : ''}${solid(p.s.engine) ? '' : ' hollow'}" role="img" aria-label="${esc(what(p))}" title="${esc(what(p))}" style="left:${pct(100 * p.x / W)};top:${p.y.toFixed(1)}px">${mark(p.r, solid(p.s.engine) ? RING[p.s.engine] : 'var(--bg)', RING[p.s.engine], p.r.vision)}</span>`).join('')}${names}</div>`;
+    ${all.map(p => `<${kind(p)} class="dot ${p.mine ? 'mine' : ''}${solid(p.s.engine) ? '' : ' hollow'}" data-into="${known.has(p.s.id) ? esc(`${p.s.engine}|${known.get(p.s.id)}`) : ''}" data-k="${known.has(p.s.id) ? esc(`into:${p.s.id}|${p.r.drafter}`) : ''}" ${kind(p) === 'span' ? 'role="img"' : ''} aria-label="${esc(what(p))}" title="${esc(what(p))}" style="left:${pct(100 * p.x / W)};top:${p.y.toFixed(1)}px">${mark(p.r, solid(p.s.engine) ? RING[p.s.engine] : 'var(--bg)', RING[p.s.engine], p.r.vision)}</${kind(p)}>`).join('')}${names}</div>`;
 }
 function duoLegend(points) {
   const used = [...new Map(points.map(p => [p.r.name, p.r])).values()].sort((a, b) => (a.drafter === 'off') - (b.drafter === 'off') || a.name.localeCompare(b.name));
   return `<div class="legend">${Object.entries(ENGINES).filter(([k]) => points.some(p => p.s.engine === k)).map(([k, t]) => `<span class="motor" style="--h:${RING[k]}"><svg viewBox="0 0 46 16" aria-hidden="true"><path d="M2 8h42" ${solid(k) ? '' : 'class="dash"'}/><circle cx="23" cy="8" r="6" fill="${solid(k) ? 'var(--h)' : 'var(--bg)'}"/></svg>${t}</span>`).join('')}
     ${used.map(r => `<span>${mark(r, 'var(--edge)', 'var(--muted)')}${esc(r.name)}</span>`).join('')}${points.some(p => p.r.vision) ? `<span>${mark(used[0], 'var(--edge)', 'var(--muted)', true)}punto al centro: visione accesa</span>` : ''}</div>`;
-}
-function drafterPanel(m) {
-  const all = standings(S.history), every = all.flatMap(s => s.rows.filter(r => r.common)).sort((a, b) => a.date.localeCompare(b.date));
-  if (!every.length) return '';
-  const texts = Object.keys(every.at(-1).common), text = texts.includes(shownText) ? shownText : '', contexts = [...new Set(every.map(r => r.context))].sort((a, b) => a - b), ctx = contexts.includes(shownCtx) ? shownCtx : 0;
-  const points = duos(m, text, ctx), out = all.filter(s => s.right == null && s.rows.some(r => r.common));
-  return `<section class="panel wide" aria-label="${PAIRS}"><div class="line"><h3>${PAIRS}</h3>${ofModel(m)}</div>
-    <div class="line">${choice([['', 'Media dei tre testi'], ...texts.map(t => [t, t])], text, 'text', 'Testo di prova')}${contexts.length > 1 ? choice([[0, 'Tutti i contesti'], ...contexts.map(c => [c, size(c)])], ctx, 'ctx', 'Contesto') : `<span class="muted">Contesto ${size(contexts[0])}</span>`}</div>
-    ${points.length ? `${duoLegend(points)}<div class="scroll" tabindex="0" role="region" aria-label="Grafico con e senza drafter">${duoChart(points)}</div>` : all.some(s => s.right != null && s.rows.some(r => r.common)) ? '<p>Nessuna prova con questi filtri.</p>' : ''}
-    <p class="small muted">Più in alto risponde meglio, più a destra va più veloce. Ogni segno è la media delle prove di un modello con lo stesso drafter, la riga unisce i segni dello stesso modello. Basalt ha segni pieni e riga continua, Strata segni vuoti e riga tratteggiata. I segni troppo vicini sono un po' distanziati in verticale.</p>
-    ${out.length ? `<p class="small muted"><span>Fuori dal grafico, perché le risposte non sono mai state misurate:</span> <b>${out.map(s => esc(calledAs(s))).join(', ')}</b></p>` : ''}</section>`;
 }
 
 // ---------- la scheda del modello scelto, nel Cruscotto ----------
@@ -183,7 +180,7 @@ function scoreCard(m) {
   const widest = Math.max(1, ...all.flatMap(x => x.rows).filter(x => x.common).flatMap(x => Object.values(x.common).map(v => v.mean))), can = m.fit.v !== 'no' && !m.needs_update;
   return `<section class="panel" aria-label="Risposte e velocità" style="--tone:${s.color}"><div>${title}<p class="small muted">${esc(s.label)}, ${ENGINES[s.engine]}${r ? `, ${esc(withDrafter(r))}, ${watts(r)}` : ''}</p></div>
     <div class="right"><b>${s.right ?? '?'}</b><div><p class="muted">risposte giuste su 12</p><p class="state ${tone}">${icon(sign)}<b>${word}</b></p></div></div>
-    ${s.right == null ? (can ? `<div>${measureBtn(m, false, 'Misura le risposte…')}</div>` : '') : `<div><div class="twelve ${tone}" aria-hidden="true">${Array.from({ length: 12 }, (_, i) => `<i class="${i < s.right ? 'yes' : ''}"></i>`).join('')}</div><p class="small muted">${s.lo === s.hi ? 'uguale in ogni prova' : `da ${num(s.lo)} a ${num(s.hi)} secondo la prova`}</p></div>`}
+    ${s.right == null ? (can ? `<div>${measureBtn(m, false, 'Misura le risposte…')}</div>` : '') : `<div>${twelve(s.right, tone)}<p class="small muted">${s.lo === s.hi ? 'uguale in ogni prova' : `da ${num(s.lo)} a ${num(s.hi)} secondo la prova`}</p></div>`}
     ${r ? `<div class="texts">${Object.entries(r.common).map(([t, v]) => `<div title="da ${num(v.min)} a ${num(v.max)}"><span>${esc(t)}</span><span class="bar"><i style="width:${pct(100 * v.mean / widest)}"></i></span><b>${num(v.mean)}</b></div>`).join('')}<p class="small muted">Token al secondo, contesto ${size(r.context)}, visione spenta</p></div>`
       : `<p class="muted">Velocità sui testi comuni da misurare.</p>${can && s.right != null ? `<div>${measureBtn(m, true, 'Misura la velocità…')}</div>` : ''}`}
     ${points.some(p => p.mine) ? `<div><h4>${PAIRS}</h4>${duoChart(points, true)}${duoLegend(points)}</div>` : ''}
@@ -201,9 +198,11 @@ document.addEventListener('click', ev => {
   if (!d) return;
   if (d.ctx) shownCtx = +d.ctx;
   else if (d.text != null) shownText = d.text;
-  else if (d.fast != null) fastest = !!d.fast;
+  else if (d.level) shownLevel = +d.level;
+  else if (d.only != null) shownEngine = d.only;
+  else if (d.into) { shownLevel = 2; const i = d.into.indexOf('|'); return go({ engine: d.into.slice(0, i), id: d.into.slice(i + 1) }); }
   else if (d.common) { const i = d.common.indexOf('|'); return openTrial(d.common.slice(0, i), d.common.slice(i + 1), !!d.short); }
   else return;
   render();
 });
-document.addEventListener('toggle', ev => { if (ev.target.className === 'numbers') numbersOpen = ev.target.open; }, true);
+document.addEventListener('toggle', ev => { const el = ev.target; if (el.matches?.('.numbers')) el.dataset.deep ? resultsOpen = el.open : tableOpen = el.open; }, true);

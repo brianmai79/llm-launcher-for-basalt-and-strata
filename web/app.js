@@ -374,7 +374,7 @@ const VIEW = {
       ${part('Sul PC', here)}${part('Provati in passato', old)}${hiding() ? '' : sectioned(rest).map(([t, l]) => part(t, l.map(g => g.list.find(x => x.id === sel.id) || g.best))).join('')}</section>
       <section class="panel hero" aria-label="Modello scelto"><div>${pill(m.engine)}<h2>${esc(m.name)}</h2>${m.past ? '<p class="muted">Non è più sul PC né negli elenchi: restano i risultati delle prove.</p>' : versions(m)}<p>${repoLink(m)}</p>${actions(m)}${m.past ? '' : whyLine(m)}</div>
       <div><div class="big">${s ? s.right ?? '?' : num(m.gib)}</div><p class="muted">${s ? `risposte giuste su 12${r ? `, ${num(Math.round(average(r)))} token al secondo` : ''}` : 'GiB di pesi'}</p></div></section>
-      ${mapPanel(m)}${drafterPanel(m)}${resultPanel(m)}${usedLine(m)}<section class="panel wide" aria-label="Disco">${diskTable(m, ofModel(m))}</section>`;
+      ${mapPanel(m)}${resultPanel(m)}${usedLine(m)}<section class="panel wide" aria-label="Disco">${diskTable(m, ofModel(m))}</section>`;
   },
 };
 
@@ -405,7 +405,7 @@ function render() {
   paintLive();
   (sel.view === 'cruscotto' ? $('main') : $('steps')).after($('file'));
   // la pagina si ridisegna: chi usa la tastiera resta dov'era
-  const find = k => [...document.querySelectorAll('[data-k]')].find(x => x.dataset.k === k), same = key && (find(key) || (key.startsWith('to:') && find(`view:${key.slice(3)}`))); // to: porta a un'altra vista
+  const find = k => [...document.querySelectorAll('[data-k]')].find(x => x.dataset.k === k), same = key && (find(key) || (key.startsWith('to:') && find(`view:${key.slice(3)}`)) || (key.startsWith('into:') && find('level:2'))); // to: porta a un'altra vista
   same?.focus({ preventScroll: true });
   if (caret != null && same) same.setSelectionRange(caret, caret);
 }

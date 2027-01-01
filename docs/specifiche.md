@@ -262,7 +262,7 @@ Tre viste, con motore, modello e vista nell'indirizzo (`#motore/modello/vista`):
 
 - Cruscotto: a sinistra tre passi (motore, modello, harness) e il tasto «Avvia»; a destra memoria, parametri, risultati e file di configurazione. Sopra, il catalogo del motore e i repository seguiti.
 - Mappa: una barra per ogni modello dei due motori, con la memoria divisa per posto.
-- Banco prova: schede dei modelli provati, grafico delle risposte rispetto alla velocità (un punto per modello), grafico di precisione e velocità con e senza drafter (un segno per modello e drafter, una riga per modello, segni e righe diversi per motore; copia più piccola nel Cruscotto), avvio di una prova.
+- Banco prova: schede dei modelli provati; un grafico di precisione e velocità a tre livelli (tutti i modelli: un segno per modello e drafter, visione spenta; modello scelto: un segno per drafter, contesto e visione; singole prove), segni e righe diversi per motore, filtri per motore, testo e contesto; tabella dei risultati, con le barre negli ultimi due livelli; avvio di una prova. Nel Cruscotto c'è una copia più piccola del primo livello.
 
 La barra in alto mostra scheda e RAM, i quattro passi della catena e la velocità dal vivo.
 
@@ -279,7 +279,7 @@ Solo tema scuro. Il carattere è Bahnschrift, poi Segoe UI, con cifre della stes
 | Valore di default | `#b3a6fa` |
 | Cruscotto, Mappa, Banco prova | `#8fb4dc`, `#83bdb0`, `#cf9fbd`, mescolati a fondi e titoli |
 
-I tasti dei motori hanno una tinta del colore del motore, che diventa piena con il testo scuro quando il motore è scelto. Nei grafici il bordo è il motore, il riempimento è la famiglia e la versione del modello, la forma è il drafter. Le risposte giuste hanno tre colori: 12 e 11 verde, da 10 a 8 arancione, il resto rosso.
+I tasti dei motori hanno una tinta del colore del motore, che diventa piena con il testo scuro quando il motore è scelto. Nel grafico il colore è il motore (segni pieni e righe continue per Basalt, segni vuoti e righe tratteggiate per Strata) e la forma è il drafter. Le barre della velocità hanno il colore del modello: una tinta per famiglia, un tono per versione. Le risposte giuste hanno tre colori: 12 e 11 verde, da 10 a 8 arancione, il resto rosso.
 
 I tasti sono alti almeno 44 pixel, il fuoco della tastiera si vede sempre, le animazioni si fermano con l'impostazione di sistema per ridurre il movimento, e la pagina funziona da 420 pixel di larghezza.
 

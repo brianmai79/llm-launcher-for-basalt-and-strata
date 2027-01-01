@@ -126,13 +126,13 @@ Il Banco prova si apre con i modelli di Basalt e di Strata insieme: quelli sul P
 
 ![Banco prova con una scheda per modello, rosa per Basalt e ambra per Strata, e sotto i modelli provati in passato](docs/img/it/models.png)
 
-Sotto le schede, un solo grafico mostra risposte giuste e velocità, per tutti e due i motori. La zona verde parte da 10 risposte giuste su 12 e 100 token al secondo. Il modello che scegli risalta sugli altri, qui e nel secondo grafico.
+Sotto le schede, un solo grafico mostra risposte giuste e velocità per tutti e due i motori. Ogni segno è un modello con un certo drafter, o senza, e una riga unisce i segni dello stesso modello: così vedi quanta velocità aggiunge il drafter e se le risposte cambiano. Basalt ha segni pieni e righe continue, Strata segni vuoti e righe tratteggiate. La zona verde parte da 10 risposte giuste su 12 e 100 token al secondo. Nel Cruscotto c'è una copia più piccola del grafico.
 
-![Grafico delle risposte giuste rispetto ai token al secondo, con la zona giusta in verde](docs/img/it/answers.png)
+![Grafico di precisione e velocità di tutti i modelli, con una riga per modello e la zona giusta in verde](docs/img/it/answers.png)
 
-Il secondo grafico mostra cosa cambia con il drafter. Ogni segno è un modello con un certo drafter, o senza, e una riga unisce i segni dello stesso modello: così vedi quanta velocità aggiunge il drafter e se le risposte cambiano. Basalt ha segni pieni e righe continue, Strata segni vuoti e righe tratteggiate. Nel Cruscotto ce n'è una copia più piccola.
+Clicca un segno per vedere solo quel modello, con ogni combinazione di drafter, contesto e visione che hai provato. Un altro passo mostra le prove una per una. In tutti e due i livelli la tabella sotto ha barre colorate per le risposte giuste e per la velocità in ogni testo.
 
-![Grafico di precisione e velocità con e senza drafter, con una riga per modello](docs/img/it/drafters.png)
+![Dettaglio di un modello: il grafico con un segno per drafter e contesto, e la tabella con le barre colorate](docs/img/it/detail.png)
 
 ### Seguire le novità
 

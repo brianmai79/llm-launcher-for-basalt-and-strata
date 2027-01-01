@@ -262,7 +262,7 @@ Three views, with engine, model and view in the address (`#engine/model/view`):
 
 - Dashboard: three steps on the left (engine, model, harness) and the "Start" button; on the right memory, parameters, results and configuration file. Above, the engine's catalogue and the followed repositories.
 - Map: one bar for each model of both engines, with memory divided by place.
-- Test bench: cards of tested models, chart of answers against speed (one point per model), chart of accuracy and speed with and without a drafter (one mark per model and drafter, one line per model, marks and lines that differ by engine; smaller copy in the Dashboard), start of a test.
+- Test bench: cards of tested models; one chart of accuracy and speed with three levels (all models: one mark per model and drafter, vision off; selected model: one mark per drafter, context and vision; single tests), marks and lines that differ by engine, filters for engine, text and context; table of results, with bars in the last two levels; start of a test. The Dashboard has a smaller copy of the first level.
 
 The bar at the top shows card and RAM, the four steps of the chain and the live speed.
 
@@ -279,7 +279,7 @@ Dark theme only. The font is Bahnschrift, then Segoe UI, with figures of equal w
 | Default value | `#b3a6fa` |
 | Dashboard, Map, Test bench | `#8fb4dc`, `#83bdb0`, `#cf9fbd`, mixed into backgrounds and titles |
 
-The engine buttons have their engine's colour as a tint, and as a full fill with dark text when chosen. In charts the outline is the engine, the fill is the model family and version, the shape is the drafter. Correct answers have three colours: 12 and 11 green, 10 to 8 orange, the rest red.
+The engine buttons have their engine's colour as a tint, and as a full fill with dark text when chosen. In the chart the colour is the engine (filled marks and solid lines for Basalt, hollow marks and dashed lines for Strata) and the shape is the drafter. Speed bars use the model's colour: one hue per family, one shade per version. Correct answers have three colours: 12 and 11 green, 10 to 8 orange, the rest red.
 
 Buttons are at least 44 pixels high, keyboard focus is always visible, animations stop with the system's reduced-motion setting, and the page works from 420 pixels wide.
 
