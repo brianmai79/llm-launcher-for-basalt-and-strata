@@ -181,7 +181,7 @@ def _engine_dirs():
 
 def watched():
     found = list(_known())
-    return [CONTROL / "VERSION", LOCAL / "Strata/components/control/active.json", FEED, *_engine_dirs(), *(p for p, _ in found), *(w for _, j in found for w in _weights(_flags(j["args"])))]
+    return [CONTROL / "VERSION", LOCAL / "Strata/components/control/active.json", FEED, *_engine_dirs(), *(p for p, _ in found), *(w for _, j in found for w in _parts(j))]
 
 
 def _numbers(v):
@@ -390,6 +390,15 @@ def _weights(flags):
     return [Path(flags[k]) for k in ("model", "native", "ple-gguf") if _is_path(flags.get(k))]
 
 
+def _parts(j):
+    """I pesi con tutte le loro parti: il profilo nomina solo la prima. Di Qwen4 no: la seconda e' la tabella, che sta a parte e puo' venire da un altro modello."""
+    out = _weights(_flags(j["args"]))
+    for p in [] if j.get("arch") == "qwen4exp_q4_lite" else list(out):
+        if got := re.fullmatch(r"(.+-)00001(-of-(\d{5})\.gguf)", p.name):
+            out += [p.with_name(f"{got[1]}{i:05}{got[2]}") for i in range(2, int(got[3]) + 1)]
+    return list(dict.fromkeys(out))
+
+
 def _saved_plan(profile):
     try:
         p = {k: round(profile["nemochonk_plan"][k], 1) for k in ("vram_use_gib", "ram_use_gib", "ssd_gib")}
@@ -424,12 +433,11 @@ def list_models(hw, remote, install_dir=None, fits=None, catalogue=()):
     offered = {c["tag"].lower(): _row(c, published) for c in catalogue}
     out, ask = [], []
     for path, j in _known(install_dir):
-        f = _flags(j["args"])
-        files = _weights(f)
+        files = _parts(j)
         gone = [p.name for p in files if not p.is_file()]
         if gone and j.get("launcher"):  # torna tra quelli da scaricare
             continue
-        size = sum(p.stat().st_size for p in files if p.is_file())
+        size, counted = (sum(p.stat().st_size for p in l if p.is_file()) for l in (files, _weights(_flags(j["args"]))))  # le misure gia' fatte valgono per i byte dei file nominati
         gib = None if gone else round(size / GIB, 1) or None
         # il profilo di un modello del catalogo si chiama come lui; quello di un file tuo si riconosce dal file
         c = offered.pop(path.stem.removeprefix("strata-").lower(), None)
@@ -440,7 +448,7 @@ def list_models(hw, remote, install_dir=None, fits=None, catalogue=()):
         m = {"id": f"installato/{path.stem if j.get('launcher') else name}", "engine": "strata", "group": r["repo"] if r else f"installato/{name}", "name": f"{c['title']} {c['version']}" if c and shown == name else shown,
              "version": name, "author": r["author"] if r else "installato", "repo": r["repo"] if r else None, "gib": gib or (r and r["gib"]),
              "path": None if gone else str(path), "note": f"Strata ha il profilo, ma sul disco non c'è più {', '.join(gone)}." if gone else "",
-             "is_new": False, "updated": r and r["updated"], "needs_update": False, "fit": _saved_plan(j), "files": r["files"] if r else [], "local_bytes": size,
+             "is_new": False, "updated": r and r["updated"], "needs_update": False, "fit": _saved_plan(j), "files": r["files"] if r else [], "local_bytes": counted,
              "family": c["family"] if c else j.get("base_family") or j.get("family") or FAMILIES.get(family_of(name)), **({k: c[k] for k in ("pick", "title", "download", "was")} if c else {}),
              "hw": {k: hw.get(k) for k in ("vram_gib", "ram_gib")},
              "profile": {k: j.get(k) for k in KEYS} | {"vision": {k: v.get(k) for k in ("max_tokens", "min_tokens")} if isinstance(v := j.get("vision"), dict) else bool(v), "env": {x["K"]: j["env"].get(x["K"]) for x in DATA["params"] if x.get("At") == "env"} if isinstance(j.get("env"), dict) else {}}}
@@ -1522,8 +1530,8 @@ BESIDE = re.compile(r"(Qwen4-35B-A3B-MTP|NemoChonk-Nano-95B-A7B-(?:DMTP5|Vision)
 
 
 def _used_by_others(model, install_dir):
-    own = _path_key(model["path"] or "")
-    return {_path_key(a) for p, j in _known(install_dir) if _path_key(p) != own for a in [*map(str, j["args"]), j.get("custom_source"), *([j["vision"].get("mmproj")] if isinstance(j.get("vision"), dict) else [])] if _is_path(a)}
+    own = lambda p, j: _path_key(p) == _path_key(model["path"]) if model["path"] else bool(model.get("profile")) and j["model_name"] == model["version"]  # senza path il profilo c'e' ma manca un peso
+    return {_path_key(a) for p, j in _known(install_dir) if not own(p, j) for a in [*map(str, j["args"]), j.get("custom_source"), *([j["vision"].get("mmproj")] if isinstance(j.get("vision"), dict) else [])] if _is_path(a)}
 
 
 def _needed(path, others):
@@ -1550,7 +1558,7 @@ def removable(model, install_dir=None):
         mine = [p for p in map(Path, told.get("put") or []) if p.is_file()]
         kept = [p.name for p in mine if _needed(p, others)]
         return [*(p for p in mine if not _needed(p, others)), Path(model["path"])], f"Resta {', '.join(kept)}, che serve anche ad altri modelli. " if kept else ""
-    weights = _weights(_flags(model["profile"]["args"]))
+    weights = _parts(model["profile"])
     if _is_path(source) and Path(source).is_file():
         ours = _path_key(Path(source).parent.parent) in map(_path_key, _bases()) and "--" in Path(source).parent.name
         beside = [f for f in Path(source).parent.iterdir() if f.is_file() and f != Path(source)]
@@ -1579,7 +1587,10 @@ def leftover(model, install_dir=None):
         return [p for b in _bases() for d, files in groups for p in hub.leftovers(Path(b) / _sub(model) / d, files) if not _needed(p, others)]
     old = {Path(b) / _sub(model): hub.leftovers(Path(b) / _sub(model), model.get("files")) for b in _bases()}  # dove scaricava il launcher prima del catalogo
     new = [_pieces(model, b) for b in _bases()]
-    if not any(new) and not any(old.values()):
+    parts = [p for p in _parts(model["profile"]) if p.is_file()] if model.get("profile") and not model["path"] else []  # un modello a cui manca una parte
+    if [str(p) for p in parts] == [str(Path(str(_flags((model.get("profile") or {}).get("args")).get("ple-gguf"))))]:  # la tabella da sola puo' essere di un altro modello
+        parts = []
+    if not any(new) and not any(old.values()) and not parts:
         return []
     others = _used_by_others(model, install_dir)
     first = Path((model.get("files") or [{"path": ""}])[0]["path"]).name
@@ -1590,7 +1601,7 @@ def leftover(model, install_dir=None):
         if mine and "--" in folder.name and not any(Path(o).parent == Path(_path_key(folder)) for o in others):  # nessun modello installato usa il drafter li' accanto
             mine += [p for p in folder.iterdir() if BESIDE.fullmatch(p.name) and p not in mine]
         found += mine
-    return [p for p in dict.fromkeys(found) if _path_key(p) not in others]
+    return [p for p in dict.fromkeys([*found, *parts]) if _path_key(p) not in others]
 
 
 def update(job, argv=_argv):

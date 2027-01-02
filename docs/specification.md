@@ -168,7 +168,7 @@ Downloads:
 4. The file takes its final name only when size and SHA-256 match the published ones. Files without a published SHA-256 are refused.
 5. File names from the Internet may contain only letters, digits, `_`, `-` and `.`.
 
-Models in Strata's catalogue are downloaded by Strata's installer. Deleting shows the exact files, keeps those another model needs, and refuses files in use.
+Models in Strata's catalogue are downloaded by Strata's installer. Deleting shows the exact files, keeps those another model needs, and refuses files in use. A Strata model is installed if its profile exists and all its weights do, including the `-0000N-of-` parts that the profile doesn't name; the exception is Qwen4, whose table is named separately. The files of a model that isn't installed are in the `rest` field: `gib` is their size, and `cut` is true if one of them stopped halfway (`.part` or `.joining` without the whole file). The periodic check also rereads the list when one of these files disappears.
 
 ## Starting a model
 

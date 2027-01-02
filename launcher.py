@@ -42,6 +42,7 @@ import vault
 
 HERE = Path(__file__).resolve().parent
 TITLES = {"basalt": "Basalt", "strata": "Strata"}
+CUT = re.compile(r"\.(part|joining)(\.|$)")  # un file arrivato a meta'
 WEB = HERE / "web"
 PORTS = range(47900, 47911)
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
@@ -381,6 +382,7 @@ class App:
         self.rescan = False  # utente cambiato mentre c'era un altro lavoro
         self.updates = read_json(self.data / "updates.json", {})
         self.notes = read_json(self.data / "notes.json", {})  # cosa porta l'aggiornamento di ogni motore
+        self.left = []  # file di modelli che non sono installati
         self.updated = set()  # motori aggiornati da quando il launcher e' aperto
         self.params_file, self.browsing = self.data / "params.json", threading.Lock()
         for n, path in self.settings["homes"].items():
@@ -431,10 +433,11 @@ class App:
         for n, f in found.items():  # di un profilo non piu' seguito resta quello che e' sul PC
             f["models"] = [m for m in f["models"] if m["path"] or m.get("pick") or not self._muted(m.get("repo")) or self._rest(n, m)]
         events = changes.record(self.data / "changes.json", self._snapshot(found, versions, now, [r for r in rows if not self._muted(r.get("repo"))], {a for a in cached["authors"] if not self._muted(a)}), datetime.now(timezone.utc).isoformat())
+        left = [p for n, f in found.items() for m in f["models"] for p in self._leftover(n, m)]
         reports = bugs.load(self.data / "bugs.json")
         mine = {n: {"versions": [versions[n], *getattr(e, "engine_versions", list)()], "gpu": now.get("gpu")} for n, e in self.engines.items()}
         with self.lock:
-            self.reports, self.mine = reports, mine
+            self.reports, self.mine, self.left = reports, mine, left
             self.found, self.hw, self.checked_at, self.versions = found, now, cached["checked_at"], versions
             self.authors = [a for a in cached["authors"] if a not in hf.OFFICIAL and not self._muted(a)]
             self.authors = [*(a for a in hf.OFFICIAL if a in cached["authors"]), *self.authors] or cached["authors"]
@@ -523,6 +526,8 @@ class App:
             self.refresh()
             if versions != self.versions and self.settings["check_days"]:
                 self.start_scan({})
+        elif not all(p.exists() for p in self.left):  # cancellati a mano; di quanto crescono non importa
+            self.refresh()
         self.before = now
         if self.settings["check_days"] and not self.asked and all(r["version"] != release.NUMBER for r in self.releases):
             self.asked = True  # le note di questa versione, se non le ha lette quella di prima
@@ -1319,10 +1324,15 @@ class App:
             return int(100 * (total - left) / total) if total else 0
         return files.partial(e.folder_for(m), m["files"]) if m.get("files") and (not m["path"] or m.get("newer")) and hasattr(e, "folder_for") else 0
 
-    def _rest(self, n, m):
-        """C'e' qualcosa di un download non arrivato in fondo."""
+    def _leftover(self, n, m):
         e = self.engines[n]
-        return not m["path"] and hasattr(e, "leftover") and bool(e.leftover(m))
+        return e.leftover(m) if not m["path"] and hasattr(e, "leftover") else []
+
+    def _rest(self, n, m):
+        """I file di un modello che non e' installato. cut = un download fermo a meta' di un file; senza, sono interi: di solito li lascia chi toglie il modello da Strata tenendo i file."""
+        left = self._leftover(n, m)
+        whole = [p.name + "." for p in left if not CUT.search(p.name)]
+        return {"cut": any(CUT.search(p.name) and not p.name.startswith(tuple(whole)) for p in left), "gib": max(.1, round(sum(p.stat().st_size for p in left if p.exists()) / files.GIB, 1))} if left else None
 
     def _key_from(self, n, m):
         """Da dove arriva la chiave API, mai la chiave. None = il motore non la chiede."""

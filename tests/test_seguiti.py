@@ -68,6 +68,12 @@ class SeguitiTest(unittest.TestCase):
         r = subprocess.run([NODE, "--check", "-"], input=page, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_uno_stile_che_toglie_dal_suo_posto_vale_in_un_file_solo(self):
+        web = Path(__file__).parent.parent / "web"  # .who del grafico spostava anche i nomi dei repository e dei dischi
+        loose = set(re.findall(r"(?:^|\} )\.([\w-]+) \{ position: (?:absolute|fixed)", (web / "style.css").read_text(encoding="utf-8"), re.M))
+        used = {c: [p.name for p in web.glob("*.js") if re.search(rf'class="(?:[^"]* )?{re.escape(c)}[ "]', p.read_text(encoding="utf-8"))] for c in loose}
+        self.assertEqual({c: n for c, n in used.items() if len(n) > 1}, {})
+
     def test_profili_seguiti(self):
         ms = [model("basalt", "ukisai/A", "A-1"), model("strata", "ukisai/B", "B-1"), model("strata", "ukisai/B", "B-2"), model("basalt", "piaciuto/M", "M-1"), model("basalt", "lasciato/L", "L-1", path="x")]
         s = state(ms, hidden=[{"repo": "ukisai/C", "author": "ukisai", "base": "", "kind": "MLX"}], settings={"follow": ["UkisAI", "nuovo", "terzo/solo"], "mute": ["lasciato"]})

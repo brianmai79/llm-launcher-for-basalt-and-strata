@@ -48,6 +48,29 @@ class Catena(unittest.TestCase):
         self.assertEqual(show(idle, job={"running": True, "name": "Prova di M", "engine": "strata"})[0], "")
         self.assertEqual(show({**idle, "of": "basalt"})[0], "")
 
+    def test_ferma_e_colorato_solo_con_un_modello_caricato(self):
+        show = lambda on: self.page("stopBtn('strata')", on=on)
+        self.assertEqual(show({}), "")
+        self.assertIn("btn halt", show({"strata": MINE}))
+        self.assertIn("Spegni Strata", show({"strata": MINE}))
+        idle = show({"strata": {**MINE, "mine": False, "slug": None}})  # l'app di Strata aperta senza un modello
+        self.assertIn("Spegni Strata", idle)
+        self.assertNotIn("halt", idle)
+
+    def test_i_file_rimasti_non_sono_un_download_a_meta(self):
+        setup = "sel.view = 'banco'; S.support = {installed: true}; S.settings = {chosen: []}; "
+        show = lambda **m: re.sub(r"<[^>]+>", " ", self.page(setup + "actions(M)", path=None, gib=20, downloadable=True, pick={}, **m))
+        self.assertIn("Scarica 20 GiB", show(partial=0, rest=None))
+        cut = show(partial=40, rest={"cut": True, "gib": 8})
+        for want in ("Riprendi il download (40%)", "Elimina la parte scaricata", "8 GiB dei suoi file"):
+            self.assertIn(want, cut)
+        self.assertIn("Riprendi il download…", show(partial=0, rest={"cut": True, "gib": 8}))
+        whole = show(partial=100, rest={"cut": False, "gib": 20})
+        for want in ("Installa di nuovo…", "Elimina i file rimasti"):
+            self.assertIn(want, whole)
+        self.assertNotIn("Riprendi", whole)
+        self.assertIn("Scarica ciò che manca (5%)…", show(partial=95, rest={"cut": False, "gib": 19}))
+
     def test_dice_cosa_succede_chiudendo_la_finestra(self):
         show = lambda **k: self.page("closing()", **k)
         self.assertEqual(show(), "")

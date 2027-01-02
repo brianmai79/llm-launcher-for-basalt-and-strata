@@ -108,7 +108,7 @@ The left column of the [Dashboard](http://127.0.0.1:47900/) has three steps:
 
 While the model loads, the line on the left turns green one step at a time. At the end the button stays green and says "Started".
 
-Use "Stop" to free the memory. Closing the launcher window does the same after about 10 seconds, so reloading the page does not stop anything. Requests still running are interrupted. If a download or a test is running, it finishes first; a model that is still loading is cancelled. Minimising the window changes nothing, and an engine started by another program stays on.
+Use "Stop" to free the memory. Closing the launcher window does the same after about 10 seconds, so reloading the page does not stop anything. Requests still running are interrupted. If a download or a test is running, it finishes first; a model that is still loading is cancelled. Minimising the window changes nothing, and an engine started by another program stays on. The button is red while a model is loaded.
 
 ### Going back to your own account
 
@@ -257,6 +257,8 @@ The download only starts if it leaves at least 5 GiB free. If you interrupt it, 
 If the engine or model repository has an open issue saying the model doesn't load, you see a warning before downloading or starting it.
 
 "Delete from the PC" removes the files permanently. It lists the files and the space you get back, then asks you to confirm. If an engine or another program is using the files, the launcher says so and deletes nothing.
+
+You can also delete a model in the Strata app or from Windows Explorer, and the launcher updates its list within a few seconds. Strata can remove a model and keep its files. In that case the launcher no longer counts it as installed, tells you how many GiB are still on the PC and offers "Install again" or "Download what's missing", which reuse those files, and "Delete the leftover files". "Resume the download" appears only if a download stopped partway through a file. Basalt has no delete command: a model is gone when its `.basalt` file is.
 
 ### Unofficial Strata versions
 

@@ -309,6 +309,17 @@ class FromTheApp(Base):
         self.assertEqual([p.name for p in self.dir.iterdir() if p.is_file()], ["altro.gguf"])
         self.assertFalse(app.state({})["engines"]["basalt"]["models"][0]["rest"])
 
+    def test_whole_files_left_behind_are_told_apart_from_a_stopped_download(self):
+        two = {**FILE, "path": "due.gguf"}
+        (self.dir / "modello.basalt").write_bytes(BODY)
+        rest = lambda: self.app(files=[FILE, two]).state({})["engines"]["basalt"]["models"][0]["rest"]
+        self.assertEqual(rest(), {"cut": False, "gib": 0.1})
+        old = self.dir / "modello.basalt.deadbeef.part"  # il file poi e' arrivato: la parte vecchia non conta
+        old.write_bytes(b"x")
+        self.assertFalse(rest()["cut"])
+        files.part_of(self.dir, two).write_bytes(b"x")
+        self.assertTrue(rest()["cut"])
+
     def test_a_file_another_stopped_download_needs_stays(self):
         one, two, both = ({**FILE, "path": f"{n}.gguf"} for n in ("uno", "due", "tabella"))
         app = self.app(files=[one, both])

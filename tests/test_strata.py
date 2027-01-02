@@ -203,7 +203,30 @@ class ListTest(unittest.TestCase):
         m = next(m for m in self.models() if m["version"] == UKISAI)
         self.assertIsNone(m["path"])
         self.assertIn(gone.name, m["note"])
+        self.assertEqual(strata.leftover(m, self.dir), [])  # la tabella, da sola, puo' essere di un altro modello
         self.assertTrue(all(x["path"] for x in self.models() if x["version"] != UKISAI))
+
+    def test_a_model_in_more_files_without_one_of_them_is_not_installed(self):
+        folder = self.dir / "parti"
+        folder.mkdir()
+        parts = [folder / f"Glimmer-0000{i}-of-00003.gguf" for i in (1, 2, 3)]
+        for p in parts:
+            p.write_bytes(b"x")
+        said = {"model_name": "glimmer-mio", "args": ["--native", str(parts[0])]}
+        (folder / "strata-mio.json").write_text(json.dumps(said), encoding="utf-8")
+        get = lambda: strata.list_models(HW, [], folder, fits=lambda hw, items: {i["id"]: {"v": "?", "source": "stima"} for i in items})[0]
+        self.assertTrue(get()["path"])
+        self.assertEqual(get()["local_bytes"], 1)  # come quando si contava solo la prima parte: le misure gia' fatte valgono ancora
+        self.assertEqual(set(strata.removable(get(), folder)[0]), set(parts))
+        with mock.patch.object(strata, "INSTALL_DIR", folder):
+            self.assertLessEqual(set(parts), set(strata.watched()))
+        parts[2].unlink()
+        self.assertIsNone(get()["path"])
+        self.assertIn(parts[2].name, get()["note"])
+        self.assertEqual(strata.leftover(get(), folder), parts[:2])  # cio' che resta si puo' ancora eliminare
+        # di Qwen4 la seconda parte e' la tabella, che il profilo nomina a parte: puo' venire da un altro modello
+        (folder / "strata-mio.json").write_text(json.dumps({**said, "model_name": "qwen4-35b-a3b-mio", "arch": "qwen4exp_q4_lite"}), encoding="utf-8")
+        self.assertTrue(get()["path"])
 
     def test_plan_written_by_strata_counts_only_without_a_new_one(self):
         compact = lambda: next(m for m in self.models() if m["version"] == "nemochonk-compact")["fit"]

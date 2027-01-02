@@ -396,6 +396,24 @@ class AppTest(unittest.TestCase):
         app.watch()
         self.assertEqual(len(e.seen), before + 1)
 
+    def test_files_left_behind_and_deleted_by_hand_leave_the_list(self):
+        left, e = self.dir / "resto.gguf", FakeEngine([])
+        left.write_bytes(b"x")
+        e.list_models = lambda *a, **k: [{"id": "a", "engine": "strata", "repo": "x/a", "path": None, "fit": {"v": "ok"}}] if left.exists() else []
+        e.leftover = lambda m: [left] if left.exists() else []
+        app = self.app(basalt=FakeEngine([]), strata=e)
+        app.set_settings({"check_days": 0})
+        app.watch()
+        rev = app.live({})["revision"]
+        left.write_bytes(b"xx")  # un download che cresce non fa rileggere niente
+        app.watch()
+        app.watch()
+        self.assertEqual((app.live({})["revision"], len(app.found["strata"]["models"])), (rev, 1))
+        left.unlink()
+        for _ in range(4):
+            app.watch()
+        self.assertEqual((app.live({})["revision"], app.found["strata"]["models"]), (rev + 1, []))  # una rilettura sola
+
     def test_a_new_engine_version_is_noticed_and_told(self):
         e = FakeEngine([])
         f = self.dir / "version.txt"

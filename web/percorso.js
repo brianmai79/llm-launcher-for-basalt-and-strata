@@ -132,17 +132,18 @@ function closing() {
   const again = live.codex.app !== 'chiusa' && ENGINES[live.codex.provider] ? '<p class="small muted">Codex Desktop è aperto: poi riaprilo.</p>' : '';
   return `<p class="small muted">Se chiudi questa finestra, il modello si spegne e gli harness tornano alle tue impostazioni.</p>${again}`;
 }
+// colorato solo con un modello caricato: l'app di Strata tiene la porta anche senza
+const stopBtn = n => live.on[n] ? `<button class="btn ${live.on[n].slug ? 'halt' : ''}" data-act="stop" data-on="${n}" data-k="off:${n}">Spegni ${ENGINES[n]}</button>` : '';
 function routeBar() {
   if (!live?.codex) return;
   keepHarness();
   const m = S && current(), r = route(), c = conf(), k = sel.engine, others = Object.keys(ENGINES).filter(x => x !== k && live.on[x]);
-  const off = n => live.on[n] ? `<button class="btn" data-act="stop" data-on="${n}" data-k="off:${n}">Spegni ${ENGINES[n]}</button>` : '';
   const aligned = r.linked === 'ok', values = harness === 'pi' ? [['"id"', c.model && `"${c.model}"`], ['"baseUrl"', c.url && `"${c.url}"`], ['"apiKey"', c.key && '***'], ['"contextWindow"', c.context]].filter(v => v[1])
     : harness === 'claude' ? [['"ANTHROPIC_MODEL"', c.model && `"${c.model}"`], ['"ANTHROPIC_BASE_URL"', c.url && `"${c.url}"`], ['"ANTHROPIC_AUTH_TOKEN"', c.key && '***'], ['"CLAUDE_CODE_MAX_CONTEXT_TOKENS"', c.context && `"${c.context}"`]].filter(v => v[1])
     : isOc() ? [['"model"', c.model && `"${c.provider}/${c.model}"`], ['"baseURL"', c.url && `"${c.url}"`], ['"apiKey"', c.key && '***'], ['"context"', c.context]].filter(v => v[1]) : [['model', c.model && `"${c.model}"`], ['model_provider', c.provider && `"${c.provider}"`], ['model_context_window', c.context]].filter(v => v[1]);
   const h = harnessRow(r), s = m ? stages(m).map(x => row(x)) : [row(motorRow(k)), '', row([r.file[0], `${fileName()} di ${tool()}`, r.file[1]]), row([h[1], h[0], h[2]])], buttons = `<div class="actions"><button class="btn" id="file-show" data-k="file-show" aria-expanded="${fileOpen}" aria-controls="file">${fileOpen ? 'Nascondi il file' : 'Mostra il file'}</button>${r.to.map(n => `<button class="btn ${aligned ? '' : 'main'}" data-act="align" data-on="${n}" data-k="align:${n}">Allinea ${tool()}${r.to.length > 1 ? ` a ${ENGINES[n]}` : ''}</button>`).join('')}</div>`;
   const lines = `<p class="mono" translate="no">${esc(c.path)}</p>${values.length ? `<pre class="mono code">${values.map(([n, v]) => esc(`${n}${n[0] === '"' ? ':' : ' ='} ${v}`)).join('\n')}</pre>` : '<p class="muted">Nessun modello scritto nel file.</p>'}`;
-  const offs = `<div class="actions">${off(k)}${others.map(off).join('')}</div>${closing()}`, rest = [r.app, r.shell].filter(x => x[0] !== harnessRow(r)[0]).map(x => row([x[1], x[0], x[2]])).join('');
+  const offs = `<div class="actions">${stopBtn(k)}${others.map(stopBtn).join('')}</div>${closing()}`, rest = [r.app, r.shell].filter(x => x[0] !== harnessRow(r)[0]).map(x => row([x[1], x[0], x[2]])).join('');
   // nel Cruscotto motore, harness e file hanno i loro riquadri; nelle altre viste stanno qui
   if (!$('g-engine')) { s[0] += others.map(n => row(motorRow(n))).join('') + offs; s[2] += lines + buttons; s[3] += rest; }
   s[1] += '<div id="pace"></div>';

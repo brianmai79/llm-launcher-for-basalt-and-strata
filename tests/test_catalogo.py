@@ -106,6 +106,17 @@ class FilesTest(Temp):
             self.put(self.dir / f"install/strata-{d[:4]}.json").write_text(json.dumps({"model_name": d[:4], "args": ["--native", str(w[0])]}), encoding="utf-8")
             self.assertEqual(strata.leftover(m), [])
 
+    def test_a_model_without_a_part_can_still_be_deleted(self):
+        names = [f"Muse-0000{i}-of-00002.gguf" for i in (1, 2)]
+        c = entry("IQ3_S", gib=1 / GIB * 1000, parts=2)
+        c["files"] = [{**f, "name": n, "path": n} for f, n in zip(c["files"], names)]
+        w = self.put(self.dir / "Models/glimmer" / names[0], c["files"][0]["bytes"])
+        self.put(self.dir / "install/strata-glimmer-iq3_s.json").write_text(json.dumps({"model_name": "glimmer-iq3_s", "args": ["--native", str(w)]}), encoding="utf-8")
+        m, = self.rows([c])
+        self.assertEqual((m["path"], strata.leftover(m)), (None, [w]))
+        self.put(self.dir / "install/strata-altro.json").write_text(json.dumps({"model_name": "altro", "args": ["--native", str(w)]}), encoding="utf-8")
+        self.assertEqual(strata.leftover(m), [])  # serve a un altro
+
     def test_a_stopped_install_resumes_in_its_folder(self):
         m, other = self.row(), self.dir / "altra"
         with mock.patch.object(strata, "FOLDERS", [self.dir / "prima", other]):

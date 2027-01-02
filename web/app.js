@@ -167,15 +167,17 @@ function actions(m) {
   // il pulsante porta con sé il suo modello: la scelta può cambiare prima che la pagina si ridisegni
   const btn = (act, text, more = '') => `<button class="btn ${more}" data-act="${act}" data-on="${sel.engine}" data-id="${esc(m.id)}" data-k="a:${act}">${text}</button>`;
   const on = live?.on[sel.engine], out = [];
-  if (m.path && on?.mine && on.id === m.id) out.push(btn('stop', 'Spegni', 'main'));
+  if (m.path && on?.mine && on.id === m.id) out.push(btn('stop', 'Spegni', 'halt'));
   else if (m.path && m.fit.v !== 'no' && !m.needs_update) { if (sel.view !== 'cruscotto') out.push(btn('start', 'Avvia', 'main')); }
   if (canGet(m)) {
-    out.push(btn('download', m.partial ? `Riprendi il download (${m.partial}%)…` : m.newer ? 'Scarica la nuova versione…' : `Scarica ${num(m.gib)} GiB…`, m.path ? '' : 'main'));
+    const get = m.newer || m.rest?.cut ? m.partial ? `Riprendi il download (${m.partial}%)…` : m.newer ? 'Scarica la nuova versione…' : 'Riprendi il download…'
+      : m.partial === 100 ? 'Installa di nuovo…' : m.partial ? `Scarica ciò che manca (${100 - m.partial}%)…` : `Scarica ${num(m.gib)} GiB…`;
+    out.push(btn('download', get, m.path ? '' : 'main'));
   }
   if (sel.view === 'banco' && m.path) out.push('<button class="btn" id="tune-open" data-k="a:tune">Parametri del motore</button>');
   if (m.path && m.fit.v !== 'no' && !m.needs_update) out.push(`<button class="btn" data-trial="${esc(m.id)}" data-k="a:trial">Prova…</button>`);
-  if (m.path || m.rest) out.push(btn('delete', m.path ? 'Elimina dal PC' : 'Elimina la parte scaricata'));
-  return out.length ? `<div class="actions">${out.join('')}</div>` : '';
+  if (m.path || m.rest) out.push(btn('delete', m.path ? 'Elimina dal PC' : m.rest.cut ? 'Elimina la parte scaricata' : 'Elimina i file rimasti'));
+  return (m.rest ? `<p class="small muted">Non è installato, ma ${num(m.rest.gib)} GiB dei suoi file sono ancora sul PC.</p>` : '') + (out.length ? `<div class="actions">${out.join('')}</div>` : '');
 }
 const ASK = { download: 'Scarica lo stesso', start: 'Avvia lo stesso', bench: 'Prova lo stesso', stop: 'Spegni', delete: 'Elimina', update: 'Aggiorna il motore' };
 function confirmed(text, yes) {

@@ -104,7 +104,7 @@ La Mappa mette in un elenco solo i modelli di Basalt e di Strata, ognuno con il 
 
 ### Scaricare i modelli
 
-Prima di scaricare vedi lo spazio libero su ogni disco, adesso e dopo, e puoi cambiare cartella. La finestra elenca anche cosa si scarica: il modello e il suo drafter, il modello piccolo che lo rende più veloce. Il drafter può stare dentro il file del modello o essere un file a parte, e allora si conta anche il suo peso. Un download interrotto riprende da dove era arrivato, e alla fine il launcher controlla i file e se il drafter c'è. I modelli di Strata li scarica e li controlla il suo programma di installazione.
+Prima di scaricare vedi lo spazio libero su ogni disco, adesso e dopo, e puoi cambiare cartella. La finestra elenca anche cosa si scarica: il modello e il suo drafter, il modello piccolo che lo rende più veloce. Il drafter può stare dentro il file del modello o essere un file a parte, e allora si conta anche il suo peso. Un download interrotto riprende da dove era arrivato, e alla fine il launcher controlla i file e se il drafter c'è. I modelli di Strata li scarica e li controlla il suo programma di installazione. Se elimini un modello dall'app di Strata o da Esplora file, il launcher se ne accorge; se i suoi file sono ancora sul PC, dice quanto occupano e ti permette di riusarli o eliminarli.
 
 Se una segnalazione aperta su GitHub o Hugging Face dice che un modello non si carica, un avviso compare prima di scaricarlo o avviarlo.
 

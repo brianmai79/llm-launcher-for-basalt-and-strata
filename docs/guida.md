@@ -108,7 +108,7 @@ Quando si può partire, «Avvia» lampeggia in verde. Sotto al tasto c'è l'elen
 
 Durante il caricamento la linea a sinistra diventa verde un passo alla volta. Alla fine il tasto resta verde e dice «Avviato».
 
-Per liberare la memoria usa «Spegni». Chiudere la finestra del launcher fa lo stesso dopo circa 10 secondi, quindi ricaricare la pagina non spegne niente. Le richieste in corso si interrompono. Se c'è un download o una prova, prima finisce; un modello che si sta ancora caricando si annulla. Ridurre la finestra a icona non cambia nulla, e un motore avviato da un altro programma resta acceso.
+Per liberare la memoria usa «Spegni». Chiudere la finestra del launcher fa lo stesso dopo circa 10 secondi, quindi ricaricare la pagina non spegne niente. Le richieste in corso si interrompono. Se c'è un download o una prova, prima finisce; un modello che si sta ancora caricando si annulla. Ridurre la finestra a icona non cambia nulla, e un motore avviato da un altro programma resta acceso. Il pulsante è rosso quando un modello è caricato.
 
 ### Tornare al tuo account
 
@@ -257,6 +257,8 @@ Il download parte solo se dopo restano almeno 5 GiB liberi. Se lo interrompi, ri
 Se nei repository del motore o del modello c'è una segnalazione aperta che dice che non si carica, compare un avviso prima di scaricare o avviare.
 
 «Elimina dal PC» cancella i file per sempre. Prima elenca i file e lo spazio che si libera, e chiede conferma. Se un motore o un altro programma sta usando i file, il launcher lo dice e non elimina niente.
+
+Puoi eliminare un modello anche dall'app di Strata o da Esplora file: il launcher aggiorna l'elenco in pochi secondi. Strata può togliere un modello e tenere i suoi file. In quel caso il launcher non lo conta più tra gli installati, dice quanti GiB sono ancora sul PC e propone «Installa di nuovo» o «Scarica ciò che manca», che riusano quei file, e «Elimina i file rimasti». «Riprendi il download» compare solo se un download si è fermato a metà di un file. Basalt non ha un comando per eliminare: un modello non c'è più quando non c'è più il suo file `.basalt`.
 
 ### Versioni di Strata non ufficiali
 

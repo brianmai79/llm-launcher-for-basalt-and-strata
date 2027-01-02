@@ -168,7 +168,7 @@ Download:
 4. Il file prende il nome definitivo solo quando dimensione e SHA-256 sono quelli pubblicati. I file senza uno SHA-256 pubblicato si rifiutano.
 5. I nomi dei file che arrivano da Internet possono avere solo lettere, cifre, `_`, `-` e `.`.
 
-I modelli del catalogo di Strata li scarica il suo programma di installazione. L'eliminazione mostra i file esatti, tiene quelli che servono a un altro modello e rifiuta quelli in uso.
+I modelli del catalogo di Strata li scarica il suo programma di installazione. L'eliminazione mostra i file esatti, tiene quelli che servono a un altro modello e rifiuta quelli in uso. Un modello di Strata è installato se c'è il suo profilo e ci sono tutti i suoi pesi, comprese le parti `-0000N-of-` che il profilo non nomina; fa eccezione Qwen4, dove la tabella è nominata a parte. I file di un modello non installato sono nel campo `rest`: `gib` è il loro peso, `cut` è vero se uno è fermo a metà (`.part` o `.joining` senza il file intero). Il controllo periodico rilegge l'elenco anche quando uno di questi file sparisce.
 
 ## Avvio di un modello
 
