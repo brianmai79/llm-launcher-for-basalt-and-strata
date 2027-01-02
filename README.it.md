@@ -32,10 +32,10 @@ Quando esce una versione nuova si aggiorna dalla pagina, e impostazioni e storic
 
 ### Dal repository
 
-Servono Git e Python 3.15. Scarica la versione 1.25:
+Servono Git e Python 3.15. Scarica la versione 1.26:
 
 ```powershell
-git clone --branch v1.25 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
+git clone --branch v1.26 https://github.com/brianmai79/llm-launcher-for-basalt-and-strata.git
 ```
 
 Entra nella cartella creata:
