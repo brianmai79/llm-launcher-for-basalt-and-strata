@@ -158,7 +158,7 @@ Dopo un avvio il launcher salva quanta memoria della scheda e quanta RAM ha pres
 
 ## Modelli: da dove vengono e come si scaricano
 
-L'elenco unisce i file sul PC, i cataloghi dei motori e i repository dei profili Hugging Face che l'utente segue. Per Strata sono ufficiali solo i modelli del suo catalogo. Un repository che porta un pacchetto pronto e un comando di avvio nella sua pagina è offerto come non ufficiale: il comando si legge come testo, se ne tengono solo le opzioni conosciute con una forma valida, e non si esegue mai.
+L'elenco unisce i file sul PC, i cataloghi dei motori e i repository dei profili Hugging Face che l'utente segue. Per Strata sono ufficiali solo i modelli del suo catalogo. Un repository che porta un pacchetto pronto e un comando di avvio nella sua pagina è offerto come non ufficiale: il comando si legge come testo, se ne tengono solo le opzioni conosciute con una forma valida, e non si esegue mai. Il suo drafter è spento in partenza; si può scegliere il DFlash 2 di Qwen4-35B-A3B se il file è sul PC, nella sottocartella `dflash2` della cartella dei modelli o dei dati di un altro Qwen4. MTP non è offerto, perché nasce da una versione precisa.
 
 Download:
 

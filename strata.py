@@ -465,6 +465,9 @@ def list_models(hw, remote, install_dir=None, fits=None, catalogue=()):
                  "path": None, "note": "", "is_new": bool(r.get("is_new")), "updated": r["updated"], "needs_update": False, "unofficial": True, "recipe": told, "profile": None, "files": weigh, "fit": None, "family": FAMILIES["qwen4"]}
             out.append(m)
             ask.append(_item(m, _written(m, Path(), Path("tabella.gguf"), None), r["files"][0]["bytes"]) | {"gpu": hw.get("gpu")})
+    for i in ask:
+        if i["own"]:
+            i["near"] = [x["args"] for x in ask if x["family"] == "qwen4" and not x["own"]]
     answers = calc(hw, ask)
     for m in out:
         theirs, plan, got = m.pop("theirs", None), m["fit"], answers[m["id"]]
@@ -593,8 +596,8 @@ def _drafters(model):
         return [*(["auto"] if kind in ("ling", "inkling") else []), "on", "off"] if _has_drafter(p) else ["off"]
     if kind not in ("qwen4", "flashnext"):
         return None
-    if p.get("launcher"):
-        return ["off"]
+    if p.get("launcher"):  # DFlash 2 e' uno solo per tutta la famiglia, e il motore controlla ogni sua proposta; MTP invece nasce da una versione precisa
+        return ["dflash2", "off"] if ready and ready["dflash2"] else ["off"]
     if ready is None and Path(model.get("path") or "").is_file() and not drafted(model):
         return ["off"]
     return ["auto", *(d for d in ("mtp", "dflash2") if ready is None or ready[d]), "off"]
@@ -790,10 +793,12 @@ def params(model, saved):
         loop["note"] = HELP["loop"]
     now, offered = _drafting(p), _drafters(model)
     if now:
-        absent = "Il repository non dà un drafter per questa versione, e quello di un altro modello non è il suo." if p.get("launcher") else f"Il profilo non ha il suo drafter ({ONE_DRAFTER.get(kind) or (_get(model, 'drafting') or {}).get('name', 'DFlash 2')})." if offered and not {"on", "mtp", "dflash2"} & set(offered) else ""
+        absent = ("" if "dflash2" in offered else "Strata non ha detto se il drafter DFlash 2 è su questo PC." if model.get("ready") is None else "Può usare DFlash 2, il drafter di Qwen4-35B-A3B. Manca il file: lo scarica l'app di Strata, se scegli DFlash 2 per un Qwen4 del suo catalogo.") if p.get("launcher") else f"Il profilo non ha il suo drafter ({ONE_DRAFTER.get(kind) or (_get(model, 'drafting') or {}).get('name', 'DFlash 2')})." if offered and not {"on", "mtp", "dflash2"} & set(offered) else ""
         get = absent and _get(model, "drafting")
         r = add("drafting", now, offered or OPTIONS["drafting"], main=True, strict=True, name=ONE_DRAFTER.get(kind), **({"get": get} if get else {}))
         r["note"] = absent + ("" if get or not absent else " Accendilo nell'app di Strata, che lo scarica se manca." if not p.get("launcher") else "")
+        if p.get("launcher") and not absent:
+            r["note"] = "DFlash 2 è il drafter di Qwen4-35B-A3B, da cui nasce questo modello. Il motore controlla ogni parola che propone."
         if (model.get("extras") or {}).get("drafting", {}).get("advised") and r["value"] == "off":
             r["note"] = f"{r['note']} Strata, su questa scheda, lo accende nelle installazioni nuove.".strip()
         if _unmeasured(p) and "on" in (offered or []):
@@ -1019,6 +1024,8 @@ def _applied(model, rows):
                 j["user_args"] = _set(j["user_args"], f"--{key}", value)
             if key in ("max-context", "ctx") and "ui_context_chosen" in j:
                 j["ui_context_chosen"] = value is not None
+    if j.get("launcher") and now.get("drafting") == "dflash2" and (pack := (model.get("ready") or {}).get("at")):  # sta tra i dati di un altro Qwen4: Strata lo cercherebbe accanto a questo
+        j["dflash2"] = {"pack": pack, "tap": "block-input"}
     reserve = next((r for r in rows if r["key"] == "vram-reserve-mib"), None)
     if _kind(j) == "qwen4" and now.get("computer") == "work" != was and "vram-reserve-mib" not in _flags(j.get("user_args")) and (not reserve or reserve["value"] in (reserve["profile"], BY_STRATA)):  # come l'app: almeno questa, se non l'hai scritta tu
         had = _flags(j["args"]).get("vram-reserve-mib")
@@ -1168,7 +1175,7 @@ def choices(model, rows, hw):
     if next((r["value"] for r in rows if r["key"] == "loop"), _loop({"args": [], **p})) == "on":  # con Loop Strata tiene spento il drafter, qualunque sia la scelta
         offered = ["off"]
     if offered and "auto" not in offered:
-        auto = offered[0]
+        auto = _drafting(p) if p.get("launcher") else offered[0]
     elif offered and auto not in offered:  # Qwen4 senza i suoi file parte senza; Flash-Next puo' ripiegare sull'altro
         auto = "off" if _kind(p) == "qwen4" or _unmeasured(p) else None
     now = auto if now in ("auto", BY_STRATA) or offered == ["off"] else now

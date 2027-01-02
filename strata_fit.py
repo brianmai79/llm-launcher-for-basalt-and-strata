@@ -107,8 +107,11 @@ def ready(i, qwen4):
         from strata_control import qwen4_family as fam
         own, made = bool(i.get("strata")), layer(i)
         mtp = i.get("mtp") or (made and whole(made[1]) and str(made[1]))
+        exe = drafting.installed_qwen4_engine_exe(i["name"], "cuda")
+        here = drafting.qwen4_pack_ready(folder, exe)
+        at = None if here else next((d for d in map(drafting.data_dir_of, i.get("near") or ()) if drafting.qwen4_pack_ready(d, exe)), None)
         return {"ready": {"mtp": bool(mtp) and fam.mtp_files_missing(mtp, gguf=not own, main=own and Path(mtp).is_dir()) is None,
-                          "dflash2": drafting.qwen4_pack_ready(folder, drafting.installed_qwen4_engine_exe(i["name"], "cuda"))}}
+                          "dflash2": here or bool(at), **({"at": str(drafting.qwen4_pack_path(at, exe, vram_mib=i.get("vram") and i["vram"] * 1024, backend="cuda"))} if at else {})}}
     except Exception:  # regole cambiate: decide il launcher dai file nominati nel profilo
         return {}
 
@@ -265,7 +268,7 @@ def one(i, card, ram):
     family = FAMILIES.get(i.get("family"))
     try:
         got = (family and family(i, card, ram)) or {**blank, "why": "Strata non ha un calcolo di memoria per questo file."}
-        return got | ({"extras": extras({**i, "vram": card})} if i.get("args") else {}) | (ready(i, i["family"] == "qwen4") if i.get("args") and i.get("family") in ("qwen4", "flashnext") else {})
+        return got | ({"extras": extras({**i, "vram": card})} if i.get("args") else {}) | (ready({**i, "vram": card}, i["family"] == "qwen4") if i.get("args") and i.get("family") in ("qwen4", "flashnext") else {})
     except Exception as e:  # una firma cambiata con un aggiornamento non deve nascondere gli altri modelli
         return {**blank, "why": f"Il calcolo di Strata non ha risposto: {type(e).__name__}: {e}"}
 

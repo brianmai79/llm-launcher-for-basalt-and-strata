@@ -86,7 +86,7 @@ L'elenco in alto nel Cruscotto segue il motore scelto. «Modelli di Basalt» ha 
 
 L'elenco di Strata si può guardare anche prima di installarla. In quel caso il launcher propone di scaricare il componente ufficiale di Strata che lo contiene, 65 MB da GitHub.
 
-I modelli che non sono nel catalogo di Strata hanno l'etichetta «Non ufficiale». Se l'autore li pubblica già pronti e dà il comando per avviarli, il launcher li scarica e li avvia con quei parametri, che puoi cambiare. [Come funziona](docs/guida.md#versioni-di-strata-non-ufficiali).
+I modelli che non sono nel catalogo di Strata hanno l'etichetta «Non ufficiale». Se l'autore li pubblica già pronti e dà il comando per avviarli, il launcher li scarica e li avvia con quei parametri, che puoi cambiare. Possono usare anche il drafter DFlash 2 di Qwen4, se è già sul PC. [Come funziona](docs/guida.md#versioni-di-strata-non-ufficiali).
 
 ![Modelli di Strata, con le famiglie a sinistra e le versioni di una famiglia a destra, divise per autore](docs/img/it/catalog.png)
 

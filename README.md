@@ -86,7 +86,7 @@ The list at the top of the Dashboard follows the engine you chose. "Basalt model
 
 You can browse Strata's list before installing it. The launcher then offers to download the official Strata component that contains it, 65 MB from GitHub.
 
-Models that are not in Strata's catalogue are tagged "Unofficial". If the author publishes them ready to use and gives the command that starts them, the launcher can download and start them with those parameters, which you can change. [How it works](docs/guide.md#unofficial-strata-versions).
+Models that are not in Strata's catalogue are tagged "Unofficial". If the author publishes them ready to use and gives the command that starts them, the launcher can download and start them with those parameters, which you can change. They can also use Qwen4's DFlash 2 drafter if it is already on the PC. [How it works](docs/guide.md#unofficial-strata-versions).
 
 ![Strata models, with the model families on the left and the versions of one family on the right, grouped by author](docs/img/en/catalog.png)
 

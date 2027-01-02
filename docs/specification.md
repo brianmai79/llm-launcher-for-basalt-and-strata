@@ -158,7 +158,7 @@ After a start the launcher saves how much card memory and RAM the model really t
 
 ## Models: sources and downloads
 
-The list joins the files on the PC, the engines' catalogues, and the repositories of the Hugging Face profiles the user follows. For Strata only models in its catalogue are offered as official. A repository that brings a ready pack and a start command on its page is offered as unofficial: the command is read as text, only known options with a valid form are kept, and it is never executed.
+The list joins the files on the PC, the engines' catalogues, and the repositories of the Hugging Face profiles the user follows. For Strata only models in its catalogue are offered as official. A repository that brings a ready pack and a start command on its page is offered as unofficial: the command is read as text, only known options with a valid form are kept, and it is never executed. Its drafter starts off; the Qwen4-35B-A3B DFlash 2 can be chosen if the file is on the PC, in the `dflash2` subfolder of the models folder or of another Qwen4's data folder. MTP is not offered, because it is made from one specific version.
 
 Downloads:
 

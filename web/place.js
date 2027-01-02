@@ -32,7 +32,8 @@ function toldParts(m, near) { // da dove arriva ogni file di una versione fuori 
   return `<h3>Cosa scarico</h3><div class="parts" role="status">${partRow('ok', 'Modello già preparato per Strata', `Da ${hub(m.repo, `${esc(m.repo)} ↗`)}`, `${num(m.gib)} GiB`)}
     ${partRow('ok', 'Tokenizer e modello di chat', `Dal modello da cui nasce, ${hub(r.tokenizer.repo, `${esc(r.tokenizer.repo)} ↗`)}`, `+ ${num(r.tokenizer.files.reduce((s, f) => s + f.bytes, 0) / 1e6)} MB`)}
     ${near ? extra(near.table, 'Tabella n-gram') + extra(near.vision, 'Lettore di immagini') : partRow('?', 'Tabella n-gram e lettore di immagini', 'Controllo se sono già sul PC…', '')}
-    ${partRow('?', 'Senza drafter', "L'autore non ne dà uno, e quello di un altro modello non è il suo.", '')}</div>
+    ${m.ready?.dflash2 ? partRow('ok', 'Drafter: DFlash 2, già sul PC', 'È quello di Qwen4-35B-A3B. Parte spento: lo accendi nella voce Drafter.', 'Già qui')
+    : partRow('?', 'Senza drafter', m.ready ? "L'autore non ne dà uno. Può usare DFlash 2 di Qwen4-35B-A3B, che però non è su questo PC." : "L'autore non ne dà uno.", '')}</div>
     <div class="why" role="note">${icon('limite')}<div><p><b>Strata non supporta ufficialmente questa versione.</b> <span class="muted">Potrebbe non caricarsi, o smettere di farlo dopo un aggiornamento.</span></p>${recipeBox(m)}</div></div>`;
 }
 function partsBox(m, d) {

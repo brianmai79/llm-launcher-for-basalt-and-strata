@@ -2,9 +2,11 @@ import copy
 import hashlib
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import files
@@ -12,6 +14,7 @@ import hf
 import launcher
 import recipe
 import strata
+import strata_fit
 from tests import test_support
 
 QUICK = """# Un modello
@@ -206,6 +209,44 @@ class InstallTest(unittest.TestCase):
         self.assertEqual([p for p in (self.base / "x--Pronto-Strata").rglob("*") if p.is_file()], [])
         (m,) = [m for m in self.list(self.row()) if m.get("recipe")]
         self.assertIsNone(m["path"])
+
+    def test_the_drafter_of_the_base_model_can_be_chosen(self):
+        self.write("ufficiale", self.official)
+        (m,) = [m for m in self.list(self.row()) if m.get("recipe")]
+        self.install(m)
+        (m,) = [m for m in self.list(self.row()) if m.get("recipe")]
+        look = lambda saved=None: next(r for r in strata.params(m, saved or {}) if r["key"] == "drafting")
+        m["ready"] = None
+        self.assertEqual((look()["options"], "Manca il file" in look()["note"]), (["off"], False))
+        m["ready"] = {"mtp": True, "dflash2": False}
+        self.assertEqual((look()["options"], "Manca il file" in look()["note"]), (["off"], True))
+        m["ready"] = {"mtp": True, "dflash2": True}
+        self.assertEqual((look()["options"], look()["value"], "Qwen4-35B-A3B" in look()["note"]), (["dflash2", "off"], "off", True))  # MTP e' dell'altro modello
+        got = strata.choices(m, strata.params(m, {}), {})["drafters"]
+        self.assertEqual(([d["id"] for d in got], [d["id"] for d in got if d["default"]], [d["id"] for d in got if d["current"]]), (["dflash2", "off"], ["off"], ["off"]))
+        j = strata._applied(m, strata.params(m, {"drafting": "dflash2"}))
+        self.assertEqual((j["drafting"], "mtp" in j, "dflash2" in j), ("dflash2", False, False))
+        m["ready"]["at"] = "D:/altrove/dflash2/x.pack"
+        self.assertEqual(strata._applied(m, strata.params(m, {"drafting": "dflash2"}))["dflash2"], {"pack": "D:/altrove/dflash2/x.pack", "tap": "block-input"})
+        self.assertNotIn("dflash2", strata._applied(m, strata.params(m, {})))
+
+    def test_the_file_is_looked_for_among_the_data_of_the_other_qwen4(self):
+        drafting = SimpleNamespace(data_dir_of=lambda args: args[0], installed_qwen4_engine_exe=lambda name, backend: "motore", qwen4_pack_ready=lambda d, exe: d == "pieno",
+                                   qwen4_pack_path=lambda d, exe, **_: f"{d}/x.pack")
+        family = SimpleNamespace(mtp_files_missing=lambda *a, **k: None)
+        modules = {"strata_control": SimpleNamespace(drafting=drafting, qwen4_family=family), "strata_control.drafting": drafting, "strata_control.qwen4_family": family}
+        look = lambda mine, *near: strata_fit.ready({"name": "x", "args": [mine], "near": [[n] for n in near], "vram": 16}, True)["ready"]
+        with mock.patch.dict(sys.modules, modules), mock.patch.object(strata_fit, "layer", lambda i: None):
+            self.assertEqual(look("vuoto", "altro", "pieno"), {"mtp": False, "dflash2": True, "at": "pieno/x.pack"})
+            self.assertEqual(look("pieno", "pieno"), {"mtp": False, "dflash2": True})
+            self.assertEqual(look("vuoto", "altro"), {"mtp": False, "dflash2": False})
+
+    def test_strata_is_told_where_the_other_qwen4_are(self):
+        self.write("ufficiale", self.official)
+        asked = []
+        strata.list_models({}, [self.row()], self.dir, lambda hw, items: asked.extend(items) or strata.fits({}, items))
+        (mine,) = [i for i in asked if i["own"]]
+        self.assertEqual(mine["near"], [i["args"] for i in asked if not i["own"]])
 
     def test_the_table_and_the_reader_are_downloaded_when_missing(self):
         (m,) = self.list(self.row())
